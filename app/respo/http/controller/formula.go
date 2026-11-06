@@ -748,7 +748,7 @@ func (c Formula) Status(ctx *gin.Context) {
 		if status > 2 {
 			status = 2
 		}
-		err = w7.DevCenterGoodsSdk.ChangeGoodsStatus(devcenter.ChangeGoodsStatusReq{
+		err = w7.ZpkMarketSdk.ChangeGoodsStatus(zpk_market.ChangeGoodsStatusReq{
 			ConsoleUid: int(logic2.User{}.GetConsoleUid(ctx)),
 			GoodsId:    int(formula.GoodsId),
 			Status:     status,

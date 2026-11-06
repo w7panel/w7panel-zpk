@@ -51,17 +51,6 @@ var (
 	registryHTTPClientTimeout time.Duration
 )
 
-func registryURL() (string, error) {
-	url := os.Getenv("REGISTRY_URL")
-	if len(url) == 0 {
-		url = "http://registry:5000"
-	}
-	return url, nil
-}
-func registryCredential() (string, string) {
-	return os.Getenv("REGISTRY_CREDENTIAL_USERNAME"), os.Getenv("REGISTRY_CREDENTIAL_PASSWORD")
-}
-
 func init() {
 	registryHTTPClientTimeout = DefaultHTTPClientTimeout
 	// override it if read from environment variable, in minutes

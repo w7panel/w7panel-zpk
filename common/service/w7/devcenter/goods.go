@@ -91,16 +91,6 @@ type GoodsLabelsResp struct {
 	Total       int     `json:"total"`
 }
 
-type AddLabelReq struct {
-	Title string `json:"title"`
-}
-
-type ChangeGoodsStatusReq struct {
-	ConsoleUid int `json:"console_uid"`
-	GoodsId    int `json:"goods_id"`
-	Status     int `json:"on_shelf"`
-}
-
 type GoodsService struct {
 	base.Base
 }
@@ -236,58 +226,6 @@ func (s GoodsService) PublishGoodsInfo(publishGoodsInfoReq PublishGoodsInfoReq) 
 	return publishResp, nil
 }
 
-func (s GoodsService) ChangeGoodsStatus(changeGoodsStatusReq ChangeGoodsStatusReq) error {
-	convertSign, err := s.ConvertRequestSign(map[string]string{
-		"goods_id": strconv.Itoa(changeGoodsStatusReq.GoodsId),
-		"on_shelf": strconv.Itoa(changeGoodsStatusReq.Status),
-	}, s.BaseUrl)
-	if err != nil {
-		return err
-	}
-
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
-
-	req, err := http.NewRequest("POST", s.BaseUrl+"/v2/api/publish-goods/change-status", bytes.NewReader(convertSign))
-	if err != nil {
-		return err
-	}
-	if base.DefaultUserAgent != "" {
-		req.Header.Set("User-Agent", base.DefaultUserAgent)
-	}
-	req.Header.Set("x-requested-with", "XMLHttpRequest")
-	req.Header.Set("uid", strconv.Itoa(int(changeGoodsStatusReq.ConsoleUid)))
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
-	}
-
-	statusCode := resp.StatusCode
-	if statusCode != 200 {
-		var apiError base.ApiError
-		err = json.Unmarshal(respBody, &apiError)
-		if err != nil {
-			return err
-		}
-
-		if apiError.ErrorMsg == "" {
-			apiError.ErrorMsg = string(respBody)
-			apiError.Code = 500
-		}
-		return apiError
-	}
-
-	return nil
-}
-
 func (s GoodsService) GoodsLabels(goodsLabelReq GoodsLabelsReq) (*GoodsLabelsResp, error) {
 	convertSign, err := s.ConvertRequestSign(map[string]string{
 		"title":     goodsLabelReq.Title,
@@ -354,59 +292,4 @@ func (s GoodsService) GoodsLabels(goodsLabelReq GoodsLabelsReq) (*GoodsLabelsRes
 	}
 
 	return labelsResp, nil
-}
-
-func (s GoodsService) AddLabel(addLabelReq AddLabelReq) (*Label, error) {
-	convertSign, err := s.ConvertRequestSign(map[string]string{
-		"title": addLabelReq.Title,
-	}, s.BaseUrl)
-	if err != nil {
-		return nil, err
-	}
-
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
-	req, err := http.NewRequest("POST", s.BaseUrl+"/v2/api/publish-goods/add-label", bytes.NewReader(convertSign))
-	if err != nil {
-		return nil, err
-	}
-	if base.DefaultUserAgent != "" {
-		req.Header.Set("User-Agent", base.DefaultUserAgent)
-	}
-	req.Header.Set("x-requested-with", "XMLHttpRequest")
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	statusCode := resp.StatusCode
-	if statusCode != 200 {
-		var apiError base.ApiError
-		err = json.Unmarshal(respBody, &apiError)
-		if err != nil {
-			return nil, err
-		}
-
-		if apiError.ErrorMsg == "" {
-			apiError.ErrorMsg = string(respBody)
-			apiError.Code = 500
-		}
-		return nil, apiError
-	}
-
-	var label *Label
-	err = json.Unmarshal(respBody, &label)
-	if err != nil {
-		return nil, err
-	}
-
-	return label, nil
 }

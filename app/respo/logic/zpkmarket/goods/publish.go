@@ -15,7 +15,7 @@ import (
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/devcenter"
-	"github.com/w7panel/w7panel-zpk/common/service/w7/ip"
+	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 )
 
@@ -41,6 +41,7 @@ func uploadFormulaImage(formula *formulalogic.Formula) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer imgFile.Close()
 	host := "console.w7.cc"
 	ticket, err1 := w7.W7CloudAttach.GetJsTicketByHost(host)
 	if err1 != nil && err1.IsError() {
@@ -55,7 +56,7 @@ func uploadFormulaImage(formula *formulalogic.Formula) (string, error) {
 	return img.Attach.Path, nil
 }
 
-func PublishGoods(formula *formulalogic.Formula, publishGoodsReq devcenter.PublishGoodsReq) error {
+func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.PublishGoodsReq) error {
 	iconPath, err := uploadFormulaImage(formula)
 	if err != nil {
 		return err
@@ -78,7 +79,7 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq devcenter.Publi
 	if len(tags) > 1 {
 		tags = tags[:1]
 	}
-	goodsTags, err := w7.DevCenterGoodsSdk.GoodsLabels(devcenter.GoodsLabelsReq{
+	goodsTags, err := w7.ZpkMarketSdk.GoodsLabels(zpk_market.GoodsLabelsReq{
 		Page:     1,
 		PageSize: 10000,
 	})
@@ -92,13 +93,7 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq devcenter.Publi
 	for _, item := range tags {
 		tagName := strings.Trim(item.Tag.Name, " ")
 		if _, exists := goodsTagNameIdMap[tagName]; !exists {
-			label, err := w7.DevCenterGoodsSdk.AddLabel(devcenter.AddLabelReq{
-				Title: strings.Trim(tagName, " "),
-			})
-			if err != nil {
-				return err
-			}
-			goodsTagNameIdMap[tagName] = label.Id
+			return fmt.Errorf("市场未配置分类 %q，请先在市场创建该分类", tagName)
 		}
 		publishGoodsReq.LabelIds = append(publishGoodsReq.LabelIds, goodsTagNameIdMap[tagName])
 	}
@@ -147,7 +142,7 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq devcenter.Publi
 	}
 
 	if formula.GoodsId > 0 {
-		info, err := w7.DevCenterGoodsSdk.PublishGoodsInfo(devcenter.PublishGoodsInfoReq{
+		info, err := w7.ZpkMarketSdk.PublishGoodsInfo(zpk_market.PublishGoodsInfoReq{
 			ConsoleUid: publishGoodsReq.ConsoleUid,
 			Id:         int(formula.GoodsId),
 		})
@@ -161,7 +156,7 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq devcenter.Publi
 		publishGoodsReq.AuditStatus = 2
 	}
 	publishGoodsReq.UnitPrice = formula.InstallServiceFee
-	publishGoodsReq.GoodsType = devcenter.W7ZpkGoodsCategoryId
+	publishGoodsReq.GoodsType = zpk_market.W7ZpkGoodsCategoryId
 	publishGoodsReq.Enable = 1
 	publishGoodsReq.Water = 2
 	publishGoodsExtra := map[string]interface{}{
@@ -182,7 +177,7 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq devcenter.Publi
 	publishGoodsReq.Extra = publishGoodsExtra
 	publishGoodsReq.RespoUrl = fmt.Sprintf("https://%s/zpk/respo/info/%s", facade.GetConfig().GetString("setting.depot.external_domain"), formula.Name)
 
-	goods, err := w7.DevCenterGoodsSdk.PublishGoods(publishGoodsReq)
+	goods, err := w7.ZpkMarketSdk.PublishGoods(publishGoodsReq)
 	if err != nil {
 		return err
 	}
@@ -190,19 +185,6 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq devcenter.Publi
 	goodsProductId := 0
 	if len(goods.Products) > 0 {
 		goodsProductId = goods.Products[0].Id
-	}
-
-	marketBaseUrl := facade.GetConfig().GetString("setting.depot_market.base_url")
-	err = w7.IpGoodsSdk.SetOrderSetting(ip.SetGoodsSettingReq{
-		GoodsId:         goods.Id,
-		ProductId:       goodsProductId,
-		Appid:           facade.GetConfig().GetString("setting.depot_market.appid"),
-		ConsoleUid:      int32(publishGoodsReq.ConsoleUid),
-		PayNotifyUrl:    fmt.Sprintf("%s/%s", marketBaseUrl, "zpk-market/order/pay-notify"),
-		ReturnNotifyUrl: fmt.Sprintf("%s/%s", marketBaseUrl, "zpk-market/order/refund-notify"),
-	})
-	if err != nil {
-		return err
 	}
 
 	_, err = dao.Formula.Where(dao.Formula.ID.Eq(formula.ID)).Updates(entity.Formula{

@@ -16,7 +16,7 @@ import (
 	logic2 "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/devcenter"
-	"github.com/w7panel/w7panel-zpk/common/service/w7/ip"
+	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 )
 
@@ -276,7 +276,7 @@ func (c FormulaGoods) GetGoodsLabels(ctx *gin.Context) {
 		params.PageSize = 1000
 	}
 
-	labels, err := w7.DevCenterGoodsSdk.GoodsLabels(devcenter.GoodsLabelsReq{
+	labels, err := w7.ZpkMarketSdk.GoodsLabels(zpk_market.GoodsLabelsReq{
 		Title:    params.Title,
 		Page:     params.Page,
 		PageSize: params.PageSize,
@@ -309,7 +309,7 @@ func (c FormulaGoods) GetGoodsAuditStatus(ctx *gin.Context) {
 		return
 	}
 
-	goodsInfo, err := w7.DevCenterGoodsSdk.PublishGoodsInfo(devcenter.PublishGoodsInfoReq{
+	goodsInfo, err := w7.ZpkMarketSdk.PublishGoodsInfo(zpk_market.PublishGoodsInfoReq{
 		ConsoleUid: int(formula.ConsoleUid),
 		Id:         int(formula.GoodsId),
 	})
@@ -355,7 +355,7 @@ func (c FormulaGoods) GetGoodsAuditStatusList(ctx *gin.Context) {
 	}
 	result := make(map[int]auditInfo)
 	if len(ids) > 0 {
-		goods, err := w7.IpGoodsSdk.GoodsBatchList(ip.GoodsBatchListReq{GoodsIds: ids})
+		goods, err := w7.ZpkMarketSdk.GoodsBatchList(zpk_market.GoodsBatchListReq{GoodsIds: ids})
 		if err != nil {
 			c.JsonResponseWithError(ctx, err, 500)
 			return

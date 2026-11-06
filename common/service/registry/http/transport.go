@@ -5,8 +5,6 @@ import (
 	"net"
 	"net/http"
 	"time"
-
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const (
@@ -28,11 +26,6 @@ func init() {
 	} else {
 		secureHTTPTransport = NewTransport()
 	}
-}
-
-func AddTracingWithGlobalTransport() {
-	insecureHTTPTransport = otelhttp.NewTransport(insecureHTTPTransport)
-	secureHTTPTransport = otelhttp.NewTransport(secureHTTPTransport)
 }
 
 // Use this instead of Default Transport in library because it sets ForceAttemptHTTP2 to true
@@ -68,20 +61,6 @@ func WithInternalTLSConfig() func(*http.Transport) {
 func WithInsecureSkipVerify(skipVerify bool) func(*http.Transport) {
 	return func(tr *http.Transport) {
 		tr.TLSClientConfig.InsecureSkipVerify = skipVerify
-	}
-}
-
-// WithMaxIdleConns returns a TransportOption that configures the transport to use the specified number of idle connections per host
-func WithMaxIdleConns(maxIdleConns int) func(*http.Transport) {
-	return func(tr *http.Transport) {
-		tr.MaxIdleConns = maxIdleConns
-	}
-}
-
-// WithIdleconnectionTimeout returns a TransportOption that configures the transport to use the specified idle connection timeout
-func WithIdleconnectionTimeout(idleConnectionTimeout time.Duration) func(*http.Transport) {
-	return func(tr *http.Transport) {
-		tr.IdleConnTimeout = idleConnectionTimeout
 	}
 }
 

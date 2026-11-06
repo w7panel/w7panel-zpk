@@ -11,7 +11,7 @@ import (
 	goodslogic "github.com/w7panel/w7panel-zpk/app/respo/logic/zpkmarket/goods"
 	"github.com/w7panel/w7panel-zpk/common/dao"
 	"github.com/w7panel/w7panel-zpk/common/entity"
-	"github.com/w7panel/w7panel-zpk/common/service/w7/devcenter"
+	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 )
 
 type Version struct {
@@ -129,7 +129,7 @@ func (c Version) PublishFormula(consoleUid int32, formula *formulalogic.Formula)
 		if formula.ConsoleUid > 0 && formula.ConsoleUid != consoleUid {
 			return errors.New("当前面板绑定的微擎云端账号与该制品所属账号不一致，请切换账号后重试")
 		}
-		err = goodslogic.PublishGoods(formula, devcenter.PublishGoodsReq{
+		err = goodslogic.PublishGoods(formula, zpk_market.PublishGoodsReq{
 			ConsoleUid: int(consoleUid),
 		})
 		if err != nil {

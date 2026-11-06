@@ -170,24 +170,6 @@ func (self *s3Client) MultipartComplete(uploadId string) (string, error) {
 	return *result.Location, nil
 }
 
-func (self *s3Client) MultipartList(remoteName string) (result []*uploadIdNode, err error) {
-	ctx := context.Background()
-	partList, err := self.client.ListMultipartUploads(ctx, &s3.ListMultipartUploadsInput{
-		Bucket: self.bucket,
-		Prefix: aws.String(self.parseRemoteName(remoteName)),
-	})
-	if err != nil || partList.Uploads == nil {
-		return nil, err
-	}
-	for _, upload := range partList.Uploads {
-		result = append(result, &uploadIdNode{
-			uploadId: upload.UploadId,
-			key:      upload.Key,
-		})
-	}
-	return result, nil
-}
-
 func (self *s3Client) UploadByFile(remoteName string, file *os.File) error {
 	_, err := self.client.PutObject(context.Background(), &s3.PutObjectInput{
 		Bucket: self.bucket,

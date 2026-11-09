@@ -4,18 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log"
+	"os"
+	"strings"
+	"time"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go/logging"
 	"github.com/aws/smithy-go/ptr"
 	"github.com/w7panel/w7panel-zpk/common/function"
-	"io"
-	"log"
-	"mime/multipart"
-	"os"
-	"strings"
-	"time"
 )
 
 type s3Client struct {
@@ -170,18 +170,6 @@ func (self *s3Client) MultipartComplete(uploadId string) (string, error) {
 	return *result.Location, nil
 }
 
-func (self *s3Client) UploadByFile(remoteName string, file *os.File) error {
-	_, err := self.client.PutObject(context.Background(), &s3.PutObjectInput{
-		Bucket: self.bucket,
-		Key:    aws.String(self.parseRemoteName(remoteName)),
-		Body:   file,
-	})
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
 func (self *s3Client) UploadByContent(remoteName string, content string) error {
 	reader := strings.NewReader(content)
 	_, err := self.client.PutObject(context.Background(), &s3.PutObjectInput{
@@ -193,36 +181,6 @@ func (self *s3Client) UploadByContent(remoteName string, content string) error {
 		return err
 	}
 	return nil
-}
-
-func (self *s3Client) UploadByFilePath(remoteName string, localFilePath string) error {
-	temp, _ := os.OpenFile(localFilePath, os.O_RDONLY, 755)
-	return self.UploadByFile(remoteName, temp)
-}
-
-func (self *s3Client) UploadByUploadFile(remoteName string, file multipart.File) error {
-	_, err := self.client.PutObject(context.Background(), &s3.PutObjectInput{
-		Bucket: self.bucket,
-		Key:    aws.String(self.parseRemoteName(remoteName)),
-		Body:   file,
-	})
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (self *s3Client) GetString(remoteName string) (string, error) {
-	response, err := self.client.GetObject(context.Background(), &s3.GetObjectInput{
-		Bucket: self.bucket,
-		Key:    aws.String(self.parseRemoteName(remoteName)),
-	})
-	if err != nil {
-		return "", err
-	}
-	content, _ := io.ReadAll(response.Body)
-	defer response.Body.Close()
-	return string(content), nil
 }
 
 func (self *s3Client) GetFile(remoteName string) (*os.File, error) {
@@ -252,18 +210,6 @@ func (self *s3Client) GetSaveFile(remoteName string, localFilePath string) error
 	response.Body.Close()
 	localFile.Close()
 	return nil
-}
-
-func (self *s3Client) Delete(remoteName string) error {
-	_, err := self.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
-		Key:    aws.String(self.parseRemoteName(remoteName)),
-		Bucket: self.bucket,
-	})
-	return err
-}
-
-func (self *s3Client) GetUrl(remoteName string) string {
-	return fmt.Sprintf("%s/%s", self.url, self.parseRemoteName(remoteName))
 }
 
 func (self *s3Client) GetPrivateUrl(remoteName string, expired time.Duration) (string, error) {

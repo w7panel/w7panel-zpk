@@ -34,59 +34,6 @@ type Base struct {
 	Secret  string
 }
 
-func (s Base) ConvertRequestSignByJson(params map[string]string, targetServerUrl string) ([]byte, error) {
-	slog.Info("ConvertRequestSignByJson", "params", params, "targetServerUrl", targetServerUrl)
-	url, err := url.Parse(targetServerUrl)
-	if err != nil {
-		return nil, err
-	}
-	params["appid"] = s.Appid
-	params["nonce"] = s.makeRandStr(16)
-	params["timestamp"] = strconv.FormatInt(time.Now().Unix(), 10)
-	params["sign"] = s.getSign(params, s.Secret)
-	params["target_host"] = url.Host
-
-	paramsJson, err := json.Marshal(params)
-	if err != nil {
-		return nil, err
-	}
-
-	paramsReader := bytes.NewReader(paramsJson)
-
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
-	req, err := http.NewRequest("POST", "http://api.w7.cc/util/app/convert-sign-with-json-body", paramsReader)
-	if err != nil {
-		return nil, err
-	}
-	if DefaultUserAgent != "" {
-		req.Header.Set("User-Agent", DefaultUserAgent)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	if resp.StatusCode != 200 {
-		var apiError ApiError
-		err = json.Unmarshal(respBody, &apiError)
-		if err != nil {
-			return nil, err
-		}
-		return nil, apiError
-	}
-
-	return respBody, nil
-}
-
 func (s Base) ConvertRequestSign(params map[string]string, targetServerUrl string) ([]byte, error) {
 	return s.ConvertRequestSignWithContext(context.Background(), params, targetServerUrl)
 }

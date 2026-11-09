@@ -3,9 +3,7 @@ package attach
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log"
-	"mime/multipart"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,19 +35,6 @@ type localClient struct {
 	secretKey       string
 }
 
-func (self *localClient) UploadByFile(remoteName string, file *os.File) error {
-	destFile, err := self.getFileHandler(remoteName)
-	if err != nil {
-		return err
-	}
-	defer destFile.Close()
-	_, err = io.Copy(destFile, file)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
 func (self *localClient) UploadByContent(remoteName string, content string) error {
 	err := os.MkdirAll(filepath.Dir(self.parseRemoteName(remoteName)), service.FileMode)
 
@@ -57,27 +42,6 @@ func (self *localClient) UploadByContent(remoteName string, content string) erro
 		return err
 	}
 	return os.WriteFile(self.parseRemoteName(remoteName), []byte(content), service.FileMode)
-}
-
-func (self *localClient) UploadByFilePath(remoteName string, localFilePath string) error {
-	file, err := os.OpenFile(localFilePath, os.O_RDONLY, 0666)
-	if err != nil {
-		return err
-	}
-	return self.UploadByFile(remoteName, file)
-}
-
-func (self *localClient) UploadByUploadFile(remoteName string, file multipart.File) error {
-	destFile, err := self.getFileHandler(remoteName)
-	defer destFile.Close()
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(destFile, file)
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 func (self *localClient) PresignUrl(remoteName string) (*PresignUrl, error) {
@@ -162,37 +126,12 @@ func (self *localClient) loadUpload(uploadId string) (*uploadIdNode, bool) {
 	return upload, ok && upload != nil
 }
 
-func (self *localClient) GetString(remoteName string) (string, error) {
-	content, err := os.ReadFile(self.parseRemoteName(remoteName))
-	if err != nil {
-		return "", err
-	}
-	return string(content), nil
-}
-
 func (self *localClient) GetFile(remoteName string) (*os.File, error) {
 	_, err := os.Stat(self.parseRemoteName(remoteName))
 	if os.IsNotExist(err) {
 		return nil, errors.New("file not found")
 	}
 	return os.OpenFile(self.parseRemoteName(remoteName), os.O_RDWR, 0666)
-}
-
-func (self *localClient) GetSaveFile(remoteName string, localFilePath string) error {
-	localFile, err := os.OpenFile(localFilePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666)
-	if err != nil {
-		return err
-	}
-	sourceFile, err := os.OpenFile(self.parseRemoteName(remoteName), os.O_RDONLY, 0666)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(localFile, sourceFile)
-	return err
-}
-
-func (self *localClient) Delete(remoteName string) error {
-	return os.Remove(self.parseRemoteName(remoteName))
 }
 
 func (self *localClient) GetUrl(remoteName string) string {

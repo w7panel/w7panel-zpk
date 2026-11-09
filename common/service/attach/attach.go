@@ -4,7 +4,6 @@ import (
 	"crypto/md5"
 	"fmt"
 	"log"
-	"mime/multipart"
 	"os"
 	"time"
 )
@@ -36,19 +35,15 @@ type PresignUrl struct {
 }
 
 type StorageClient interface {
-	UploadByFile(remoteName string, file *os.File) error
 	UploadByContent(remoteName string, content string) error
-	UploadByFilePath(remoteName string, localFilePath string) error
-	UploadByUploadFile(remoteName string, file multipart.File) error
+
 	PresignUrl(remoteName string) (*PresignUrl, error)
 	PresignUrlMultipart(remoteName string, uploadId string, partNumber int32) (*PresignUrl, error)
 	MultipartCreateUploadId(remoteName string) (string, error)
 	MultipartComplete(uploadId string) (string, error)
-	GetString(remoteName string) (string, error)
+
 	GetFile(remoteName string) (*os.File, error)
-	GetSaveFile(remoteName string, localFilePath string) error
-	Delete(remoteName string) error
-	GetUrl(remoteName string) string
+
 	GetPrivateUrl(remoteName string, expired time.Duration) (string, error)
 }
 

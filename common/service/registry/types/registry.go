@@ -114,26 +114,3 @@ type AdapterPattern struct {
 	EndpointPattern   *EndpointPattern   `json:"endpoint_pattern"`
 	CredentialPattern *CredentialPattern `json:"credential_pattern"`
 }
-
-// NewDefaultAdapterPattern ...
-func NewDefaultAdapterPattern() *AdapterPattern {
-	return &AdapterPattern{
-		EndpointPattern:   NewDefaultEndpointPattern(),
-		CredentialPattern: NewDefaultCredentialPattern(),
-	}
-}
-
-// NewDefaultEndpointPattern ...
-func NewDefaultEndpointPattern() *EndpointPattern {
-	return &EndpointPattern{
-		EndpointType: EndpointPatternTypeStandard,
-	}
-}
-
-// NewDefaultCredentialPattern ...
-func NewDefaultCredentialPattern() *CredentialPattern {
-	return &CredentialPattern{
-		AccessKeyType:    AccessKeyTypeStandard,
-		AccessSecretType: AccessSecretTypeStandard,
-	}
-}

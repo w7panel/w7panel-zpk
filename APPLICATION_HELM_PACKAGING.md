@@ -14,7 +14,7 @@
 | 应用插件 | `app-plugin` | 应用插件专用 Job 打包器 | Helm hook Job，可选 MicroApp/Site；没有自己的常驻 Workload | 复用所选传统应用的 `site-storage` PVC |
 | 传统应用 | `tradition` | 通用工作负载生成器 + 传统应用增强 | Workload、Service、Ingress、代码/NGINX Job、可选 NGINX 子 Chart | 安装方传入的 `PVC_NAME`，主要挂载为 `site-storage` |
 | Helm/K8sYaml 应用 | `helm` | `helm_helmapp.go`：解包并改写用户 Chart，或把 YAML 写入 templates | 完全由用户 Chart/YAML 决定，ZPK 可追加子 Chart、MicroApp、Site、sidecar | 完全由用户 Chart/YAML 决定 |
-| 系统镜像 | `system-image` | `helm_systemimageapp.go`，复用通用工作负载生成器 | Sysbox Deployment、Service、Job | 安装方传入的 `PVC_NAME`，挂载到 `/system-rootfs` |
+| 系统镜像 | `system-image` | `helm_systemimageapp.go`，复用通用工作负载生成器 | Sysbox Deployment、Service、Job | 安装方传入的 `PVC_NAME`，仅供 Sysbox 持久化系统层 |
 
 最重要的边界：
 
@@ -453,6 +453,8 @@ rm -rf -- "$plugin_install_path"
 
 开启 NGINX 网关时，编辑器给 `w7-traditiontool` 设置隐藏启动参数 `gatewayEnabled=true`，并把传统应用 Ingress 后端改为工具子应用及其实际端口。关闭网关时显式设置 `gatewayEnabled=false`，不删除工具依赖。
 
+编辑器关闭网关时模板框显示为空并禁用编辑，原内容仅在当前编辑会话中临时备份，未保存前重新开启可恢复。手动保存关闭状态时，manifest 中的模板仍清空，再次打开无需恢复。切换开关只更新编辑状态，仍需手动保存。
+
 tradition-tool 支持安装后切换网关：直接修改工具自身的镜像、启动命令和端口等容器配置，并在工具 Deployment 的 `w7.cc/tradition-runtime-config` 标记需要保留的 image、imagePullPolicy、command、args、ports、env，以及 `servicePorts: true`。不再在主应用上存储 `gatewayEnabled` 运行开关，也不通过 `w7.cc/tradition-runtime-workload` 关联主 Deployment。工具 Chart 默认开启自己的 `preserveRuntimeConfig`，升级时只读取同名工具 Deployment/Service 的标记与实际配置，保留已修改字段及 Service 类型/端口；空字段保持清空，不复制 nodePort 等集群分配字段，资源限制和挂载等未标记字段仍随新版 Chart。没有标记时按本次发布默认生成，工具的 `gatewayEnabled` values 只负责默认容器选择。页面依据工具实际容器配置显示状态。Ingress 转发在主应用已开启 `preserveRuntimeConfig` 的前提下使用 4.4 节的通用保留注解：工具将应用与工具两个来源 Service 映射到本次选定的目标，并与实际后端同时更新；关闭时使用应用当前 Service 端口。根 Chart 的通用 Ingress 模板只读取该映射，不识别网关开关或传统应用类型。
 
 配套能力统一由 tradition-tool 自身的 Chart 声明：工具 Deployment 的 `w7.cc/tradition-gateway` 提供自身 Service 名称和实际保留的 HTTP 端口，`w7.cc/tradition-gateway-containers` 提供开启和关闭两份容器配置，供 UI 复用镜像、启动脚本和挂载。主应用通过现有 AppGroup 定位，直连端口查询实际 Service，仅 Service 返回 404 时视为不存在，其他查询错误阻止操作。ZPK 的通用 Workload 模板不输出工具能力注解，也不增加 `traditionGateway` values 或工具依赖判断。它们是工具 Chart 输出的 Kubernetes 注解，不增加 manifest 输入字段。UI 需要新版工具 Chart 才启用开关，旧版运行中的 nginx 仍可编辑配置；完整升级保留需要更新工具 Chart/UI，并使用已支持通用 Ingress 后端保留机制的应用 Chart。
@@ -550,7 +552,7 @@ UI 会强制：
 - `runtimeClassName: sysbox-runc`；
 - `hostUsers: false`；
 - volume `system-rootfs`；
-- 第一个容器挂载 `/system-rootfs`；
+- 不默认将 rootfs PVC 挂载到主容器内，避免用户直接修改 upper 层文件；
 - `sysbox/rootfs-rw-layer` 注解中的 `name` 与主容器名一致，path 为 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system`；
 - 增加外部必选依赖 `w7panel-sysbox`。
 
@@ -564,7 +566,7 @@ UI 会强制：
 
 - `system-rootfs` 是 PVC volume，但 claimName 为空，最终取 `.Values.PVC_NAME`。
 - Chart 不生成 `kind: PersistentVolumeClaim`；安装方必须创建/选择 PVC。
-- `/system-rootfs` 和 `sysbox/rootfs-rw-layer` annotation 共同让 Sysbox/平台侧持久化系统层。
+- Pod 保留 PVC volume，由 `sysbox/rootfs-rw-layer` annotation 指定持久化系统层；主容器不默认挂载 `/system-rootfs`。旧 manifest 在编辑器重新保存后会移除原默认挂载；已发布版本和运行中的应用不会自动更新。
 - 系统版本、存储大小、存储类、读写模式被暴露为安装参数；由于本 Chart 不创建 PVC，实际 PVC 规格最终由安装端创建/选择逻辑决定。
 
 ## 10. 依赖模型统一说明
@@ -778,7 +780,7 @@ sidecar 框架本身不创建、分配或回收固定存储，也没有独立的
 | 应用插件 | 传统应用/安装方 | 从传统应用依赖注入 `PVC_NAME` | 代码 `nginx-web-dir/<domain>`；状态 `tradition-plugin-dir/<domain>` | 只清目录，不删 PVC |
 | 传统应用 | 安装方 | `PVC_NAME` | 代码 `nginx-web-dir/<domain>`；插件状态 `tradition-plugin-dir/<domain>` | 卸载代码 Job 只清空当前域名目录 |
 | Helm 应用 | 用户 Chart | 用户 values | 用户定义 | 用户 Chart 定义 |
-| 系统镜像 | 安装方 | `PVC_NAME` | `/system-rootfs` 和 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system` | Chart 不创建 PVC |
+| 系统镜像 | 安装方 | `PVC_NAME` | 仅由 Sysbox 使用 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system`，不默认挂载到容器内 | Chart 不创建 PVC |
 
 ### 11.2 ZPK 服务自身存储
 
@@ -866,3 +868,7 @@ helm template <release> <generated-chart-dir> -f <install-values.yaml>
 ### 2026-10-30 原生应用网关域名启动参数
 
 原生应用仅在域名配置中存在有效路径与后端端口的规则时自动维护 `DOMAIN_URL=%DOMAIN_URL%`。删除全部规则或全部配置页签后，自动参数会在保存和重新加载时移除；空页签不算网关规则。自定义的 `DOMAIN_URL` 普通值会保留；传统应用及应用插件的固定域名参数沿用各自规则。只编辑来源制品启动参数的模式不自动增删来源字段。
+
+共享 Sidecar 子宿主（`w7panelArtifact.sharedSidecarResources=true`）未提供账号或 `serviceAccountName` 求值为空时，跳过资源模板求值，不输出任何 resources，避免与根 Chart 重复创建同名资源；提供有效账号时仅输出 RoleBinding / ClusterRoleBinding，并改写绑定名称及 subjects 为该账号。根 Chart 的资源输出保持原行为。此行为不关闭容器插槽，实际使用代理的子应用仍需保证账号权限。
+
+实际使用 Sidecar 的用户 Helm 主、子应用均建议显式声明与 Pod / Job 一致的 `w7panelArtifact.serviceAccountName`；生成型 Chart 自动配置。四类主子组合的责任边界、示例和当前多子应用同账号 Binding 重名限制见 [主子应用接入与账号特别说明](HELM_SIDECAR_INTEGRATION.md#主子应用接入与账号特别说明)。

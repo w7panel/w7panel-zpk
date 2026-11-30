@@ -65,6 +65,11 @@ func (l Library) Create(ctx context.Context, user zpk.User, library entity.Docum
 	if library.UserID == user.ID && user.Username != "" {
 		library.Username = user.Username
 	}
+	if permission.IsArtifactLibrary(library) {
+		if err := permission.Require(l.CanManage(ctx, user, library)); err != nil {
+			return nil, err
+		}
+	}
 	if err := service.PermissionSdk.EnsureNamespace(ctx, library.Namespace); err != nil {
 		return nil, err
 	}
@@ -99,6 +104,10 @@ func (l Library) Create(ctx context.Context, user zpk.User, library entity.Docum
 				return err
 			}
 		}
+		// Artifact documents use the existing artifact resource; never overwrite it.
+		if permission.IsArtifactLibrary(library) {
+			return nil
+		}
 		if err := service.PermissionSdk.SetResource(ctx, permission.LibraryResource(library), library.UserID, libraryVisibleType(library.Public)); err != nil {
 			return err
 		}
@@ -118,11 +127,13 @@ func (l Library) Edit(ctx context.Context, user zpk.User, ref, name, description
 		if err := permission.Require((Library{}).CanManage(ctx, user, *library)); err != nil {
 			return err
 		}
+		if permission.IsArtifactLibrary(*library) && public != nil {
+			return permission.ErrDenied
+		}
 		updates := entity.DocumentLibrary{Name: name, Description: description, UpdatedAt: time.Now()}
 		fields := []field.Expr{query.Name, query.Description, query.UpdatedAt}
 		if public != nil {
 			updates.Public = *public
-			library.Public = *public
 			fields = append(fields, query.Public)
 		}
 		result, err := query.WithContext(ctx).Where(query.ID.Eq(library.ID)).Select(fields...).Updates(updates)
@@ -130,7 +141,7 @@ func (l Library) Edit(ctx context.Context, user zpk.User, ref, name, description
 			_, err = query.WithContext(ctx).Select(query.ID).Where(query.ID.Eq(library.ID)).First()
 		}
 		if err == nil && public != nil {
-			err = service.PermissionSdk.SetResource(ctx, permission.LibraryResource(*library), library.UserID, libraryVisibleType(library.Public))
+			err = service.PermissionSdk.SetResource(ctx, permission.LibraryResource(*library), library.UserID, libraryVisibleType(*public))
 		}
 		return err
 	})

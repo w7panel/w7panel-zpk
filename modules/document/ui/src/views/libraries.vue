@@ -36,7 +36,7 @@
                     <a-table-column title="标识"
                         ><template #cell="{ record }">{{ record.identifie }}</template></a-table-column
                     >
-                    <a-table-column title="可见性"><template #cell="{ record }"><a-tag :color="record.public ? 'green' : 'gray'">{{ record.public ? '公有' : '私有' }}</a-tag></template></a-table-column>
+                    <a-table-column title="可见性"><template #cell="{ record }"><a-tag v-if="isArtifactLibrary(record)" color="blue">跟随制品应用</a-tag><a-tag v-else :color="record.public ? 'green' : 'gray'">{{ record.public ? '公有' : '私有' }}</a-tag></template></a-table-column>
                     <a-table-column data-index="username" title="所有者" />
                     <a-table-column title="更新时间">
                         <template #cell="{ record }">{{ new Date(record.updated_at).toLocaleString() }}</template>
@@ -79,8 +79,8 @@
                 /></a-form-item>
                 <a-form-item label="名称"><a-input v-model="form.name" /></a-form-item>
                 <a-form-item label="描述"><a-textarea v-model="form.description" /></a-form-item>
-                <a-form-item label="可见性"><a-radio-group v-model="form.public"><a-radio :value="0">私有</a-radio><a-radio :value="1">公有</a-radio></a-radio-group></a-form-item>
-                <a-alert>公有文档库允许所有人查看和下载；仅所有者和创始人可以修改。</a-alert>
+                <a-form-item label="可见性"><span v-if="isArtifactLibrary(form)">跟随制品应用</span><a-radio-group v-else v-model="form.public"><a-radio :value="0">私有</a-radio><a-radio :value="1">公有</a-radio></a-radio-group></a-form-item>
+                <a-alert v-if="!isArtifactLibrary(form)">公有文档库允许所有人查看和下载；仅所有者和创始人可以修改。</a-alert>
             </a-form>
             <template #footer>
                 <a-button @click="form.visible = false">取消</a-button>
@@ -133,6 +133,9 @@ export default {
         },
     },
     methods: {
+        isArtifactLibrary(library) {
+            return library.namespace === 'app' && library.protected === 1;
+        },
         downloadURL(record) {
             const url = new URL(this.downloadBaseURL);
             url.searchParams.set('ref', this.reference(record));
@@ -228,7 +231,7 @@ export default {
                     ref: this.reference(this.form),
                     name: this.form.name.trim(),
                     description: this.form.description || '',
-                    public: this.form.public || 0,
+                    ...(this.isArtifactLibrary(this.form) ? {} : { public: this.form.public || 0 }),
                 });
                 this.form.visible = false;
                 await this.loadLibraries(1);

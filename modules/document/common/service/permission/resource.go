@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/w7panel/w7panel-zpk/modules/document/common/entity"
 )
@@ -29,7 +30,14 @@ type Decision struct {
 	Explicit bool `json:"explicit"`
 }
 
+func IsArtifactLibrary(library entity.DocumentLibrary) bool {
+	return library.Namespace == "app" && library.Protected == 1
+}
+
 func LibraryResource(library entity.DocumentLibrary) Resource {
+	if IsArtifactLibrary(library) {
+		return Resource{Type: "repository", Value: "app/" + strings.ToLower(strings.ReplaceAll(library.Identifie, "-", "_"))}
+	}
 	return Resource{Type: "document_library", Value: library.Namespace + "/" + library.Identifie}
 }
 

@@ -117,21 +117,23 @@ func migrateFormulaDocuments(ctx context.Context, item *entity.Formula, assets m
 	}
 	if reference == "" {
 		reference = "app/" + item.Name
-		owner, err := (commonlogic.User{}).GetById(int(item.UserID))
-		if err != nil {
+	}
+	owner, err := (commonlogic.User{}).GetById(int(item.UserID))
+	if err != nil {
+		return err
+	}
+
+	title := item.Title
+	if title == "" {
+		title = item.Name
+	}
+	if err := w7.DocumentSdk.Create(ctx, item.UserID, documentsdk.CreateLibrary{Ref: reference, Name: title, OwnerID: item.UserID, OwnerName: owner.Username, Protected: 1}); err != nil {
+		var responseError *documentsdk.ResponseError
+		if !errors.As(err, &responseError) || responseError.StatusCode != http.StatusConflict {
 			return err
 		}
-		title := item.Title
-		if title == "" {
-			title = item.Name
-		}
-		if err := w7.DocumentSdk.Create(ctx, item.UserID, documentsdk.CreateLibrary{Ref: reference, Name: title, OwnerID: item.UserID, OwnerName: owner.Username, Protected: 1}); err != nil {
-			var responseError *documentsdk.ResponseError
-			if !errors.As(err, &responseError) || responseError.StatusCode != http.StatusConflict {
-				return err
-			}
-		}
 	}
+
 	tree, err := w7.DocumentSdk.Tree(ctx, item.UserID, reference)
 	if err != nil {
 		return err

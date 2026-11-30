@@ -55,7 +55,15 @@ export const resourceManifestMethods = {
             const value = defaults[definition.type];
             if (!value) continue;
             const param = this.form.startParams.find(item => resourceType(item) === definition.type);
-            if (param && previousContainers && String(param.values_text) === String(previous[definition.type])) {
+            // Only enable missing types after confirming container settings, not
+            // during serialization (which must preserve explicitly cleared types).
+            if (!param && previousContainers !== undefined) {
+                if (this.form.startParams.some(item => item.name === definition.name)) {
+                    this.$message.error(`启动参数 ${definition.name} 已存在，请先调整其标识`);
+                    continue;
+                }
+                this.form.startParams.push(this.resourceParam(definition, value));
+            } else if (param && previousContainers && String(param.values_text) === String(previous[definition.type])) {
                 param.values_text = String(value);
             }
         }

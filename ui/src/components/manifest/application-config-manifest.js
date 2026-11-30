@@ -113,7 +113,7 @@ export const applicationConfigManifestMethods = {
             isTemplate: true,
             pluginData: this.containerPluginData,
         }, data => {
-            const previousContainers = this.json.platform['container-v2'];
+            const previousContainers = this.json.platform['container-v2'] || [];
             const nextInitContainers = data?.initContainers || [];
             nextInitContainers.forEach(item => { item.isInitContainer = true; });
             const nextContainers = data?.containers || [];

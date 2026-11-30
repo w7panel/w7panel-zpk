@@ -20,11 +20,6 @@ import (
 type FormulaDocument struct{}
 
 func (l FormulaDocument) Initialize(ctx context.Context, formula *entity.Formula) (string, error) {
-	title := formula.Title
-	if title == "" {
-		title = formula.Name
-	}
-	reference := "app/" + formula.Name
 	depot, err := formulalogic.NewDepot()
 	if err != nil {
 		return "", err
@@ -33,7 +28,18 @@ func (l FormulaDocument) Initialize(ctx context.Context, formula *entity.Formula
 	if err != nil {
 		return "", err
 	}
-	homepage := buildDocumentHomepage(item)
+	reference := "app/" + formula.Name
+	if formula.Setting != nil && formula.Setting.DocumentRef != "" {
+		reference = formula.Setting.DocumentRef
+	}
+	return l.createLibrary(ctx, formula, reference, buildDocumentHomepage(item))
+}
+
+func (FormulaDocument) createLibrary(ctx context.Context, formula *entity.Formula, reference, homepage string) (string, error) {
+	title := formula.Title
+	if title == "" {
+		title = formula.Name
+	}
 	file := documentsdk.FileContent{File: documentsdk.File{Path: "index.md", Title: "首页", Protected: 1}, Content: homepage}
 	owner, err := (userlogic.User{}).GetById(int(formula.UserID))
 	if err != nil {
@@ -64,6 +70,10 @@ func isDocumentMarkdownPath(filename string) bool {
 func (l FormulaDocument) Files(ctx context.Context, userID int32, reference string) (map[string]string, error) {
 	tree, err := w7.DocumentSdk.Tree(ctx, userID, reference)
 	if err != nil {
+		var responseError *documentsdk.ResponseError
+		if errors.As(err, &responseError) && responseError.StatusCode == http.StatusNotFound {
+			return map[string]string{}, nil
+		}
 		return nil, err
 	}
 	files := make(map[string]string, len(tree.Files)+1)
@@ -131,6 +141,22 @@ func (l FormulaDocument) orderDocuments(ctx context.Context, userID int32, refer
 	return w7.DocumentSdk.Order(ctx, userID, reference, order)
 }
 
+// Reference resolves an authorized artifact's document address without creating a library.
+func (FormulaDocument) Reference(ctx context.Context, identifie string, user *entity.RegistryUser) (string, error) {
+	query := dao.Q.Formula
+	formula, err := query.WithContext(ctx).Where(query.Name.Eq(strings.ReplaceAll(identifie, "_", "-"))).First()
+	if err != nil {
+		return "", err
+	}
+	if user == nil || (formula.UserID != user.ID && !(userlogic.User{}).IsAdminUser(user)) {
+		return "", errors.New("无制品操作权限")
+	}
+	if formula.Setting != nil && formula.Setting.DocumentRef != "" {
+		return formula.Setting.DocumentRef, nil
+	}
+	return "app/" + formula.Name, nil
+}
+
 func (l FormulaDocument) Ensure(ctx context.Context, identifie string, user *entity.RegistryUser) (string, error) {
 	query := dao.Q.Formula
 	formula, err := query.WithContext(ctx).Where(query.Name.Eq(strings.ReplaceAll(identifie, "_", "-"))).First()
@@ -147,29 +173,56 @@ func (l FormulaDocument) Ensure(ctx context.Context, identifie string, user *ent
 	if err != nil {
 		return "", err
 	}
-	// Read the latest settings before adding the document reference.
-	formula, err = query.WithContext(ctx).Where(query.ID.Eq(formula.ID)).First()
-	if err != nil {
+	if err := saveDocumentReference(ctx, formula.ID, reference); err != nil {
 		return "", err
+	}
+	return reference, nil
+}
+
+func saveDocumentReference(ctx context.Context, formulaID int32, reference string) error {
+	query := dao.Q.Formula
+	// Read the latest settings before adding the document reference.
+	formula, err := query.WithContext(ctx).Where(query.ID.Eq(formulaID)).First()
+	if err != nil {
+		return err
 	}
 	setting := accessor.FormulaSettingOption{}
 	if formula.Setting != nil {
 		setting = *formula.Setting
 	}
 	setting.DocumentRef = reference
-	if _, err = query.WithContext(ctx).Where(query.ID.Eq(formula.ID)).Select(query.Setting).Updates(entity.Formula{Setting: &setting}); err != nil {
-		return "", err
-	}
-	return reference, nil
+	_, err = query.WithContext(ctx).Where(query.ID.Eq(formula.ID)).Select(query.Setting).Updates(entity.Formula{Setting: &setting})
+	return err
 }
 
-// SyncHomepage updates only an already linked library, leaving user documents untouched.
-func (FormulaDocument) SyncHomepage(ctx context.Context, item *formulalogic.Formula) error {
-	if item.Setting == nil || item.Setting.DocumentRef == "" {
-		return nil
+// SyncHomepage updates the homepage, creating a missing library and linking it when needed.
+func (l FormulaDocument) SyncHomepage(ctx context.Context, item *formulalogic.Formula) error {
+	reference := "app/" + item.Name
+	linked := item.Setting != nil && item.Setting.DocumentRef != ""
+	if linked {
+		reference = item.Setting.DocumentRef
 	}
 	file := documentsdk.FileContent{
 		File: documentsdk.File{Path: "index.md", Title: "首页", Protected: 1}, Content: buildDocumentHomepage(item),
 	}
-	return w7.DocumentSdk.SaveFile(ctx, item.UserId, item.Setting.DocumentRef, file)
+	if linked {
+		err := w7.DocumentSdk.SaveFile(ctx, item.UserId, reference, file)
+		var responseError *documentsdk.ResponseError
+		if !errors.As(err, &responseError) || responseError.StatusCode != http.StatusNotFound {
+			return err
+		}
+	}
+	if _, err := l.createLibrary(ctx, &entity.Formula{Name: item.Name, Title: item.Title, UserID: item.UserId}, reference, file.Content); err != nil {
+		return err
+	}
+	if !linked {
+		if err := saveDocumentReference(ctx, item.ID, reference); err != nil {
+			return err
+		}
+		if item.Setting == nil {
+			item.Setting = &accessor.FormulaSettingOption{}
+		}
+		item.Setting.DocumentRef = reference
+	}
+	return nil
 }

@@ -34,7 +34,7 @@
                         </template>
                     </a-table-column>
                     <a-table-column title="标识"
-                        ><template #cell="{ record }">{{ reference(record) }}</template></a-table-column
+                        ><template #cell="{ record }">{{ record.identifie }}</template></a-table-column
                     >
                     <a-table-column title="可见性"><template #cell="{ record }"><a-tag :color="record.public ? 'green' : 'gray'">{{ record.public ? '公有' : '私有' }}</a-tag></template></a-table-column>
                     <a-table-column data-index="username" title="所有者" />
@@ -140,7 +140,34 @@ export default {
         },
         async copyDownloadURL(record) {
             try {
-                await navigator.clipboard.writeText(this.downloadURL(record));
+                const text = this.downloadURL(record);
+                let copied = false;
+                if (navigator.clipboard?.writeText) {
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        copied = true;
+                    } catch {
+                        // Embedded panels may deny the Clipboard API.
+                    }
+                }
+                if (!copied) {
+                    const activeElement = document.activeElement;
+                    const input = document.createElement('textarea');
+                    input.value = text;
+                    input.readOnly = true;
+                    input.style.position = 'fixed';
+                    input.style.opacity = '0';
+                    document.body.appendChild(input);
+                    try {
+                        input.focus();
+                        input.select();
+                        copied = document.execCommand('copy');
+                    } finally {
+                        input.remove();
+                        activeElement?.focus?.({ preventScroll: true });
+                    }
+                }
+                if (!copied) throw new Error('Copy failed');
                 Message.success('下载地址已复制');
             } catch {
                 Message.error('复制失败，请手动复制下载地址');

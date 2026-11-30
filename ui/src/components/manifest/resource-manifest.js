@@ -55,28 +55,24 @@ export const resourceManifestMethods = {
             const value = defaults[definition.type];
             if (!value) continue;
             const param = this.form.startParams.find(item => resourceType(item) === definition.type);
-            if (!param) {
-                if (this.form.startParams.some(item => item.name === definition.name)) continue;
-                this.form.startParams.push(this.resourceParam(definition, value));
-            } else if (previousContainers && String(param.values_text) === String(previous[definition.type])) {
+            if (param && previousContainers && String(param.values_text) === String(previous[definition.type])) {
                 param.values_text = String(value);
             }
         }
     },
     openResourceSettings() {
-        const defaults = this.form.type === 'docker' ? containerResourceDefaults(this.json?.platform?.['container-v2']) : {};
         this.resourceSettings.rows = resourceTypes.map(definition => {
             const param = this.resourceStartParams().find(item => resourceType(item) === definition.type);
-            return { ...definition, enabled: Boolean(param), value: param?.values_text || '', fromContainer: Boolean(defaults[definition.type]) };
+            return { ...definition, value: param?.values_text || '' };
         });
         this.resourceSettings.show = true;
     },
     saveResourceSettings() {
-        const rows = this.resourceSettings.rows;
-        for (const row of rows.filter(item => item.enabled)) {
-            if (row.value !== '' && (!Number.isFinite(Number(row.value)) || Number(row.value) <= 0
-                || (row.type === 'gpu' && !Number.isInteger(Number(row.value))))) {
-                this.$message.error(`${row.title}默认值必须为正${row.type === 'gpu' ? '整数' : '数'}，或留空表示不限制`);
+        const rows = this.resourceSettings.rows.filter(row => String(row.value).trim() !== '');
+        for (const row of rows) {
+            if (!Number.isFinite(Number(row.value)) || Number(row.value) <= 0
+                || (row.type === 'gpu' && !Number.isInteger(Number(row.value)))) {
+                this.$message.error(`${row.title}默认值必须为正${row.type === 'gpu' ? '整数' : '数'}，留空则不在安装界面显示`);
                 return;
             }
             if (this.form.startParams.some(item => !resourceType(item) && item.name === row.name)) {
@@ -86,7 +82,7 @@ export const resourceManifestMethods = {
         }
         const existing = this.resourceStartParams();
         this.form.startParams = this.form.startParams.filter(item => !resourceType(item));
-        for (const row of rows.filter(item => item.enabled)) {
+        for (const row of rows) {
             const param = existing.find(item => resourceType(item) === row.type);
             this.form.startParams.push({ ...(param || this.resourceParam(row)), unit: row.unit, values_text: String(row.value).trim() });
         }

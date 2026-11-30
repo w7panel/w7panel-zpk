@@ -200,7 +200,7 @@ func migrateNamespacePermissionOnce(ctx context.Context, items []*entity.Formula
 				}
 			}
 		}
-		var resources []*entity.RegistryRepository
+		var newResources, existingResources []*entity.RegistryRepository
 		var grants []*entity.RegistryUserPermission
 		var inheritedVisible *int32
 		for _, item := range items {
@@ -227,7 +227,11 @@ func migrateNamespacePermissionOnce(ctx context.Context, items []*entity.Formula
 				}
 				// Correct records created by push callbacks without changing other metadata.
 				target.UserID, target.VisibleType = item.UserID, visible
-				resources = append(resources, target)
+				if target.ID == 0 {
+					newResources = append(newResources, target)
+				} else {
+					existingResources = append(existingResources, target)
+				}
 			}
 			owner := accessor.PermissionActionOption{"pull", "push"}
 			rows := append([]*entity.RegistryUserPermission{}, legacy["zpk_oci/"+name]...)
@@ -241,8 +245,15 @@ func migrateNamespacePermissionOnce(ctx context.Context, items []*entity.Formula
 				grants = append(grants, &entity.RegistryUserPermission{UserID: row.UserID, ResourceType: "repository", ResourceValue: value, Action: row.Action})
 			}
 		}
-		if len(resources) > 0 {
-			if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"user_id", "visible_type"})}).CreateInBatches(resources, batchSize).Error; err != nil {
+		// SQLite rejects DEFAULT inside multi-row VALUES. Keep generated IDs and
+		// timestamps separate from existing callback records that supply them.
+		if len(newResources) > 0 {
+			if err := db.CreateInBatches(newResources, batchSize).Error; err != nil {
+				return err
+			}
+		}
+		if len(existingResources) > 0 {
+			if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"user_id", "visible_type"})}).CreateInBatches(existingResources, batchSize).Error; err != nil {
 				return err
 			}
 		}

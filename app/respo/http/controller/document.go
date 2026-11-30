@@ -23,7 +23,7 @@ func (c FormulaDocument) Files(ctx *gin.Context) {
 	}
 	documents := logic.FormulaDocument{}
 	user := (userlogic.User{}).GetUser(ctx)
-	reference, err := documents.Ensure(ctx.Request.Context(), params.Identifie, user)
+	reference, err := documents.Reference(ctx.Request.Context(), params.Identifie, user)
 	if err != nil {
 		c.documentError(ctx, err)
 		return
@@ -53,7 +53,7 @@ func (c FormulaDocument) Save(ctx *gin.Context) {
 	}
 	documents := logic.FormulaDocument{}
 	user := (userlogic.User{}).GetUser(ctx)
-	reference, err := documents.Ensure(ctx.Request.Context(), params.Identifie, user)
+	reference, err := documents.Reference(ctx.Request.Context(), params.Identifie, user)
 	if err == nil {
 		err = documents.Save(ctx.Request.Context(), user.ID, reference, filename, sanitizeFormulaAttachContent(params.Content))
 	}

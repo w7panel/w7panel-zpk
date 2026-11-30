@@ -8,13 +8,16 @@
             </div>
         </div>
         <a-form class="fc version-info-form" :model="form" label-align="left"
-            :label-col-props="{ span: 5, flex: '0 0 56px' }"
+            :label-col-props="{ span: 5, flex: '0 0 72px' }"
             :wrapper-col-props="{ span: 19, flex: '1' }" @keydown.enter.prevent>
             <a-form-item label="名称" style="margin-bottom:10px;">
                 <span>{{ form.name || '-' }}</span>
             </a-form-item>
             <a-form-item label="标识" style="margin-bottom:10px;">
                 <span>{{ identifie }}</span>
+            </a-form-item>
+            <a-form-item label="访问权限" style="margin-bottom:10px;">
+                <span>{{ visibilityText }}</span>
             </a-form-item>
             <a-form-item label="描述" style="margin-bottom:10px;">
                 <span>{{ form.description || '-' }}</span>
@@ -161,6 +164,8 @@ export default {
                 show: false,
                 list: [],
             },
+            visibilityText: '加载中',
+            permissionRequest: 0,
             categories: [],
             categoriesLoaded: false,
             categoriesLoadFailed: false,
@@ -185,8 +190,21 @@ export default {
         },
     },
     methods: {
+        async loadPermission() {
+            const request = ++this.permissionRequest;
+            this.visibilityText = '加载中';
+            try {
+                const res = await myAxios.post('/respo/permission/get', { identifie: this.identifie });
+                if (request !== this.permissionRequest) return;
+                const visibleType = res?.data?.data?.visible_type;
+                this.visibilityText = visibleType === 4 ? '公有' : visibleType === 1 ? '私有' : '获取失败';
+            } catch {
+                if (request === this.permissionRequest) this.visibilityText = '获取失败';
+            }
+        },
         init() {
             if (!this.info) { return }
+            this.loadPermission();
             let manifest = this.info?.manifest || defaultManifest;
             this.json = jsyaml.load(manifest);
             this.json.application.identifie = this.identifie;

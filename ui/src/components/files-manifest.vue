@@ -762,14 +762,13 @@
         </a-modal>
 
         <a-modal v-model:visible="resourceSettings.show" title="资源配置" :width="620" :footer="false">
-            <a-alert class="mb-16">开启的类型会显示在安装界面；默认值可留空。安装时默认不限制资源，关闭“不限制资源”后才应用填写的值。</a-alert>
+            <a-alert class="mb-16">填写即开启，留空的类型不在安装界面显示。安装时默认不限制资源，关闭“不限制资源”后才应用填写的值。</a-alert>
             <div v-for="row in resourceSettings.rows" :key="row.type" class="df ai-c mt-16">
-                <a-checkbox v-model="row.enabled" :disabled="Boolean(option?.startParamsOnly) || row.fromContainer" style="width:120px">{{ row.title }}</a-checkbox>
-                <a-input v-model="row.value" :disabled="!row.enabled" placeholder="默认值，留空表示不限制">
+                <span style="width:120px;flex-shrink:0">{{ row.title }}</span>
+                <a-input v-model="row.value" placeholder="填写默认值，留空则不显示">
                     <template #append>{{ row.unit }}</template>
                 </a-input>
             </div>
-            <p class="c-99 mt-16">容器已设置上限的类型会自动开启；如需关闭，请先清除容器配置中的对应限制。多容器默认值按普通容器上限合计，安装后在这些容器之间分配。</p>
             <div class="df jc-e mt-20"><a-button @click="resourceSettings.show = false">取消</a-button><a-button class="ml-10" type="primary" @click="saveResourceSettings">确定</a-button></div>
         </a-modal>
         <a-modal v-model:visible="storageSettings.show" title="存储设置" :width="620" @ok="saveStorageSettings">

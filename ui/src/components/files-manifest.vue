@@ -45,22 +45,15 @@
                                 <div class="df df-c fc">
 
                                     <a-radio-group v-model="form.type" @change="changeFormtype">
-                                        <a-radio value="docker">原生应用</a-radio>
-                                        <a-radio value="helm">K8sYaml</a-radio>
-                                        <a-radio value="tradition">传统应用</a-radio>
-                                        <a-radio value="app-plugin">应用插件</a-radio>
-                                        <a-radio value="system-image">系统镜像</a-radio>
-                                        <a-radio value="cloud-desktop">轻云桌面</a-radio>
-                                        <a-radio value="gateway-plugin">网关插件</a-radio>
-                                        <a-radio value="metrics-plugin">监控插件</a-radio>
+                                        <a-radio v-for="type in manifestTypeOptions" :key="type.type" :value="type.type">{{ type.label }}</a-radio>
                                     </a-radio-group>
 
-                                    <a-form-item v-if="['helm', 'metrics-plugin'].includes(form.type)" class="mt-20" style="margin-bottom:10px;"
+                                    <a-form-item v-if="manifestType.capabilities.helmInput" class="mt-20" style="margin-bottom:10px;"
                                         label="启用 Helm 配置">
                                         <a-switch v-model="form.helm.useHelm" @change="changeForm"></a-switch>
                                     </a-form-item>
 
-                                    <div v-if="['helm', 'metrics-plugin'].includes(form.type) && form.helm.useHelm" class="greybox"
+                                    <div v-if="manifestType.capabilities.helmInput && form.helm.useHelm" class="greybox"
                                         style="margin-bottom:20px;">
                                         <div class="greybox-title">Helm配置</div>
 
@@ -71,7 +64,7 @@
                                             </a-radio-group>
                                         </a-form-item>
 
-                                        <a-form-item v-if="['helm', 'metrics-plugin'].includes(form.type) && form.helm.helmtype == '1'"
+                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '1'"
                                             label="helm仓库地址" field="repository" style="margin-bottom:18px;">
                                             <a-input v-model="form.helm.repository" size="large"
                                                 @change="getChartInfo(); changeForm();" style="width:500px;"
@@ -79,7 +72,7 @@
                                             <icon-loading v-if="getChartInfoLoading" class="is-loading fs-24 ml-10" />
                                         </a-form-item>
 
-                                        <a-form-item v-if="['helm', 'metrics-plugin'].includes(form.type) && form.helm.helmtype == '1'"
+                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '1'"
                                             label="chart名称" field="chartName" style="margin-bottom:18px;">
                                             <a-auto-complete ref="formhelmchartname" v-model="form.helm.chartName"
                                                 :data="helmChartOptions" placeholder="请输入内容" :filter-option="false"
@@ -96,7 +89,7 @@
                                                 style="width:240px;margin-left:20px;"></a-auto-complete>
                                         </a-form-item>
 
-                                        <a-form-item v-if="['helm', 'metrics-plugin'].includes(form.type) && form.helm.helmtype == '2'"
+                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '2'"
                                             label="Chart包地址" field="chartName2" style="margin-bottom:18px;">
                                             <a-input v-model="form.helm.chartName2" size="large" style="width:500px;"
                                                 @change="changeForm" placeholder="请输入" />
@@ -106,7 +99,7 @@
                                             </files-upload>
                                         </a-form-item>
 
-                                        <a-form-item v-if="['helm', 'metrics-plugin'].includes(form.type)" label="安装配置">
+                                        <a-form-item v-if="manifestType.capabilities.helmInput" label="安装配置">
                                             <manifest-config-table :rows="form.helm.kv" add-text="添加配置"
                                                 @add="form.helm.kv.push({ name: '', value: '' }); changeForm();">
                                                 <template #columns>
@@ -135,7 +128,7 @@
                                         </a-form-item>
 
                                     </div>
-                                    <div v-if="['helm', 'metrics-plugin'].includes(form.type)" class="greybox">
+                                    <div v-if="manifestType.capabilities.helmInput" class="greybox">
                                         <div class="greybox-title">YAML配置</div>
                                         <div>
                                             <div v-for="(item, index) in form.helm.depend_yamls" :key="index"
@@ -246,47 +239,10 @@
                                 </div>
                             </a-form-item>
 
-                            <a-alert v-if="form.type == 'system-image'" type="info" show-icon
-                                class="zpk-primary-alert mt-16 mb-20" title="系统镜像说明"
-                                :closable="false">
-                                <div class="registry-alert-item">1. 系统镜像用于创建具备完整系统环境的轻量虚拟机，可以像普通主机一样运行系统服务。</div>
-                                <div class="registry-alert-item mt-6">2. 底层系统数据会持久保存，实例重启后已安装的软件、系统配置和用户数据不会丢失。</div>
-                            </a-alert>
-
-                            <a-alert v-if="form.type === 'cloud-desktop'" type="info" show-icon class="mt-16 mb-20" :closable="false" title="轻云桌面说明">
-                                支持提供浏览器访问能力的桌面镜像，使用 Sysbox 保存系统可写层。请在应用配置中设置端口、环境变量及共享内存，在域名设置和前端配置中设置访问入口及菜单。留空启动命令时使用镜像自身 ENTRYPOINT/CMD。切换镜像版本使用独立系统层。
-                            </a-alert>
-                            <a-form-item v-if="['system-image', 'cloud-desktop'].includes(form.type)" :label="form.type === 'cloud-desktop' ? '桌面镜像配置' : '系统镜像配置'">
-                                <div class="greybox" style="margin-bottom:0;">
-                                    <a-form-item v-if="form.type === 'system-image'" label="分类" field="systemImageCategory" required
-                                        style="margin-bottom:18px;">
-                                        <a-select v-model="form.systemImageCategory" size="large"
-                                            style="width:500px;" @change="changeForm">
-                                            <a-option value="operating-system">操作系统</a-option>
-                                            <a-option value="site-management">建站管理</a-option>
-                                            <a-option value="enterprise-app">企业应用</a-option>
-                                        </a-select>
-                                    </a-form-item>
-                                    <a-form-item label="镜像地址" :field="imageTemplateField" required
-                                        style="margin-bottom:18px;">
-                                        <div class="df df-c">
-                                            <a-input v-model="form[imageTemplateField]" size="large"
-                                                style="width:500px;" placeholder="例如 ubuntu:{version}"
-                                                @change="syncImageTypeConfig" />
-                                            <span class="c-99 mt-6">使用 {version} 作为安装时所选系统版本的占位符。</span>
-                                        </div>
-                                    </a-form-item>
-                                    <a-form-item label="系统版本" :field="imageVersionsField" required
-                                        style="margin-bottom:0;">
-                                        <div class="df df-c">
-                                            <a-input-tag v-model="form[imageVersionsField]" size="large"
-                                                style="width:500px;" placeholder="输入版本后按回车，例如 22.04"
-                                                allow-clear unique-value @change="syncImageTypeConfig" />
-                                            <span class="c-99 mt-6">安装时用户从这里配置的版本中选择，所选版本会替换镜像地址中的 {version}。</span>
-                                        </div>
-                                    </a-form-item>
-                                </div>
-                            </a-form-item>
+                            <manifest-type-fields v-if="manifestType.configuration" :configuration="manifestType.configuration"
+                                :form="form" @field-change="updateManifestTypeField" @change="syncImageTypeConfig" />
+                            <component v-if="manifestType.configurationComponent" :is="manifestType.configurationComponent"
+                                :editor="manifestEditor" @change="changeForm" />
 
                             <a-alert v-if="form.type == 'tradition'" type="info" show-icon
                                 class="zpk-primary-alert mt-16 mb-20" title="说明" :closable="false">
@@ -434,7 +390,7 @@
                                 </a-select>
                             </a-form-item>
                             <a-form-item
-                                v-if="form.type != 'metrics-plugin' && !['system-image', 'cloud-desktop'].includes(form.type) && form.type != 'gateway-plugin' && (!option || !option.pureManifest && form.type != 'docker' && form.type != 'light' && !['helm', 'metrics-plugin'].includes(form.type))"
+                                v-if="manifestType.capabilities.codePackage && manifestType.capabilities.source"
                                 label="代码包">
                                 <div class="df ai-e">
                                     <files-upload @success="uploadSuccess" @testDockerfile="v => zip.hasDockerfile = v">
@@ -470,7 +426,7 @@
 
                             <slot></slot>
 
-                            <a-form-item v-if="form.type == 'system-image'" label="CMD">
+                            <a-form-item v-if="manifestType.capabilities.commandEditor" label="CMD">
                                 <div class="df df-c">
                                     <div v-for="(item, index) in form.cmd" :key="index" class="df ai-e"
                                         :style="{ marginTop: index == 0 ? 0 : '10px' }">
@@ -492,7 +448,7 @@
                                 </div>
                             </a-form-item>
 
-                            <a-form-item v-if="!['helm', 'metrics-plugin'].includes(form.type) && form.type != 'light' && form.type != 'gateway-plugin'"
+                            <a-form-item v-if="manifestType.capabilities.shells"
                                 label="脚本配置" field="shell" class="mt-16">
                                 <div style="flex:1;">
                                     <manifest-config-table :rows="form.shell" add-text="添加脚本"
@@ -538,7 +494,7 @@
                         </div>
                     </div>
 
-                    <div v-if="!['helm', 'metrics-plugin'].includes(form.type) && form.type != 'app-plugin' && form.type != 'gateway-plugin' && form.type != 'system-image'" class="bg-white mt-20">
+                    <div v-if="manifestType.capabilities.applicationConfig" class="bg-white mt-20">
                         <div class="mt-16">
                             <a-form-item label="应用配置">
                                 <div v-if="form.containers && form.containers.length">
@@ -548,7 +504,7 @@
                             </a-form-item>
 
 
-                            <a-form-item v-if="!['helm', 'metrics-plugin'].includes(form.type) && form.type != 'system-image'" label="域名设置" class="mt-16">
+                            <a-form-item v-if="manifestType.capabilities.domain" label="域名设置" class="mt-16">
                                 <div v-if="form.ingress && form.ingress.length">
                                     {{ form.ingress.map(item => item.name || '未命名配置').join(', ') }}
                                 </div>
@@ -558,7 +514,7 @@
                         </div>
                     </div>
 
-                    <div v-if="['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(form.type)" class="bg-white" :inert="Boolean(option?.startParamsOnly)">
+                    <div v-if="manifestType.capabilities.storage" class="bg-white" :inert="Boolean(option?.startParamsOnly)">
                         <a-form-item class="mt-16" label="存储设置">
                             <span>{{ json.platform?.storage?.mode === 'device' ? '基于存储设备' : (json.platform?.storage?.mode === 'partition' ? '基于存储分区' : '未设置') }}</span>
                             <span class="cursor c-blue ml-10" @click="openStorageSettings">编辑</span>
@@ -566,7 +522,7 @@
                     </div>
 
 
-                    <div v-if="form.type !== 'gateway-plugin'" class="bg-white">
+                    <div v-if="manifestType.capabilities.resources" class="bg-white">
                         <a-form-item class="mt-16" label="资源配置">
                             <div v-if="resourceStartParams().length">
                                 {{ resourceStartParams().map(item => `${item.title}：${item.values_text ? item.values_text + (item.unit || '') : '不限制'}`).join('，') }}
@@ -577,9 +533,9 @@
                     </div>
 
                     <div class="bg-white com-line mt-20 manifest-start-params-section">
-                        <a-form-item v-if="form.type != 'gateway-plugin'" class="mt-16 manifest-start-param-editor" label="启动参数" field="startParams">
+                        <a-form-item v-if="manifestType.capabilities.startParams" class="mt-16 manifest-start-param-editor" label="启动参数" field="startParams">
                             <div class="manifest-field-stack">
-                                <div v-if="!['system-image', 'cloud-desktop'].includes(form.type)" class="start-param-head">
+                                <div v-if="manifestType.capabilities.builtinServices" class="start-param-head">
                                     <div class="start-param-services">
                                         <a-checkbox v-model="form.mysql8">mysql8.0</a-checkbox>
                                         <a-checkbox v-model="form.mysql5">mysql5.6</a-checkbox>
@@ -917,40 +873,9 @@ import {
     IconUpload,
 } from '@arco-design/web-vue/es/icon';
 import { confirm, messageError, messageWarning } from '@/utils/ui-feedback';
-import {
-    traditionFormDefaults,
-    traditionManifestComputed,
-    traditionManifestMethods,
-    traditionManifestState,
-    traditionValidationRules,
-} from '@/components/manifest/tradition-manifest';
-import { cloudDesktopFormDefaults, cloudDesktopValidationRules, cloudDesktopManifestMethods } from '@/components/manifest/cloud-desktop-manifest';
-import {
-    systemImageFormDefaults,
-    systemImageManifestMethods,
-    systemImageValidationRules,
-} from '@/components/manifest/system-image-manifest';
-import {
-    appPluginFormDefaults,
-    appPluginManifestMethods,
-    appPluginManifestState,
-} from '@/components/manifest/plugin-app-manifest';
-import {
-    gatewayPluginFormDefaults,
-    gatewayPluginManifestMethods,
-    gatewayPluginManifestState,
-    gatewayPluginValidationRules,
-} from '@/components/manifest/gateway-plugin-manifest';
-import {
-    dockerManifestMethods,
-    normalizeDockerApplicationType,
-} from '@/components/manifest/docker-manifest';
-import {
-    helmFormDefaults,
-    helmManifestComputed,
-    helmManifestMethods,
-    helmManifestState,
-} from '@/components/manifest/helm-manifest';
+import { manifestTypes, getManifestType } from '@/components/manifest/manifest-types';
+import { normalizeDockerApplicationType } from '@/components/manifest/docker-manifest';
+import ManifestTypeFields from '@/components/manifest-type-fields.vue';
 import {
     startParamsFormDefaults,
     startParamsManifestMethods,
@@ -1003,6 +928,7 @@ export default {
     ],
     components: {
         filesUpload,
+        ManifestTypeFields,
         formIngress,
         w7Identifie,
         ManifestConfigTable,
@@ -1021,41 +947,30 @@ export default {
             yaml: '',
             form: {
                 type: 'docker',
+                ...manifestTypes.collect('formDefaults'),
                 ...manifestMetadataFormDefaults(),
-                ...gatewayPluginFormDefaults(),
-                ...traditionFormDefaults(),
-                ...systemImageFormDefaults(),
-                ...cloudDesktopFormDefaults(),
-                ...appPluginFormDefaults(),
                 ...startParamsFormDefaults(),
                 ...dependencyFormDefaults(),
                 ...shellFormDefaults(),
                 ...applicationConfigFormDefaults(),
-                helm: helmFormDefaults(),
 
             },
 
             rules: {
+                ...manifestTypes.collect('rules', this),
                 ...manifestMetadataValidationRules(this),
-                ...gatewayPluginValidationRules(),
-                ...traditionValidationRules(this),
-                ...systemImageValidationRules(this),
-                ...cloudDesktopValidationRules(this),
             },
             otherData: {},
 
+            ...manifestTypes.collect('state'),
             ...manifestMetadataState(),
             ...manifestSourceState(),
             ...manifestYamlState(),
-            ...traditionManifestState(),
-            ...appPluginManifestState(),
-            ...gatewayPluginManifestState(),
             ...startParamsManifestState(),
             ...resourceManifestState(),
             ...dependencyManifestState(),
             ...shellManifestState(),
             ...applicationConfigManifestState(),
-            ...helmManifestState(),
 
             initialApplicationType: '',
             currentApplicationType: '',
@@ -1064,15 +979,12 @@ export default {
         }
     },
     created() {
-        this.getTraditionList();
         this.initManifestYaml();
         this.init(this.data);
         const initializationRequests = [];
-        if (this.form.type == 'tradition') {
-            initializationRequests.push(this.getTraditionPluginList());
-        }
+        initializationRequests.push(this.invokeManifestType('ready'));
         if (!this.option?.pureManifest) {
-            if (['tradition', 'gateway-plugin', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
+            if (this.manifestType.capabilities.settings) {
                 initializationRequests.push(this.loadFormulaSetting());
             }
         } else {
@@ -1083,17 +995,14 @@ export default {
     },
 
     computed: {
-        imageTemplateField() {
-            return this.form.type === 'cloud-desktop' ? 'cloudDesktopTemplate' : 'systemImageTemplate';
-        },
-        imageVersionsField() {
-            return this.form.type === 'cloud-desktop' ? 'cloudDesktopVersions' : 'systemImageVersions';
-        },
-        ...traditionManifestComputed,
-        ...helmManifestComputed,
+        ...manifestTypes.collect('computed'),
+        manifestType() { return getManifestType(this.form.type); },
+        manifestTypeOptions() { return manifestTypes.list().filter(type => !type.hidden); },
+        manifestEditor() { return this; },
         ...shellManifestComputed,
     },
     watch: {
+        ...manifestTypes.collect('watch'),
         ...startParamsManifestWatch,
         ...dependencyManifestWatch,
         ...shellManifestWatch,
@@ -1101,27 +1010,22 @@ export default {
         data() {
             this.init(this.data);
             const initializationRequests = [];
-            if (this.form.type == 'tradition') {
-                initializationRequests.push(this.getTraditionPluginList());
-            }
-            if (!this.option?.pureManifest && ['tradition', 'gateway-plugin', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
+            initializationRequests.push(this.invokeManifestType('ready'));
+            if (!this.option?.pureManifest && this.manifestType.capabilities.settings) {
                 initializationRequests.push(this.loadFormulaSetting());
             }
             this.markManifestSavedAfter(initializationRequests);
         },
     },
     beforeUnmount() {
-        this.cleanupTraditionPluginSearch();
+        for (const type of manifestTypes.list()) manifestTypes.invoke(type.type, 'dispose', this);
         this.cleanupManifestYaml();
     },
     methods: {
-        ...traditionManifestMethods,
-        ...systemImageManifestMethods,
-        ...cloudDesktopManifestMethods,
-        ...appPluginManifestMethods,
-        ...gatewayPluginManifestMethods,
-        ...dockerManifestMethods,
-        ...helmManifestMethods,
+        ...manifestTypes.collect('methods'),
+        invokeManifestType(hook, ...args) {
+            return manifestTypes.invoke(this.form.type, hook, this, ...args);
+        },
         ...startParamsManifestMethods,
         ...resourceManifestMethods,
         ...dependencyManifestMethods,
@@ -1160,44 +1064,22 @@ export default {
             return JSON.parse(JSON.stringify(manifest));
         },
         filterAnnotationsForType(annotation = {}, type = this.form.type) {
-            let filtered = this.filterTraditionAnnotations(annotation, type);
-            filtered = this.filterSystemImageAnnotations(filtered, type);
-            if (type === 'cloud-desktop') filtered = this.filterCloudDesktopAnnotations(filtered, annotation);
-            return this.filterGatewayPluginAnnotations(filtered, type);
+            return manifestTypes.filterAnnotations(type, this, annotation);
         },
         syncImageTypeConfig() {
-            if (this.form.type === 'cloud-desktop') this.syncCloudDesktopConfig();
-            else if (this.form.type === 'system-image') this.syncSystemImageConfig();
+            if (this.manifestType.hooks.configure) this.invokeManifestType('configure');
+            else this.changeForm();
+        },
+        updateManifestTypeField(key, value) {
+            this.form[key] = value;
         },
         cleanupTypeSpecificManifest(previousType, nextType) {
             if (previousType === nextType) return;
             this._manifestTypeRevision = (this._manifestTypeRevision || 0) + 1;
             this.json.application = this.json.application || {};
             this.json.platform = this.json.platform || {};
-
-            if (!['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(nextType)) delete this.json.platform.storage;
-            this.cleanupSystemImageType(previousType, nextType);
-            this.cleanupCloudDesktopType(previousType, nextType);
-            this.cleanupTraditionType(previousType, nextType);
-            this.cleanupAppPluginType(previousType, nextType);
-            this.cleanupHelmType(previousType, nextType);
-            this.cleanupGatewayPluginType(previousType, nextType);
-            const typeDefaults = {
-                'cloud-desktop': cloudDesktopFormDefaults,
-                'system-image': systemImageFormDefaults,
-                tradition: traditionFormDefaults,
-            };
-            for (const type of [previousType, nextType]) {
-                if (typeDefaults[type]) Object.assign(this.form, typeDefaults[type]());
-            }
-            if (['cloud-desktop', 'system-image'].includes(previousType)) {
-                delete this.json.platform.ingress;
-                delete this.json.platform.volumes;
-                delete this.json.platform.volumeClaimTemplates;
-                this.form.ingress = [];
-                this.form.domain = false;
-                this.containerPluginData = {};
-            }
+            if (!getManifestType(nextType).capabilities.storage) delete this.json.platform.storage;
+            manifestTypes.transition(this, previousType, nextType);
             this.cleanupManifestSourceForType(previousType, nextType);
             this.json.application.annotation = this.filterAnnotationsForType(
                 this.json.application.annotation || {}, nextType);
@@ -1239,26 +1121,15 @@ export default {
             }
 
             this.initManifestMetadata(j);
-            this.initGatewayPluginManifest(j?.platform || {});
-            this.initTraditionManifest(j?.platform || {});
-            if (this.form.type === 'cloud-desktop') {
-                this.applyCloudDesktopAnnotationForm(j?.application?.annotation || {});
-                this.initCloudDesktopManifest(j?.platform || {});
-            } else {
-                this.applyTraditionAnnotationForm(j?.application?.annotation || {});
-                this.applySystemImageAnnotationForm(j?.application?.annotation || {});
-                this.initSystemImageManifest(j?.platform || {});
-            }
+            this.invokeManifestType('init', j);
 
             this.initManifestSource(j);
 
             if (j.platform) {
-                this.initAppPluginManifest(j.platform);
                 this.initApplicationConfig(j.platform);
                 this.initShellManifest(j.platform);
                 this.initStartParams(j.platform);
                 this.initDependencies(j.platform);
-                this.applyHelmManifestForm(j.platform);
             }
             this.syncTraditionDependency();
             this.syncSysboxDependency();
@@ -1280,32 +1151,8 @@ export default {
                     return;
                 }
 
-                if (this.form.type == 'metrics-plugin' && this.form.helm.useHelm && !this.validateMetricsChart()) {
-                    messageWarning('请配置监控插件的 Helm Chart 包');
-                    fail();
-                    return;
-                }
-
-                const sysboxContainerNameError = this.validateSysboxContainerName();
-                if (sysboxContainerNameError) {
-                    messageWarning(sysboxContainerNameError);
-                    fail();
-                    return;
-                }
-
-                if (this.form.type == 'gateway-plugin') {
-                    if (!this.form.gatewayPluginSupportGlobal && !this.form.gatewayPluginSupportRule) {
-                        messageWarning('请至少选择一种支持范围');
-                        fail();
-                        return;
-                    }
-                    const defaultConfig = this.parseGatewayPluginDefaultConfig(true);
-                    if (defaultConfig === null) {
-                        fail();
-                        return;
-                    }
-                    this.json.platform.gatewayPlugin.defaultConfig = defaultConfig;
-                }
+                const typeError = this.invokeManifestType('validate');
+                if (typeError) { messageWarning(typeError); fail(); return; }
 
                 try {
                     this.syncTraditionDependency();
@@ -1324,28 +1171,8 @@ export default {
                     return;
                 }
 
-                if (['helm', 'metrics-plugin'].includes(this.form.type)) {
-                    this.cleanupHelmPlatformForSubmit();
-                } else if (this.form.type == 'app-plugin') {
-                    delete this.json.platform.volumeClaimTemplates;
-                    delete this.json.platform.ingress;
-                    delete this.json.platform.runtimeClassName;
-                    this.applyPlatformShells();
-                } else if (this.form.type == 'tradition') {
-                    this.form.startParams = this.traditionStartParams();
-                    this.ensureTraditionContainerDefaults();
-                    this.applyPlatformShells();
-                    this.syncTraditionIngress();
-                } else if (this.form.type == 'docker') {
-                    this.applyDockerPlatform();
-                }
-
-                if (this.form.type != 'gateway-plugin') {
-                    if (this.form.type === 'cloud-desktop') {
-                        this.ensureCloudDesktopContainer();
-                    } else if (this.form.type === 'system-image') {
-                        this.ensureSystemImageContainer();
-                    }
+                this.invokeManifestType('submit');
+                if (this.manifestType.capabilities.startParams) {
                     this.json.platform.startParams = this.serializeStartParams();
                 }
                 this.yaml = jsyaml.dump(this.json);
@@ -1356,20 +1183,10 @@ export default {
         changeFormtype(nextType) {
             const previousType = this.currentApplicationType || this.initialApplicationType;
             if (!nextType || nextType == previousType) { return }
-            const typeNames = {
-                docker: '原生应用',
-                'app-plugin': '应用插件',
-                helm: 'K8sYaml',
-                tradition: '传统应用',
-                'system-image': '系统镜像',
-                'cloud-desktop': '轻云桌面',
-                'gateway-plugin': '网关插件',
-                'metrics-plugin': '监控插件',
-            };
             this.form.type = previousType;
             confirm({
                 title: '切换应用类型',
-                content: `切换为“${typeNames[nextType] || nextType}”后，当前类型的专属配置将被清理，且无法通过再次切换恢复。是否继续？`,
+                content: `切换为“${getManifestType(nextType).label || nextType}”后，当前类型的专属配置将被清理，且无法通过再次切换恢复。是否继续？`,
                 confirmButtonText: '继续切换',
                 cancelButtonText: '取消',
                 onOk: () => this.applyFormTypeChange(previousType, nextType),
@@ -1385,22 +1202,13 @@ export default {
                 nextType,
             );
             this.currentApplicationType = nextType;
-            if (this.form.type == 'gateway-plugin') {
-                this.form.once = true;
-            }
-            if (['tradition', 'gateway-plugin', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
+            if (typeof this.manifestType.once === 'boolean') this.form.once = this.manifestType.once;
+            if (this.manifestType.capabilities.settings) {
                 this.loadFormulaSetting({ applyToForm: false }).catch(() => { });
             }
             this.syncManifestSourceForType();
-            if (this.form.type == 'app-plugin') {
-                this.getStart();
-            }
-            if (this.form.type == 'tradition') {
-                this.getTraditionPluginList();
-            }
-            if (['system-image', 'cloud-desktop'].includes(this.form.type)) {
-                this.syncImageTypeConfig();
-            }
+            this.invokeManifestType('enter');
+            this.invokeManifestType('configure');
             this.syncTraditionDependency();
             this.syncSysboxDependency();
 
@@ -1422,33 +1230,21 @@ export default {
 
             let j = this.json;
             this.applyApplicationMetadata(j.application);
-            this.applyGatewayPluginManifest();
             j.platform = j.platform || {};
-
-            if (this.form.type === 'cloud-desktop') {
-                this.applyCloudDesktopManifest();
-            } else if (this.form.type === 'system-image') {
-                this.applySystemImageManifest();
-            } else if (this.form.type == 'tradition') {
-                this.applyTraditionManifest();
-            } else {
+            if (!this.manifestType.capabilities.systemLayer && !this.manifestType.capabilities.sysbox) {
                 this.cleanupInactiveSysboxRuntime(j.platform);
             }
+            this.invokeManifestType('apply');
             this.syncSysboxDependency();
 
-            j.platform = this.applyAppPluginManifest(j.platform);
 
-            if (j.platform && this.form.type != 'gateway-plugin') {
+            if (j.platform && this.manifestType.capabilities.startParams) {
                 this.applyPlatformBaseInfo(j.platform);
                 this.applyManifestDependencies(j.platform);
                 j.platform.startParams = this.serializeStartParams();
 
-                this.applyHelmPlatform();
-                if (!['helm', 'metrics-plugin'].includes(this.form.type)) {
+                if (this.manifestType.capabilities.shells) {
                     this.applyPlatformShells();
-                }
-                if (this.form.type == 'docker') {
-                    this.applyDockerPlatform();
                 }
             }
             this.setYaml();

@@ -161,3 +161,23 @@ export const helmManifestMethods = {
         delete this.json.platform.runtimeClassName;
     },
 };
+
+export const helmManifestType = {
+    type: 'helm', label: 'K8sYaml',
+    formDefaults: () => ({ helm: helmFormDefaults() }), state: helmManifestState,
+    methods: helmManifestMethods, computed: helmManifestComputed,
+    capabilities: { codePackage: false, domain: false, applicationConfig: false, shells: false, helmInput: true },
+    hooks: {
+        init: (c, m) => c.applyHelmManifestForm(m.platform),
+        apply: c => c.applyHelmPlatform(),
+        cleanup: (c, previous, next) => c.cleanupHelmType(previous, next),
+        submit: c => c.cleanupHelmPlatformForSubmit(),
+    },
+};
+
+export const metricsPluginManifestType = {
+    ...helmManifestType, type: 'metrics-plugin', label: '监控插件', category: '监控插件', fixedCategory: true,
+    hooks: { ...helmManifestType.hooks,
+        validate: c => c.form.helm.useHelm && !c.validateMetricsChart() ? '请配置监控插件的 Helm Chart 包' : '',
+    },
+};

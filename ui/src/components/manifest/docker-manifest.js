@@ -50,3 +50,19 @@ export const dockerManifestMethods = {
         this.applyIngressPlatform();
     },
 };
+
+export const dockerManifestType = {
+    type: 'docker', label: '原生应用', methods: dockerManifestMethods,
+    capabilities: { storage: true, codePackage: false },
+    hooks: {
+        apply: c => c.applyDockerPlatform(),
+        submit: c => c.applyDockerPlatform(),
+        startParams: c => c.syncDockerBuiltInStartParams(),
+        isBuiltInParam: (c, name) => c.isDockerBuiltInStartParam(name),
+    },
+};
+
+export const lightManifestType = {
+    type: 'light', label: '轻应用', hidden: true,
+    capabilities: { source: false, shells: false },
+};

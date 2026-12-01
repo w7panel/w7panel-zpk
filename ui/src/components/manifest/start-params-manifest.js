@@ -1,14 +1,8 @@
+import { manifestTypes, getManifestType } from './manifest-types';
 import jsyaml from 'js-yaml';
 import {
-    isTraditionBuiltInStartParamName,
-} from '@/components/manifest/tradition-manifest';
-import {
-    isPluginTraditionStartParamName,
     withPluginTraditionStartParams,
 } from '@/components/manifest/plugin-app-manifest';
-import {
-    isSystemImageBuiltInStartParamName,
-} from '@/components/manifest/system-image-manifest';
 
 const isDerivedDependencyReleaseStartParam = item => Boolean(
     item?.hidden && /_RELEASE_NAME$/.test(item?.name || ''),
@@ -112,7 +106,7 @@ export const startParamsManifestWatch = {
 
 export const startParamsManifestMethods = {
     supportsDomainConfig() {
-        return !['helm', 'metrics-plugin', 'app-plugin', 'gateway-plugin', 'system-image'].includes(this.form.type);
+        return getManifestType(this.form.type).capabilities.domain;
     },
     beginStartParamsInitialization(manifest) {
         this.initializingStartParamsOnly = Boolean(this.option?.startParamsOnly);
@@ -150,20 +144,7 @@ export const startParamsManifestMethods = {
     syncApplicationBuiltInStartParams() {
         if (this.option?.startParamsOnly) return;
         this.syncContainerResourceStartParams?.();
-        if (this.form.type == 'app-plugin') {
-            this.form.startParams = withPluginTraditionStartParams(
-                this.form.startParams,
-                this.form.traditionName,
-            );
-        } else if (this.form.type == 'tradition') {
-            this.form.startParams = this.traditionStartParams();
-        } else if (this.form.type === 'cloud-desktop') {
-            this.form.startParams = this.cloudDesktopStartParams();
-        } else if (this.form.type === 'system-image') {
-            this.form.startParams = this.systemImageStartParams();
-        } else if (this.form.type == 'docker') {
-            this.syncDockerBuiltInStartParams();
-        }
+        manifestTypes.invoke(this.form.type, 'startParams', this);
         this.syncIngressDomainStartParams();
         this.syncStorageModeStartParams();
         this.syncStorageModePVCReferences();
@@ -183,7 +164,7 @@ export const startParamsManifestMethods = {
         this.getStart();
     },
     syncStorageModePVCReferences() {
-        if (this.option?.startParamsOnly || !['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)) return;
+        if (this.option?.startParamsOnly || !getManifestType(this.form.type).capabilities.storage) return;
         const platform = this.json?.platform;
         const mode = platform?.storage?.mode;
         if (!['device', 'partition'].includes(mode)) return;
@@ -195,7 +176,7 @@ export const startParamsManifestMethods = {
 
     },
     syncStorageModeStartParams() {
-        if (!['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)) return;
+        if (!getManifestType(this.form.type).capabilities.storage) return;
         const mode = this.json?.platform?.storage?.mode;
         if (!mode) return;
         const names = ['PVC_NAME', 'global.cluster.storageSize', 'global.cluster.storageClassName', 'global.cluster.storageRWmode', 'storage.size', 'storage.className', 'storage.accessMode'];
@@ -265,19 +246,7 @@ export const startParamsManifestMethods = {
             .filter(item => item?.mark !== 'environment-release'
                 && !isDerivedDependencyReleaseStartParam(item));
 
-        if (this.form.type === 'cloud-desktop') {
-            this.form.startParams = this.cloudDesktopStartParams();
-            this.form.storage = false;
-            this.ensureCloudDesktopContainer();
-        } else if (this.form.type === 'system-image') {
-            this.form.startParams = this.systemImageStartParams();
-            this.form.storage = false;
-            this.ensureSystemImageContainer();
-        } else if (this.form.type == 'tradition') {
-            this.ensureTraditionContainerDefaults();
-            this.syncTraditionIngress();
-            this.form.startParams = this.traditionStartParams();
-        }
+        manifestTypes.invoke(this.form.type, 'initStartParams', this);
 
         this.syncApplicationBuiltInStartParams();
         this.markStartParamsForEditor(this.form.startParams).forEach(item => {
@@ -287,7 +256,7 @@ export const startParamsManifestMethods = {
             if (item.mark == 'mongodb6') this.form.mongodb6 = true;
             if (item.mark == 'storage') this.form.storage = true;
         });
-        if (!['helm', 'metrics-plugin'].includes(this.form.type) && this.form.type != 'app-plugin'
+        if (getManifestType(this.form.type).capabilities.domain
             && (this.form.ingress || []).some(item => this.formatIngressRoutes(item.routes || []).length)) {
             this.form.domain = true;
             this.disabledDomainStartParams = true;
@@ -330,10 +299,7 @@ export const startParamsManifestMethods = {
     },
     isBuiltInStartParam(item) {
         const name = String(item?.name || '').trim();
-        if (this.form.type == 'tradition') return isTraditionBuiltInStartParamName(name);
-        if (['system-image', 'cloud-desktop'].includes(this.form.type)) return isSystemImageBuiltInStartParamName(name);
-        if (this.form.type == 'app-plugin') return isPluginTraditionStartParamName(name);
-        return this.form.type == 'docker' && this.isDockerBuiltInStartParam(name);
+        return Boolean(manifestTypes.invoke(this.form.type, 'isBuiltInParam', this, name));
     },
     isFixedStartParam(item) {
         return String(item.type || '').startsWith('resource-') || this.isBuiltInStartParam(item) || Boolean(this.json?.platform?.storage?.mode && item.mark === 'storage');

@@ -115,3 +115,35 @@ export const cloudDesktopManifestMethods = {
         this.syncIngressDomainStartParams();
     },
 };
+
+export const cloudDesktopManifestType = {
+    type: 'cloud-desktop', label: '轻云桌面', category: '轻云桌面', fixedCategory: true, once: false,
+    formDefaults: cloudDesktopFormDefaults, rules: cloudDesktopValidationRules, methods: cloudDesktopManifestMethods,
+    annotationKeys: [systemImageAnnotationKeys.versions, systemImageAnnotationKeys.rootfs],
+    capabilities: { source: false, storage: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
+    configuration: {
+        title: '桌面镜像配置', noticeTitle: '轻云桌面说明',
+        notice: '支持提供浏览器访问能力的桌面镜像，使用 Sysbox 保存系统可写层。请在应用配置中设置端口、环境变量及共享内存，在域名设置和前端配置中设置访问入口及菜单。留空启动命令时使用镜像自身 ENTRYPOINT/CMD。切换镜像版本使用独立系统层。',
+        fields: [
+            { key: 'cloudDesktopTemplate', label: '镜像地址', required: true, placeholder: '例如 registry.example.com/desktop:{version}',
+                description: '使用 {version} 作为安装时所选桌面版本的占位符。' },
+            { key: 'cloudDesktopVersions', label: '桌面版本', kind: 'tags', required: true,
+                description: '输入版本后按回车，安装时所选版本会替换镜像地址中的 {version}。' },
+        ],
+    },
+    hooks: {
+        init: (c, m) => { c.applyCloudDesktopAnnotationForm(m.application?.annotation); c.initCloudDesktopManifest(m.platform); },
+        settings: (c, annotation) => c.applyCloudDesktopAnnotationForm(annotation),
+        annotations: (c, annotation) => c.filterCloudDesktopAnnotations(annotation),
+        apply: c => c.applyCloudDesktopManifest(),
+        configure: c => c.syncCloudDesktopConfig(),
+        cleanup: (c, previous, next) => c.cleanupCloudDesktopType(previous, next),
+        startParams: c => { c.form.startParams = c.cloudDesktopStartParams(); },
+        initStartParams: c => { c.form.storage = false; c.ensureCloudDesktopContainer(); },
+        submit: c => c.ensureCloudDesktopContainer(),
+        containerConfigured: c => c.changeForm(),
+        isBuiltInParam: (c, name) => isSystemImageBuiltInStartParamName(name),
+        validate: c => c.validateSysboxContainerName(),
+        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '轻云桌面主容器名称不能为空',
+    },
+};

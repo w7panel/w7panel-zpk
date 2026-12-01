@@ -145,3 +145,24 @@ export const gatewayPluginManifestMethods = {
         }
     },
 };
+
+export const gatewayPluginManifestType = {
+    type: 'gateway-plugin', label: '网关插件', category: '网关插件', once: true,
+    formDefaults: gatewayPluginFormDefaults, state: gatewayPluginManifestState,
+    rules: gatewayPluginValidationRules, methods: gatewayPluginManifestMethods,
+    annotationPrefixes: [gatewayPluginAnnotationPrefix],
+    capabilities: { source: false, domain: false, applicationConfig: false, startParams: false,
+        resources: false, shells: false, settings: true, registerSite: false },
+    hooks: {
+        init: (c, m) => c.initGatewayPluginManifest(m.platform),
+        apply: c => c.applyGatewayPluginManifest(),
+        cleanup: (c, previous, next) => c.cleanupGatewayPluginType(previous, next),
+        validate: c => {
+            if (!c.form.gatewayPluginSupportGlobal && !c.form.gatewayPluginSupportRule) return '请至少选择一种支持范围';
+            const config = c.parseGatewayPluginDefaultConfig(false);
+            if (config === null) return '默认配置必须为合法 JSON 对象';
+            c.json.platform.gatewayPlugin.defaultConfig = config;
+            return '';
+        },
+    },
+};

@@ -138,10 +138,7 @@ export const systemImageManifestMethods = {
     filterSystemImageAnnotations(annotation = {}, type = this.form.type) {
         const filtered = { ...(annotation || {}) };
         if (type != 'system-image') {
-            Object.values(systemImageAnnotationKeys)
-                .filter(key => type != 'tradition'
-                    || ![systemImageAnnotationKeys.versions, systemImageAnnotationKeys.rootfs].includes(key))
-                .forEach(key => delete filtered[key]);
+            Object.values(systemImageAnnotationKeys).forEach(key => delete filtered[key]);
             return filtered;
         }
         const versions = this.normalizeApplicationVersions(this.form.systemImageVersions);
@@ -246,5 +243,41 @@ export const systemImageManifestMethods = {
         this.form.systemImageVersions = this.normalizeApplicationVersions(
             annotation[systemImageAnnotationKeys.versions],
         );
+    },
+};
+
+export const systemImageManifestType = {
+    type: 'system-image', label: '系统镜像', category: '系统镜像', once: false,
+    formDefaults: systemImageFormDefaults, rules: systemImageValidationRules, methods: systemImageManifestMethods,
+    annotationKeys: Object.values(systemImageAnnotationKeys),
+    capabilities: { source: false, frontend: false, domain: false, storage: true,
+        applicationConfig: false, commandEditor: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
+    configuration: {
+        title: '系统镜像配置', noticeTitle: '系统镜像说明',
+        notice: '系统镜像用于创建具备完整系统环境的轻量虚拟机。系统可写层持久保存，实例重启后已安装的软件、系统配置和用户数据不会丢失。',
+        fields: [
+            { key: 'systemImageCategory', label: '分类', kind: 'select', required: true, options: [
+                { label: '操作系统', value: 'operating-system' }, { label: '建站管理', value: 'site-management' },
+                { label: '企业应用', value: 'enterprise-app' },
+            ] },
+            { key: 'systemImageTemplate', label: '镜像地址', required: true, placeholder: '例如 ubuntu:{version}',
+                description: '使用 {version} 作为安装时所选系统版本的占位符。' },
+            { key: 'systemImageVersions', label: '系统版本', kind: 'tags', required: true,
+                description: '输入版本后按回车，安装时所选版本会替换镜像地址中的 {version}。' },
+        ],
+    },
+    hooks: {
+        init: (c, m) => { c.applySystemImageAnnotationForm(m.application?.annotation); c.initSystemImageManifest(m.platform); },
+        settings: (c, annotation) => c.applySystemImageAnnotationForm(annotation),
+        annotations: (c, annotation) => c.filterSystemImageAnnotations(annotation),
+        apply: c => c.applySystemImageManifest(),
+        configure: c => c.syncSystemImageConfig(),
+        cleanup: (c, previous, next) => c.cleanupSystemImageType(previous, next),
+        startParams: c => { c.form.startParams = c.systemImageStartParams(); },
+        initStartParams: c => { c.form.storage = false; c.ensureSystemImageContainer(); },
+        submit: c => c.ensureSystemImageContainer(),
+        isBuiltInParam: (c, name) => isSystemImageBuiltInStartParamName(name),
+        validate: c => c.validateSysboxContainerName(),
+        validateContainer: c => String(c.json.platform?.['container-v2']?.[0]?.name || '').trim() ? '' : '系统镜像主容器名称不能为空',
     },
 };

@@ -559,12 +559,8 @@ export const traditionManifestMethods = {
     },
     filterTraditionAnnotations(annotation = {}, type = this.form.type) {
         const filtered = { ...(annotation || {}) };
-        if (type != 'tradition' && type != 'system-image') {
+        if (type != 'tradition') {
             Object.values(traditionAnnotationKeys).forEach(key => delete filtered[key]);
-        } else if (type == 'system-image') {
-            Object.values(traditionAnnotationKeys)
-                .filter(key => key != traditionAnnotationKeys.imageVersion)
-                .forEach(key => delete filtered[key]);
         }
         if (type == 'tradition') Object.assign(filtered, this.getTraditionAnnotations());
         return filtered;
@@ -794,5 +790,32 @@ export const traditionManifestMethods = {
         this.form.depends = (this.form.depends || []).filter(item => !isTraditionAppDependency(item));
         this.form.dependsIn = (this.form.dependsIn || []).filter(item => !isTraditionAppDependency(item));
         this.form.dependsIn.push(dependency);
+    },
+};
+
+export const traditionManifestType = {
+    type: 'tradition', label: '传统应用', category: '传统应用', once: false,
+    formDefaults: traditionFormDefaults, rules: traditionValidationRules, methods: traditionManifestMethods,
+    sharedFormFields: ['traditionImageTemplate'],
+    state: traditionManifestState, computed: traditionManifestComputed,
+    annotationKeys: [...Object.values(traditionAnnotationKeys), traditionSysboxRootfsAnnotation],
+    capabilities: { storage: true, settings: true, systemLayer: true },
+    hooks: {
+        init: (c, m) => { c.initTraditionManifest(m.platform); c.applyTraditionAnnotationForm(m.application?.annotation); },
+        settings: (c, annotation) => c.applyTraditionAnnotationForm(annotation),
+        annotations: (c, annotation) => ({ ...annotation, ...c.getTraditionAnnotations() }),
+        apply: c => c.applyTraditionManifest(),
+        cleanup: (c, previous, next) => c.cleanupTraditionType(previous, next),
+        startParams: c => { c.form.startParams = c.traditionStartParams(); },
+        initStartParams: c => { c.ensureTraditionContainerDefaults(); c.syncTraditionIngress(); },
+        submit: c => { c.form.startParams = c.traditionStartParams(); c.ensureTraditionContainerDefaults(); c.applyPlatformShells(); c.syncTraditionIngress(); },
+        enter: c => c.getTraditionPluginList(),
+        ready: c => c.getTraditionPluginList(),
+        dispose: c => c.cleanupTraditionPluginSearch(),
+        sourceChanged: c => { c.form.startParams = c.traditionStartParams(); c.ensureTraditionContainerDefaults(); c.json.platform.startParams = c.serializeStartParams(); },
+        isBuiltInParam: (c, name) => isTraditionBuiltInStartParamName(name),
+        requiresSysbox: c => Boolean(c.json.application?.annotation?.[traditionSysboxRootfsAnnotation]),
+        validate: c => c.validateSysboxContainerName(),
+        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '传统应用主容器名称不能为空',
     },
 };

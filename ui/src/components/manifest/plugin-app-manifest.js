@@ -242,3 +242,21 @@ export const appPluginManifestMethods = {
         return Boolean(traditionIdentify) && dependencyIdentify == traditionIdentify;
     },
 };
+
+export const appPluginManifestType = {
+    type: 'app-plugin', label: '应用插件', category: '应用插件',
+    formDefaults: appPluginFormDefaults, state: appPluginManifestState, methods: appPluginManifestMethods,
+    sharedFormFields: ['traditionImageTemplate'],
+    capabilities: { frontend: false, domain: false, applicationConfig: false },
+    hooks: {
+        init: (c, m) => c.initAppPluginManifest(m.platform),
+        apply: c => { c.json.platform = c.applyAppPluginManifest(c.json.platform); },
+        cleanup: (c, previous, next) => c.cleanupAppPluginType(previous, next),
+        ready: c => c.getTraditionList(),
+        enter: c => { c.getStart(); return c.getTraditionList(); },
+        startParams: c => { c.form.startParams = withPluginTraditionStartParams(c.form.startParams, c.form.traditionName); },
+        submit: c => { delete c.json.platform.volumeClaimTemplates; delete c.json.platform.ingress;
+            delete c.json.platform.runtimeClassName; c.applyPlatformShells(); },
+        isBuiltInParam: (c, name) => isPluginTraditionStartParamName(name),
+    },
+};

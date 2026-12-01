@@ -107,6 +107,7 @@
     </div>
 </template>
 <script>
+import { getManifestType } from '@/components/manifest/manifest-types';
 import jsyaml from "js-yaml";
 import myAxios from '@/utils';
 import ManifestConfigTable from '@/components/manifest-config-table.vue';
@@ -413,26 +414,20 @@ export default {
             return this.json?.application?.type || '';
         },
         isInstallOnlyOnceType() {
-            return this.applicationType == 'gateway-plugin';
+            return getManifestType(this.applicationType).once === true;
         },
         isInstallNeverOnceType() {
-            return ['tradition', 'system-image', 'cloud-desktop'].includes(this.applicationType);
+            return getManifestType(this.applicationType).once === false;
         },
         isRegisterSiteDisabled() {
-            return this.applicationType == 'gateway-plugin';
+            return !getManifestType(this.applicationType).capabilities.registerSite;
         },
         requiredCategoryName() {
             const name = this.defaultCategoryName;
             return this.categories.some(item => item.name == name) ? name : '';
         },
         defaultCategoryName() {
-            if (this.applicationType == 'app-plugin') { return '应用插件' }
-            if (this.applicationType == 'tradition') { return '传统应用' }
-            if (this.applicationType == 'system-image') { return '系统镜像' }
-            if (this.applicationType == 'cloud-desktop') { return '轻云桌面' }
-            if (this.applicationType == 'gateway-plugin') { return '网关插件' }
-            if (this.applicationType == 'metrics-plugin') { return '监控插件' }
-            return '';
+            return getManifestType(this.applicationType).category || '';
         },
         displayedCategories() {
             if (!this.categoriesLoaded) {

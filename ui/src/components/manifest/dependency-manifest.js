@@ -1,9 +1,9 @@
+import { manifestTypes, getManifestType } from './manifest-types';
 import jsyaml from 'js-yaml';
 import myAxios from '@/utils/index';
 import { messageWarning } from '@/utils/ui-feedback';
 import {
     isTraditionAppDependency,
-    traditionSysboxRootfsAnnotation,
     traditionSysboxRuntimeClassName,
 } from '@/components/manifest/tradition-manifest';
 import {
@@ -304,9 +304,8 @@ export const dependencyManifestMethods = {
             || this.isPluginTraditionDependency(record);
     },
     requiresSysboxDependency() {
-        if (['system-image', 'cloud-desktop'].includes(this.form.type)) return true;
-        if (this.form.type != 'tradition') return false;
-        return Boolean(this.json.application?.annotation?.[traditionSysboxRootfsAnnotation]);
+        return Boolean(getManifestType(this.form.type).capabilities.sysbox
+            || manifestTypes.invoke(this.form.type, 'requiresSysbox', this));
     },
     syncSysboxDependency() {
         const dependencies = Array.isArray(this.form.depends) ? this.form.depends : [];

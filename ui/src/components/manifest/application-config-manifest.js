@@ -1,3 +1,4 @@
+import { manifestTypes, getManifestType } from './manifest-types';
 import jsyaml from 'js-yaml';
 import emitWujieEvent from '@/utils/wujie-event';
 import { traditionToolDependency } from '@/components/manifest/tradition-manifest';
@@ -36,7 +37,7 @@ export const applicationConfigManifestWatch = {
 
 export const applicationConfigManifestMethods = {
     initApplicationConfig(platform = {}) {
-        if (['system-image', 'cloud-desktop'].includes(this.form.type)) {
+        if (getManifestType(this.form.type).capabilities.sysbox) {
             const command = platform?.['container-v2']?.[0]?.command;
             this.form.cmd = Array.isArray(command) && command.length
                 ? command.map(item => String(item))
@@ -126,7 +127,7 @@ export const applicationConfigManifestMethods = {
             this.fillDefaultShellContainer();
 
             this.form.storage = Boolean(data?.volumeClaimTemplates?.length);
-            this.json.platform.runtimeClassName = ['system-image', 'cloud-desktop'].includes(this.form.type)
+            this.json.platform.runtimeClassName = getManifestType(this.form.type).capabilities.sysbox
                 ? 'sysbox-runc'
                 : (data?.pluginData?.gpu ? 'nvidia' : '');
             this.json.platform.workload = this.json.platform.workload || {};
@@ -141,7 +142,7 @@ export const applicationConfigManifestMethods = {
 
             this.syncApplicationBuiltInStartParams();
             this.json.platform.startParams = this.serializeStartParams();
-            if (this.form.type === 'cloud-desktop') this.changeForm();
+            manifestTypes.invoke(this.form.type, 'containerConfigured', this);
             this.yaml = jsyaml.dump(this.json);
             this.computedAppPort(this.json.platform?.['container-v2']);
         });
@@ -205,19 +206,6 @@ export const applicationConfigManifestMethods = {
         }
     },
     validateSysboxContainerName() {
-        if (['system-image', 'cloud-desktop'].includes(this.form.type)) {
-            const containerName = this.json?.platform?.['container-v2']?.[0]?.name;
-            return String(containerName || '').trim()
-                ? ''
-                : '系统镜像主容器名称不能为空';
-        }
-        if (this.form.type == 'tradition') {
-            const containerName = this.json?.platform?.['container-v2']
-                ?.find(item => !item?.isInitContainer)?.name;
-            return String(containerName || '').trim()
-                ? ''
-                : '传统应用主容器名称不能为空';
-        }
-        return '';
+        return manifestTypes.invoke(this.form.type, 'validateContainer', this) || '';
     },
 };

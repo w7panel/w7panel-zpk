@@ -108,10 +108,10 @@ export const manifestMetadataMethods = {
         application.type = this.form.type;
         if (this.form.type == 'gateway-plugin') {
             this.form.once = true;
-        } else if (['tradition', 'system-image'].includes(this.form.type)) {
+        } else if (['tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
             this.form.once = false;
         }
-        application.once = ['tradition', 'system-image'].includes(this.form.type)
+        application.once = ['tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)
             ? false
             : Boolean(this.form.once);
     },
@@ -126,6 +126,7 @@ export const manifestMetadataMethods = {
     },
     loadFormulaSetting({ applyToForm = true } = {}) {
         if (this.option?.pureManifest || !this.identifie) return Promise.resolve(null);
+        const typeRevision = this._manifestTypeRevision;
         if (this.formulaSettingLoaded) {
             return Promise.resolve(applyToForm
                 ? this.applyFormulaSetting(this.formulaBaseInfo)
@@ -147,13 +148,18 @@ export const manifestMetadataMethods = {
             });
         }
         return this._formulaSettingPromise.then(baseInfo => (
-            applyToForm ? this.applyFormulaSetting(baseInfo) : baseInfo
+            applyToForm && typeRevision === this._manifestTypeRevision
+                ? this.applyFormulaSetting(baseInfo) : baseInfo
         ));
     },
     applyFormulaSetting(baseInfo) {
         if (!baseInfo) return null;
-        this.applyTraditionAnnotationForm(baseInfo.annotation || {});
-        this.applySystemImageAnnotationForm(baseInfo.annotation || {});
+        if (this.form.type === 'cloud-desktop') {
+            this.applyCloudDesktopAnnotationForm(baseInfo.annotation || {});
+        } else {
+            this.applyTraditionAnnotationForm(baseInfo.annotation || {});
+            this.applySystemImageAnnotationForm(baseInfo.annotation || {});
+        }
         if (this.form.type == 'gateway-plugin') this.form.once = true;
         return baseInfo;
     },
@@ -179,7 +185,7 @@ export const manifestMetadataMethods = {
             ),
             once: this.form.type == 'gateway-plugin'
                 ? true
-                : (['tradition', 'system-image'].includes(this.form.type)
+                : (['tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)
                     ? false
                     : Boolean(baseInfo.once)),
         };
@@ -189,7 +195,7 @@ export const manifestMetadataMethods = {
         });
         if (this.form.type == 'gateway-plugin') {
             this.form.once = true;
-        } else if (['tradition', 'system-image'].includes(this.form.type)) {
+        } else if (['tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
             this.form.once = false;
         }
         this.formulaBaseInfo = JSON.parse(JSON.stringify(nextBaseInfo));
@@ -198,6 +204,7 @@ export const manifestMetadataMethods = {
         if (type == 'app-plugin') return '应用插件';
         if (type == 'tradition') return '传统应用';
         if (type == 'system-image') return '系统镜像';
+        if (type == 'cloud-desktop') return '轻云桌面';
         if (type == 'gateway-plugin') return '网关插件';
         if (type == 'metrics-plugin') return '监控插件';
         return '';
@@ -207,7 +214,7 @@ export const manifestMetadataMethods = {
 
         const defaultCategoryName = this.getDefaultTypeCategoryName(this.form.type);
         let name = defaultCategoryName;
-        if (this.form.type != 'metrics-plugin') {
+        if (!['metrics-plugin', 'cloud-desktop'].includes(this.form.type)) {
             const categoriesResponse = await myAxios.post('/respo/category/list', { limit: 999 });
             const categories = categoriesResponse?.data?.data?.list || [];
             const categoryNames = new Set(categories.map(category => category.name));

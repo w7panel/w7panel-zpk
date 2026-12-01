@@ -19,6 +19,7 @@ const (
 	MetricsPluginApp = "metrics-plugin"
 	TraditionApp     = "tradition"
 	SystemImageApp   = "system-image"
+	CloudDesktopApp  = "cloud-desktop"
 	SidecarApp       = "sidecar"
 
 	GatewayPluginDriverHigressWasmV1 = "higress-wasm/v1"

@@ -279,12 +279,15 @@ func (c Formula) Info(ctx *gin.Context) {
 		infoURL += "?" + query.Encode()
 	}
 
-	zpkMarketHelmOptions := zpkmarket.BuildHelmOptions(
+	helmOptions := zpkmarket.BuildHelmOptions(
 		formula.Manifest.Application,
 		facade.GetConfig().GetString("setting.depot_market.frontend_url"),
 		formula.GoodsId,
 		params.OrderSn,
 	)
+
+	artifactURL := fmt.Sprintf("%s%s%s", schemaHttp, domain, infoPath)
+	helmOptions = append(helmOptions, helm.BuildResourceSellerHelmOptions(formula.Manifest.Application, artifactURL)...)
 
 	response := gin.H{
 		"info_url":               infoURL,
@@ -300,7 +303,7 @@ func (c Formula) Info(ctx *gin.Context) {
 		"ticket":                 ticket,
 		"service_expire":         marketInfo.FormulaExpire,
 		"goods_id":               formula.GoodsId,
-		"helm_url":               helm.GetFormulaDynamicHelmDownloadURL(depotLogin, formula, zpkMarketHelmOptions...),
+		"helm_url":               helm.GetFormulaDynamicHelmDownloadURL(depotLogin, formula, helmOptions...),
 		"tags":                   formula.Tags,
 		"install_formulas":       installFormulas,
 		"formula_type":           formula.Manifest.Application.Type,

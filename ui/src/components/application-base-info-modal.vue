@@ -200,7 +200,7 @@ export default {
             return this.applicationType == 'gateway-plugin';
         },
         isInstallNeverOnceType() {
-            return ['tradition', 'system-image'].includes(this.applicationType);
+            return ['tradition', 'system-image', 'cloud-desktop'].includes(this.applicationType);
         },
         isRegisterSiteDisabled() {
             return this.applicationType == 'gateway-plugin';
@@ -213,6 +213,7 @@ export default {
             if (this.applicationType == 'app-plugin') { return '应用插件' }
             if (this.applicationType == 'tradition') { return '传统应用' }
             if (this.applicationType == 'system-image') { return '系统镜像' }
+            if (this.applicationType == 'cloud-desktop') { return '轻云桌面' }
             if (this.applicationType == 'gateway-plugin') { return '网关插件' }
             if (this.applicationType == 'metrics-plugin') { return '监控插件' }
             return '';

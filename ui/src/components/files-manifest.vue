@@ -50,6 +50,7 @@
                                         <a-radio value="tradition">传统应用</a-radio>
                                         <a-radio value="app-plugin">应用插件</a-radio>
                                         <a-radio value="system-image">系统镜像</a-radio>
+                                        <a-radio value="cloud-desktop">轻云桌面</a-radio>
                                         <a-radio value="gateway-plugin">网关插件</a-radio>
                                         <a-radio value="metrics-plugin">监控插件</a-radio>
                                     </a-radio-group>
@@ -252,9 +253,12 @@
                                 <div class="registry-alert-item mt-6">2. 底层系统数据会持久保存，实例重启后已安装的软件、系统配置和用户数据不会丢失。</div>
                             </a-alert>
 
-                            <a-form-item v-if="form.type == 'system-image'" label="系统镜像配置">
+                            <a-alert v-if="form.type === 'cloud-desktop'" type="info" show-icon class="mt-16 mb-20" :closable="false" title="轻云桌面说明">
+                                支持提供浏览器访问能力的桌面镜像，使用 Sysbox 保存系统可写层。请在应用配置中设置端口、环境变量及共享内存，在域名设置和前端配置中设置访问入口及菜单。留空启动命令时使用镜像自身 ENTRYPOINT/CMD。切换镜像版本使用独立系统层。
+                            </a-alert>
+                            <a-form-item v-if="['system-image', 'cloud-desktop'].includes(form.type)" :label="form.type === 'cloud-desktop' ? '桌面镜像配置' : '系统镜像配置'">
                                 <div class="greybox" style="margin-bottom:0;">
-                                    <a-form-item label="分类" field="systemImageCategory" required
+                                    <a-form-item v-if="form.type === 'system-image'" label="分类" field="systemImageCategory" required
                                         style="margin-bottom:18px;">
                                         <a-select v-model="form.systemImageCategory" size="large"
                                             style="width:500px;" @change="changeForm">
@@ -263,21 +267,21 @@
                                             <a-option value="enterprise-app">企业应用</a-option>
                                         </a-select>
                                     </a-form-item>
-                                    <a-form-item label="镜像地址" field="systemImageTemplate" required
+                                    <a-form-item label="镜像地址" :field="imageTemplateField" required
                                         style="margin-bottom:18px;">
                                         <div class="df df-c">
-                                            <a-input v-model="form.systemImageTemplate" size="large"
+                                            <a-input v-model="form[imageTemplateField]" size="large"
                                                 style="width:500px;" placeholder="例如 ubuntu:{version}"
-                                                @change="syncSystemImageConfig" />
+                                                @change="syncImageTypeConfig" />
                                             <span class="c-99 mt-6">使用 {version} 作为安装时所选系统版本的占位符。</span>
                                         </div>
                                     </a-form-item>
-                                    <a-form-item label="系统版本" field="systemImageVersions" required
+                                    <a-form-item label="系统版本" :field="imageVersionsField" required
                                         style="margin-bottom:0;">
                                         <div class="df df-c">
-                                            <a-input-tag v-model="form.systemImageVersions" size="large"
+                                            <a-input-tag v-model="form[imageVersionsField]" size="large"
                                                 style="width:500px;" placeholder="输入版本后按回车，例如 22.04"
-                                                allow-clear unique-value @change="syncSystemImageConfig" />
+                                                allow-clear unique-value @change="syncImageTypeConfig" />
                                             <span class="c-99 mt-6">安装时用户从这里配置的版本中选择，所选版本会替换镜像地址中的 {version}。</span>
                                         </div>
                                     </a-form-item>
@@ -430,7 +434,7 @@
                                 </a-select>
                             </a-form-item>
                             <a-form-item
-                                v-if="form.type != 'metrics-plugin' && form.type != 'system-image' && form.type != 'gateway-plugin' && (!option || !option.pureManifest && form.type != 'docker' && form.type != 'light' && !['helm', 'metrics-plugin'].includes(form.type))"
+                                v-if="form.type != 'metrics-plugin' && !['system-image', 'cloud-desktop'].includes(form.type) && form.type != 'gateway-plugin' && (!option || !option.pureManifest && form.type != 'docker' && form.type != 'light' && !['helm', 'metrics-plugin'].includes(form.type))"
                                 label="代码包">
                                 <div class="df ai-e">
                                     <files-upload @success="uploadSuccess" @testDockerfile="v => zip.hasDockerfile = v">
@@ -554,7 +558,7 @@
                         </div>
                     </div>
 
-                    <div v-if="['docker', 'tradition', 'system-image'].includes(form.type)" class="bg-white" :inert="Boolean(option?.startParamsOnly)">
+                    <div v-if="['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(form.type)" class="bg-white" :inert="Boolean(option?.startParamsOnly)">
                         <a-form-item class="mt-16" label="存储设置">
                             <span>{{ json.platform?.storage?.mode === 'device' ? '基于存储设备' : (json.platform?.storage?.mode === 'partition' ? '基于存储分区' : '未设置') }}</span>
                             <span class="cursor c-blue ml-10" @click="openStorageSettings">编辑</span>
@@ -575,7 +579,7 @@
                     <div class="bg-white com-line mt-20 manifest-start-params-section">
                         <a-form-item v-if="form.type != 'gateway-plugin'" class="mt-16 manifest-start-param-editor" label="启动参数" field="startParams">
                             <div class="manifest-field-stack">
-                                <div v-if="form.type != 'system-image'" class="start-param-head">
+                                <div v-if="!['system-image', 'cloud-desktop'].includes(form.type)" class="start-param-head">
                                     <div class="start-param-services">
                                         <a-checkbox v-model="form.mysql8">mysql8.0</a-checkbox>
                                         <a-checkbox v-model="form.mysql5">mysql5.6</a-checkbox>
@@ -920,6 +924,7 @@ import {
     traditionManifestState,
     traditionValidationRules,
 } from '@/components/manifest/tradition-manifest';
+import { cloudDesktopFormDefaults, cloudDesktopValidationRules, cloudDesktopManifestMethods } from '@/components/manifest/cloud-desktop-manifest';
 import {
     systemImageFormDefaults,
     systemImageManifestMethods,
@@ -1020,6 +1025,7 @@ export default {
                 ...gatewayPluginFormDefaults(),
                 ...traditionFormDefaults(),
                 ...systemImageFormDefaults(),
+                ...cloudDesktopFormDefaults(),
                 ...appPluginFormDefaults(),
                 ...startParamsFormDefaults(),
                 ...dependencyFormDefaults(),
@@ -1034,6 +1040,7 @@ export default {
                 ...gatewayPluginValidationRules(),
                 ...traditionValidationRules(this),
                 ...systemImageValidationRules(this),
+                ...cloudDesktopValidationRules(this),
             },
             otherData: {},
 
@@ -1065,7 +1072,7 @@ export default {
             initializationRequests.push(this.getTraditionPluginList());
         }
         if (!this.option?.pureManifest) {
-            if (['tradition', 'gateway-plugin', 'system-image'].includes(this.form.type)) {
+            if (['tradition', 'gateway-plugin', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
                 initializationRequests.push(this.loadFormulaSetting());
             }
         } else {
@@ -1076,6 +1083,12 @@ export default {
     },
 
     computed: {
+        imageTemplateField() {
+            return this.form.type === 'cloud-desktop' ? 'cloudDesktopTemplate' : 'systemImageTemplate';
+        },
+        imageVersionsField() {
+            return this.form.type === 'cloud-desktop' ? 'cloudDesktopVersions' : 'systemImageVersions';
+        },
         ...traditionManifestComputed,
         ...helmManifestComputed,
         ...shellManifestComputed,
@@ -1091,7 +1104,7 @@ export default {
             if (this.form.type == 'tradition') {
                 initializationRequests.push(this.getTraditionPluginList());
             }
-            if (!this.option?.pureManifest && ['tradition', 'gateway-plugin', 'system-image'].includes(this.form.type)) {
+            if (!this.option?.pureManifest && ['tradition', 'gateway-plugin', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
                 initializationRequests.push(this.loadFormulaSetting());
             }
             this.markManifestSavedAfter(initializationRequests);
@@ -1104,6 +1117,7 @@ export default {
     methods: {
         ...traditionManifestMethods,
         ...systemImageManifestMethods,
+        ...cloudDesktopManifestMethods,
         ...appPluginManifestMethods,
         ...gatewayPluginManifestMethods,
         ...dockerManifestMethods,
@@ -1148,25 +1162,49 @@ export default {
         filterAnnotationsForType(annotation = {}, type = this.form.type) {
             let filtered = this.filterTraditionAnnotations(annotation, type);
             filtered = this.filterSystemImageAnnotations(filtered, type);
+            if (type === 'cloud-desktop') filtered = this.filterCloudDesktopAnnotations(filtered, annotation);
             return this.filterGatewayPluginAnnotations(filtered, type);
         },
+        syncImageTypeConfig() {
+            if (this.form.type === 'cloud-desktop') this.syncCloudDesktopConfig();
+            else if (this.form.type === 'system-image') this.syncSystemImageConfig();
+        },
         cleanupTypeSpecificManifest(previousType, nextType) {
+            if (previousType === nextType) return;
+            this._manifestTypeRevision = (this._manifestTypeRevision || 0) + 1;
             this.json.application = this.json.application || {};
             this.json.platform = this.json.platform || {};
-            this.json.application.annotation = this.filterAnnotationsForType(
-                this.json.application.annotation || {},
-                nextType,
-            );
 
-            if (!['docker', 'tradition', 'system-image'].includes(nextType)) delete this.json.platform.storage;
+            if (!['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(nextType)) delete this.json.platform.storage;
             this.cleanupSystemImageType(previousType, nextType);
+            this.cleanupCloudDesktopType(previousType, nextType);
             this.cleanupTraditionType(previousType, nextType);
             this.cleanupAppPluginType(previousType, nextType);
             this.cleanupHelmType(previousType, nextType);
             this.cleanupGatewayPluginType(previousType, nextType);
+            const typeDefaults = {
+                'cloud-desktop': cloudDesktopFormDefaults,
+                'system-image': systemImageFormDefaults,
+                tradition: traditionFormDefaults,
+            };
+            for (const type of [previousType, nextType]) {
+                if (typeDefaults[type]) Object.assign(this.form, typeDefaults[type]());
+            }
+            if (['cloud-desktop', 'system-image'].includes(previousType)) {
+                delete this.json.platform.ingress;
+                delete this.json.platform.volumes;
+                delete this.json.platform.volumeClaimTemplates;
+                this.form.ingress = [];
+                this.form.domain = false;
+                this.containerPluginData = {};
+            }
+            this.cleanupManifestSourceForType(previousType, nextType);
+            this.json.application.annotation = this.filterAnnotationsForType(
+                this.json.application.annotation || {}, nextType);
         },
         init(data) {
             if (!data) { return }
+            this._manifestTypeRevision = (this._manifestTypeRevision || 0) + 1;
             this.json = jsyaml.load(data);
             this.beginStartParamsInitialization(this.json);
 
@@ -1203,9 +1241,14 @@ export default {
             this.initManifestMetadata(j);
             this.initGatewayPluginManifest(j?.platform || {});
             this.initTraditionManifest(j?.platform || {});
-            this.applyTraditionAnnotationForm(j?.application?.annotation || {});
-            this.applySystemImageAnnotationForm(j?.application?.annotation || {});
-            this.initSystemImageManifest(j?.platform || {});
+            if (this.form.type === 'cloud-desktop') {
+                this.applyCloudDesktopAnnotationForm(j?.application?.annotation || {});
+                this.initCloudDesktopManifest(j?.platform || {});
+            } else {
+                this.applyTraditionAnnotationForm(j?.application?.annotation || {});
+                this.applySystemImageAnnotationForm(j?.application?.annotation || {});
+                this.initSystemImageManifest(j?.platform || {});
+            }
 
             this.initManifestSource(j);
 
@@ -1298,7 +1341,9 @@ export default {
                 }
 
                 if (this.form.type != 'gateway-plugin') {
-                    if (this.form.type == 'system-image') {
+                    if (this.form.type === 'cloud-desktop') {
+                        this.ensureCloudDesktopContainer();
+                    } else if (this.form.type === 'system-image') {
                         this.ensureSystemImageContainer();
                     }
                     this.json.platform.startParams = this.serializeStartParams();
@@ -1317,6 +1362,7 @@ export default {
                 helm: 'K8sYaml',
                 tradition: '传统应用',
                 'system-image': '系统镜像',
+                'cloud-desktop': '轻云桌面',
                 'gateway-plugin': '网关插件',
                 'metrics-plugin': '监控插件',
             };
@@ -1342,8 +1388,8 @@ export default {
             if (this.form.type == 'gateway-plugin') {
                 this.form.once = true;
             }
-            if (['tradition', 'gateway-plugin', 'system-image'].includes(this.form.type)) {
-                this.loadFormulaSetting().catch(() => { });
+            if (['tradition', 'gateway-plugin', 'system-image', 'cloud-desktop'].includes(this.form.type)) {
+                this.loadFormulaSetting({ applyToForm: false }).catch(() => { });
             }
             this.syncManifestSourceForType();
             if (this.form.type == 'app-plugin') {
@@ -1352,8 +1398,8 @@ export default {
             if (this.form.type == 'tradition') {
                 this.getTraditionPluginList();
             }
-            if (this.form.type == 'system-image') {
-                this.syncSystemImageConfig();
+            if (['system-image', 'cloud-desktop'].includes(this.form.type)) {
+                this.syncImageTypeConfig();
             }
             this.syncTraditionDependency();
             this.syncSysboxDependency();
@@ -1379,7 +1425,9 @@ export default {
             this.applyGatewayPluginManifest();
             j.platform = j.platform || {};
 
-            if (this.form.type == 'system-image') {
+            if (this.form.type === 'cloud-desktop') {
+                this.applyCloudDesktopManifest();
+            } else if (this.form.type === 'system-image') {
                 this.applySystemImageManifest();
             } else if (this.form.type == 'tradition') {
                 this.applyTraditionManifest();

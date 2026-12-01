@@ -270,6 +270,8 @@ func documentApplicationType(manifest *commonlogic.Manifest) string {
 		return "传统应用"
 	case commonlogic.SystemImageApp:
 		return "系统镜像"
+	case commonlogic.CloudDesktopApp:
+		return "轻云桌面"
 	case commonlogic.MetricsPluginApp:
 		return "监控插件"
 	default:

@@ -18,6 +18,8 @@ export function manifestSourceState() {
 
 export const manifestSourceMethods = {
     initManifestSource(manifest = {}) {
+        Object.assign(this.zip, manifestSourceState().zip);
+        Object.assign(this.web, manifestSourceState().web);
         if (manifest?.source?.type == 'zip') {
             this.zip.codetype = 'zip';
             this.zip.url = manifest.source.url;
@@ -28,8 +30,21 @@ export const manifestSourceMethods = {
             this.web.name = manifest.web.url.replace(/.*\//, '');
         }
     },
+    cleanupManifestSourceForType(previousType, nextType) {
+        if (previousType === nextType) return;
+        const imageTypes = ['system-image', 'cloud-desktop'];
+        const resetImages = imageTypes.includes(previousType) || imageTypes.includes(nextType);
+        if (resetImages || nextType === 'light') {
+            delete this.json.source;
+            Object.assign(this.zip, manifestSourceState().zip);
+        }
+        if (resetImages || nextType === 'app-plugin') {
+            delete this.json.web;
+            Object.assign(this.web, manifestSourceState().web);
+        }
+    },
     syncManifestSourceForType() {
-        if (!['light', 'system-image'].includes(this.form.type) && this.zip.url) {
+        if (!['light', 'system-image', 'cloud-desktop'].includes(this.form.type) && this.zip.url) {
             this.json.source = this.json.source || {};
             this.json.source.type = 'zip';
             this.json.source.url = this.zip.url;

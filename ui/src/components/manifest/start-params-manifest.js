@@ -157,7 +157,9 @@ export const startParamsManifestMethods = {
             );
         } else if (this.form.type == 'tradition') {
             this.form.startParams = this.traditionStartParams();
-        } else if (this.form.type == 'system-image') {
+        } else if (this.form.type === 'cloud-desktop') {
+            this.form.startParams = this.cloudDesktopStartParams();
+        } else if (this.form.type === 'system-image') {
             this.form.startParams = this.systemImageStartParams();
         } else if (this.form.type == 'docker') {
             this.syncDockerBuiltInStartParams();
@@ -181,7 +183,7 @@ export const startParamsManifestMethods = {
         this.getStart();
     },
     syncStorageModePVCReferences() {
-        if (this.option?.startParamsOnly || !['docker', 'tradition', 'system-image'].includes(this.form.type)) return;
+        if (this.option?.startParamsOnly || !['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)) return;
         const platform = this.json?.platform;
         const mode = platform?.storage?.mode;
         if (!['device', 'partition'].includes(mode)) return;
@@ -193,7 +195,7 @@ export const startParamsManifestMethods = {
 
     },
     syncStorageModeStartParams() {
-        if (!['docker', 'tradition', 'system-image'].includes(this.form.type)) return;
+        if (!['docker', 'tradition', 'system-image', 'cloud-desktop'].includes(this.form.type)) return;
         const mode = this.json?.platform?.storage?.mode;
         if (!mode) return;
         const names = ['PVC_NAME', 'global.cluster.storageSize', 'global.cluster.storageClassName', 'global.cluster.storageRWmode', 'storage.size', 'storage.className', 'storage.accessMode'];
@@ -263,7 +265,11 @@ export const startParamsManifestMethods = {
             .filter(item => item?.mark !== 'environment-release'
                 && !isDerivedDependencyReleaseStartParam(item));
 
-        if (this.form.type == 'system-image') {
+        if (this.form.type === 'cloud-desktop') {
+            this.form.startParams = this.cloudDesktopStartParams();
+            this.form.storage = false;
+            this.ensureCloudDesktopContainer();
+        } else if (this.form.type === 'system-image') {
             this.form.startParams = this.systemImageStartParams();
             this.form.storage = false;
             this.ensureSystemImageContainer();
@@ -325,7 +331,7 @@ export const startParamsManifestMethods = {
     isBuiltInStartParam(item) {
         const name = String(item?.name || '').trim();
         if (this.form.type == 'tradition') return isTraditionBuiltInStartParamName(name);
-        if (this.form.type == 'system-image') return isSystemImageBuiltInStartParamName(name);
+        if (['system-image', 'cloud-desktop'].includes(this.form.type)) return isSystemImageBuiltInStartParamName(name);
         if (this.form.type == 'app-plugin') return isPluginTraditionStartParamName(name);
         return this.form.type == 'docker' && this.isDockerBuiltInStartParam(name);
     },

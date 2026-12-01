@@ -304,7 +304,7 @@ export const dependencyManifestMethods = {
             || this.isPluginTraditionDependency(record);
     },
     requiresSysboxDependency() {
-        if (this.form.type == 'system-image') return true;
+        if (['system-image', 'cloud-desktop'].includes(this.form.type)) return true;
         if (this.form.type != 'tradition') return false;
         return Boolean(this.json.application?.annotation?.[traditionSysboxRootfsAnnotation]);
     },

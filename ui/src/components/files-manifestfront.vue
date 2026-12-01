@@ -1179,13 +1179,12 @@ export default {
         systemBuiltinVarOptions() {
             return [
                 { value: 'system.url' },
-                { value: 'system.group' },
+                { value: 'system.appgroup' },
                 { value: 'system.userid' },
                 { value: 'system.role' },
                 { value: 'system.access_token' },
-                { value: 'system.openid' },
-                { value: 'system.nickname' },
-                { value: 'system.cloud_uid' },
+                { value: 'system.cloud_userinfo' },
+                { value: 'system.oidc_endpoint' },
                 { value: 'system.cloud_accesstoken' },
             ].map(item => ({
                 ...item,
@@ -1204,8 +1203,8 @@ export default {
                     description: '面板代理请求微应用后端服务的地址，可能会把相对 backendUrl 拼成当前 origin 下的绝对地址',
                 },
                 {
-                    key: 'group',
-                    value: this.wrapConfigVariable('system.group'),
+                    key: 'appgroup',
+                    value: this.wrapConfigVariable('system.appgroup'),
                     description: '应用标识分组；如果应用下有多个子应用，该值为主应用标识',
                 },
                 {
@@ -1216,27 +1215,22 @@ export default {
                 {
                     key: 'role',
                     value: this.wrapConfigVariable('system.role'),
-                    description: '面板用户角色，取值包括 founder、super、normal、technician',
+                    description: '面板用户角色，取值包括 founder、super、normal',
                 },
                 {
                     key: 'access_token',
                     value: this.wrapConfigVariable('system.access_token'),
-                    description: '面板登录用户自身维护的 access token，只能用于获取用户信息，不能准确定位 appid',
+                    description: '面板登录用户的 token，用于与面板接口通信',
                 },
                 {
-                    key: 'openid',
-                    value: this.wrapConfigVariable('system.openid'),
-                    description: '微擎云端用户 openid',
+                    key: 'cloud_userinfo',
+                    value: this.wrapConfigVariable('system.cloud_userinfo'),
+                    description: '微擎云端用户信息',
                 },
                 {
-                    key: 'nickname',
-                    value: this.wrapConfigVariable('system.nickname'),
-                    description: '微擎云端用户昵称',
-                },
-                {
-                    key: 'cloud_uid',
-                    value: this.wrapConfigVariable('system.cloud_uid'),
-                    description: '微擎云端用户 uid',
+                    key: 'oidc_endpoint',
+                    value: this.wrapConfigVariable('system.oidc_endpoint'),
+                    description: 'oidc发现端点，用于oidc登录对接',
                 },
                 {
                     key: 'cloud_accesstoken',

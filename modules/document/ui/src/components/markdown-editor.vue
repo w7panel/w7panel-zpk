@@ -10,6 +10,7 @@
         previewBackground="#ffffff"
         boxShadowStyle=""
         :xssOptions="false"
+        :externalLink="{ markdown_css: false }"
         placeholder="请输入文档内容"
         :toolbars="editorToolbars"
         @click.capture="handleMavonToolbarClick"
@@ -228,67 +229,82 @@ export default {
     min-height: 580px;
 }
 
-.mavon-description-editor :deep([align='left']) {
+.mavon-description-editor :deep([align='left']),
+.document-readonly :deep([align='left']) {
     text-align: left;
 }
 
-.mavon-description-editor :deep([align='center']) {
+.mavon-description-editor :deep([align='center']),
+.document-readonly :deep([align='center']) {
     text-align: center;
 }
 
-.mavon-description-editor :deep([align='right']) {
+.mavon-description-editor :deep([align='right']),
+.document-readonly :deep([align='right']) {
     text-align: right;
 }
 
-.mavon-description-editor :deep(.markdown-alert) {
+.mavon-description-editor :deep(.markdown-alert),
+.document-readonly :deep(.markdown-alert) {
     padding: 8px 16px;
     border-left-width: 4px;
     color: #303133;
     background: #fff;
 }
 
-.mavon-description-editor :deep(.markdown-alert-title) {
+.mavon-description-editor :deep(.markdown-alert-title),
+.document-readonly :deep(.markdown-alert-title) {
     margin: 0 0 8px;
     font-weight: 600;
 }
 
-.mavon-description-editor :deep(.markdown-alert-note) {
+.mavon-description-editor :deep(.markdown-alert-note),
+.document-readonly :deep(.markdown-alert-note) {
     border-left-color: #0969da;
 }
 
-.mavon-description-editor :deep(.markdown-alert-note .markdown-alert-title) {
+.mavon-description-editor :deep(.markdown-alert-note .markdown-alert-title),
+.document-readonly :deep(.markdown-alert-note .markdown-alert-title) {
     color: #0969da;
 }
 
-.mavon-description-editor :deep(.markdown-alert-tip) {
+.mavon-description-editor :deep(.markdown-alert-tip),
+.document-readonly :deep(.markdown-alert-tip) {
     border-left-color: #1a7f37;
 }
 
-.mavon-description-editor :deep(.markdown-alert-tip .markdown-alert-title) {
+.mavon-description-editor :deep(.markdown-alert-tip .markdown-alert-title),
+.document-readonly :deep(.markdown-alert-tip .markdown-alert-title) {
     color: #1a7f37;
 }
 
-.mavon-description-editor :deep(.markdown-alert-important) {
+.mavon-description-editor :deep(.markdown-alert-important),
+.document-readonly :deep(.markdown-alert-important) {
     border-left-color: #8250df;
 }
 
-.mavon-description-editor :deep(.markdown-alert-important .markdown-alert-title) {
+.mavon-description-editor :deep(.markdown-alert-important .markdown-alert-title),
+.document-readonly :deep(.markdown-alert-important .markdown-alert-title) {
     color: #8250df;
 }
 
-.mavon-description-editor :deep(.markdown-alert-warning) {
+.mavon-description-editor :deep(.markdown-alert-warning),
+.document-readonly :deep(.markdown-alert-warning) {
     border-left-color: #9a6700;
 }
 
-.mavon-description-editor :deep(.markdown-alert-warning .markdown-alert-title) {
+.mavon-description-editor :deep(.markdown-alert-warning .markdown-alert-title),
+.document-readonly :deep(.markdown-alert-warning .markdown-alert-title) {
     color: #9a6700;
 }
 
-.mavon-description-editor :deep(.markdown-alert-caution) {
+.mavon-description-editor :deep(.markdown-alert-caution),
+.document-readonly :deep(.markdown-alert-caution) {
     border-left-color: #cf222e;
 }
 
-.mavon-description-editor :deep(.markdown-alert-caution .markdown-alert-title) {
+.mavon-description-editor :deep(.markdown-alert-caution .markdown-alert-title),
+.document-readonly :deep(.markdown-alert-caution .markdown-alert-title) {
     color: #cf222e;
 }
 

@@ -14,7 +14,7 @@ tidy:
 	go mod tidy
 
 test:
-	go test ./...
+	python3 "$(CLI_DIR)/../../tests/run.py" go --module tradition-plugin
 
 build:
 	mkdir -p $(BIN_DIR)

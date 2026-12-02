@@ -13,7 +13,7 @@ Workflow 负责保存任务、匹配触发条件、排队执行、归档结果�
 | [logic/workflow.go](logic/workflow.go) | 规则读写、快照、入队、构建回推识别、记录和日志 |
 | [logic/executor.go](logic/executor.go) | 扫描队列、原子领取、执行参数、结果归档和中断超时处理 |
 | [logic/helm.go](logic/helm.go) | 生成内存 Chart、安装、阶段采集回调、卸载 |
-| [logic/helm_templates/](logic/helm_templates/) | Job、Dockerfile、认证 Secret、RBAC 与结果 ConfigMap 模板 |
+| [logic/helm_templates/](logic/helm_templates) | Job、Dockerfile、认证 Secret、RBAC 与结果 ConfigMap 模板 |
 | [logic/deploy.go](logic/deploy.go) | KUBECONFIG 校验、加解密及集群操作 |
 | [logic/migrate.go](logic/migrate.go) | 旧规则 / 日志迁移和旧域名查询键规范化 |
 | [../../common/service/taskqueue/queue.go](../../common/service/taskqueue/queue.go) | 有界 channel、ants worker 池、进程内排队及执行去重 |
@@ -184,8 +184,8 @@ Registry 在自己的适配层查询仓库 / tag，区分新增和更新，再�
 ## 验证入口
 
 ```sh
-go test ./app/workflow/... ./common/service/taskqueue ./app/registry/logic/repository
-go test -race ./app/workflow/... ./common/service/taskqueue
+python3 tests/run.py go --module root -- ./app/workflow/... ./common/service/taskqueue ./app/registry/logic/repository
+python3 tests/run.py go --module root -- -race ./app/workflow/... ./common/service/taskqueue
 go vet ./app/workflow/...
 ```
 

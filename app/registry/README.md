@@ -287,7 +287,7 @@ func requirePull(ctx context.Context, userID int32) error {
 定向回归命令：
 
 ```sh
-go test ./app/registry/logic/common ./app/registry/logic/repository \
+python3 tests/run.py go --module root -- ./app/registry/logic/common ./app/registry/logic/repository \
   ./app/registry/http/controller/common ./app/registry/http/controller/openapi \
   -run 'Test(Resource|RegistryPermission|Namespace)' -count=1
 ```

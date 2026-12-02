@@ -1,0 +1,238 @@
+package helm
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
+	appsv1 "k8s.io/api/apps/v1"
+	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
+	"sigs.k8s.io/yaml"
+)
+
+// Render offline and decode Kubernetes objects instead of asserting only text.
+func renderContractChart(t *testing.T, chartPath string, overrides map[string]interface{}) []unstructured.Unstructured {
+	t.Helper()
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("helm is not installed")
+	}
+	values, err := yaml.Marshal(overrides)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valuesPath := filepath.Join(t.TempDir(), "overrides.yaml")
+	if err := os.WriteFile(valuesPath, values, 0600); err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := exec.Command("helm", "template", "contract", chartPath, "--namespace", "isolated", "--values", valuesPath).CombinedOutput()
+	if err != nil {
+		t.Fatalf("render chart: %v\n%s", err, rendered)
+	}
+	decoder := utilyaml.NewYAMLOrJSONDecoder(bytes.NewReader(rendered), 4096)
+	var objects []unstructured.Unstructured
+	for {
+		var object unstructured.Unstructured
+		if err := decoder.Decode(&object); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("decode rendered YAML: %v\n%s", err, rendered)
+		}
+		if len(object.Object) != 0 {
+			objects = append(objects, object)
+		}
+	}
+	return objects
+}
+
+func contractObjectsOfKind(objects []unstructured.Unstructured, kind string) []unstructured.Unstructured {
+	var result []unstructured.Unstructured
+	for _, object := range objects {
+		if object.GetKind() == kind {
+			result = append(result, object)
+		}
+	}
+	return result
+}
+
+func contractManifest() commonlogic.Manifest {
+	return commonlogic.Manifest{
+		Application: commonlogic.Application{Name: "Contract", Identifie: "contract-app", Type: commonlogic.Docker_App, Version: "1.2.3"},
+		Platform: commonlogic.Platform{
+			BaseInfo:     commonlogic.BaseInfo{Name: "Contract", Identifie: "contract-app"},
+			Workload:     commonlogic.Workload{Type: commonlogic.K8sWorkloadTypeDeployment},
+			ContainerV2s: []commonlogic.ContainerV2{{Name: "web", Image: "example.invalid/web:1.2.3", Ports: []v1.ContainerPort{{ContainerPort: 8080, Protocol: v1.ProtocolTCP}}}},
+		},
+	}
+}
+
+func packContractChart(t *testing.T, manifest commonlogic.Manifest) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := PackManifestToHelm(manifest, nil, dir, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, manifest.Application.Identifie)
+}
+
+func TestGeneratedWorkloadKindsAndStorageContract(t *testing.T) {
+	for _, kind := range []string{"Deployment", "StatefulSet", "DaemonSet"} {
+		t.Run(kind, func(t *testing.T) {
+			manifest := contractManifest()
+			manifest.Platform.Workload.Type = kind
+			if kind == "Deployment" {
+				manifest.Platform.Workload.UpdateStrategy = map[string]interface{}{"type": "Recreate"}
+			} else {
+				manifest.Platform.Workload.UpdateStrategy = map[string]interface{}{"type": "OnDelete"}
+			}
+			manifest.Platform.Volumes = []v1.Volume{
+				{Name: "data", VolumeSource: v1.VolumeSource{PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{}}},
+				{Name: "shared", VolumeSource: v1.VolumeSource{PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{ClaimName: "shared-existing"}}},
+				{Name: "scratch", VolumeSource: v1.VolumeSource{EmptyDir: &v1.EmptyDirVolumeSource{}}},
+			}
+			manifest.Platform.VolumeClaimTemplates = []v1.PersistentVolumeClaim{{
+				ObjectMeta: metav1.ObjectMeta{Name: "data"},
+				Spec:       v1.PersistentVolumeClaimSpec{Resources: v1.VolumeResourceRequirements{Requests: v1.ResourceList{v1.ResourceStorage: resource.MustParse("2Gi")}}},
+			}, {ObjectMeta: metav1.ObjectMeta{}}}
+			manifest.Platform.ContainerV2s[0].VolumeMounts = []v1.VolumeMount{{Name: "data", MountPath: "/data"}}
+			objects := renderContractChart(t, packContractChart(t, manifest), map[string]interface{}{
+				"replicas": 3, "PVC_NAME": "external-data",
+				"global": map[string]interface{}{"cluster": map[string]interface{}{"storageClassName": "fast", "storageSize": "5Gi", "accessModes": "ReadWriteOnce"}},
+			})
+			workloads := contractObjectsOfKind(objects, kind)
+			if len(workloads) != 1 {
+				t.Fatalf("%s count = %d", kind, len(workloads))
+			}
+			object := workloads[0]
+			if len(contractObjectsOfKind(objects, "PersistentVolumeClaim")) != 0 {
+				t.Fatal("must not create standalone PVCs")
+			}
+			if _, exists, _ := unstructured.NestedFieldNoCopy(object.Object, "spec", "replicas"); exists == (kind == "DaemonSet") {
+				t.Fatalf("replicas presence inconsistent for %s", kind)
+			}
+			data, _ := object.MarshalJSON()
+			var pod v1.PodTemplateSpec
+			switch kind {
+			case "Deployment":
+				var workload appsv1.Deployment
+				if err := yaml.Unmarshal(data, &workload); err != nil {
+					t.Fatal(err)
+				}
+				if *workload.Spec.Replicas != 3 || workload.Spec.Strategy.Type != appsv1.RecreateDeploymentStrategyType {
+					t.Fatalf("deployment spec = %+v", workload.Spec)
+				}
+				pod = workload.Spec.Template
+			case "DaemonSet":
+				var workload appsv1.DaemonSet
+				if err := yaml.Unmarshal(data, &workload); err != nil {
+					t.Fatal(err)
+				}
+				if workload.Spec.UpdateStrategy.Type != appsv1.OnDeleteDaemonSetStrategyType {
+					t.Fatalf("strategy = %+v", workload.Spec.UpdateStrategy)
+				}
+				pod = workload.Spec.Template
+			case "StatefulSet":
+				var workload appsv1.StatefulSet
+				if err := yaml.Unmarshal(data, &workload); err != nil {
+					t.Fatal(err)
+				}
+				if workload.Spec.ServiceName == "" || workload.Spec.UpdateStrategy.Type != appsv1.OnDeleteStatefulSetStrategyType {
+					t.Fatalf("stateful spec = %+v", workload.Spec)
+				}
+				if len(workload.Spec.VolumeClaimTemplates) != 1 {
+					t.Fatalf("claims = %+v", workload.Spec.VolumeClaimTemplates)
+				}
+				claim := workload.Spec.VolumeClaimTemplates[0]
+				if claim.Name != "data" || claim.Spec.StorageClassName == nil || *claim.Spec.StorageClassName != "fast" || claim.Spec.Resources.Requests.Storage().Cmp(resource.MustParse("5Gi")) != 0 {
+					t.Fatalf("claim = %+v", claim)
+				}
+				if len(claim.Spec.AccessModes) != 1 || claim.Spec.AccessModes[0] != v1.ReadWriteOnce {
+					t.Fatalf("access modes = %v", claim.Spec.AccessModes)
+				}
+				pod = workload.Spec.Template
+			}
+			volumes := map[string]v1.Volume{}
+			for _, volume := range pod.Spec.Volumes {
+				volumes[volume.Name] = volume
+			}
+			if kind == "StatefulSet" {
+				if _, exists := volumes["data"]; exists {
+					t.Fatal("claim template volume duplicated in Pod volumes")
+				}
+			} else if volumes["data"].PersistentVolumeClaim == nil || volumes["data"].PersistentVolumeClaim.ClaimName != "external-data" {
+				t.Fatalf("external PVC = %+v", volumes["data"])
+			}
+			if volumes["shared"].PersistentVolumeClaim == nil || volumes["shared"].PersistentVolumeClaim.ClaimName != "shared-existing" || volumes["scratch"].EmptyDir == nil {
+				t.Fatalf("other volumes changed: %+v", volumes)
+			}
+		})
+	}
+}
+
+func TestGeneratedPodPreservesInitContainersAndParameterValues(t *testing.T) {
+	manifest := contractManifest()
+	manifest.Platform.ContainerV2s = append(manifest.Platform.ContainerV2s, commonlogic.ContainerV2{
+		Name: "prepare", Image: "example.invalid/init:1", IsInitContainer: true,
+		Command: []string{"sh", "-c"}, Args: []string{"echo ready"}, WorkingDir: "/work",
+		Env: []v1.EnvVar{{Name: "STATIC", Value: "fixed"}},
+	})
+	manifest.Platform.StartParams = []commonlogic.StartParams{{Name: "MESSAGE", ValuesText: "default"}, {Name: "ZERO", ValuesText: "0"}}
+	objects := renderContractChart(t, packContractChart(t, manifest), map[string]interface{}{"MESSAGE": "true: # keep as text"})
+	workloads := contractObjectsOfKind(objects, "Deployment")
+	if len(workloads) != 1 {
+		t.Fatalf("workloads = %d", len(workloads))
+	}
+	data, _ := workloads[0].MarshalJSON()
+	var workload appsv1.Deployment
+	if err := yaml.Unmarshal(data, &workload); err != nil {
+		t.Fatal(err)
+	}
+	pod := workload.Spec.Template.Spec
+	if len(pod.Containers) != 1 || len(pod.InitContainers) != 1 || pod.InitContainers[0].Name != "prepare" {
+		t.Fatalf("container separation: %+v", pod)
+	}
+	if pod.InitContainers[0].WorkingDir != "/work" || len(pod.InitContainers[0].Args) != 1 || pod.InitContainers[0].Args[0] != "echo ready" {
+		t.Fatalf("init settings: %+v", pod.InitContainers[0])
+	}
+	for _, container := range []v1.Container{pod.Containers[0], pod.InitContainers[0]} {
+		env := map[string]string{}
+		for _, item := range container.Env {
+			env[item.Name] = item.Value
+		}
+		if env["MESSAGE"] != "true: # keep as text" || env["ZERO"] != "0" {
+			t.Fatalf("%s env = %+v", container.Name, env)
+		}
+	}
+	if pod.InitContainers[0].Env[0].Value != "fixed" {
+		t.Fatal("init static environment lost")
+	}
+}
+
+func TestGeneratedChartWithoutPortsDoesNotCreateServices(t *testing.T) {
+	manifest := contractManifest()
+	manifest.Platform.ContainerV2s[0].Ports = nil
+	objects := renderContractChart(t, packContractChart(t, manifest), nil)
+	if len(contractObjectsOfKind(objects, "Service")) != 0 {
+		t.Fatal("portless application generated Service")
+	}
+	if len(contractObjectsOfKind(objects, "Deployment")) != 1 {
+		t.Fatal("portless workload missing")
+	}
+}
+
+func writeContractFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+}

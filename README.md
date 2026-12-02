@@ -1,5 +1,7 @@
 应用发布工具的目录规范、`zpk app push/pull/update` 和 `zpk image push` 用法见 [CLI 发布工具](cli/README.md)。`app` 复用原有 respo OCI 格式；文档发布暂不支持。
 
+文档入口：[项目文档索引](docs/README.md) · [开发指引](AGENTS.md) · [测试指引](tests/README.md)
+
 新建制品通过 PermissionSdk 创建对应 OCI repository 资源，默认为公有读私有写，并给创建者授予 pull/push。基础信息中的公私设置作用于该 repository 的全部版本；普通 Info 访问验证源仓库 pull，携带市场订单或后台安装 token 时改走市场授权。完整流程见 [制品权限与安装详情](app/respo/README.md)，公共模型与继承规则见 [Registry 公共资源与权限](app/registry/README.md)。
 
 # 测试证书
@@ -14,9 +16,9 @@ openssl req -new -x509 -key registry-key.pem -out registry-cert.pem -days 365 -s
 
 ## Helm Sidecar 接入
 
-上传或导入 Helm 包时，Chart 作者需主动接入 sidecar 模板插槽并声明实际运行账号，参考 [Helm Chart 接入 Sidecar 示例](HELM_SIDECAR_INTEGRATION.md)。完整打包协议见 [Helm Sidecar 集成约定](HELM_SIDECAR.md)。
+上传或导入 Helm 包时，Chart 作者需主动接入 sidecar 模板插槽并声明实际运行账号，参考 [Helm Chart 接入 Sidecar 示例](docs/artifacts/HELM_SIDECAR_INTEGRATION.md)。完整打包协议见 [Helm Sidecar 集成约定](docs/artifacts/HELM_SIDECAR.md)。
 
-> **实际使用 Sidecar 的用户 Helm Chart，无论主应用还是子应用，均建议显式声明 `w7panelArtifact.serviceAccountName`，且与 Pod / Job 实际账号一致。** 此字段不创建账号、不修改 Pod 账号；生成型 Chart 自动配置。共享子应用未声明账号时跳过资源输出，但不会关闭代理容器。主子应用组合及当前多子应用 Binding 重名限制见 [接入与账号特别说明](HELM_SIDECAR_INTEGRATION.md#主子应用接入与账号特别说明)。
+> **实际使用 Sidecar 的用户 Helm Chart，无论主应用还是子应用，均建议显式声明 `w7panelArtifact.serviceAccountName`，且与 Pod / Job 实际账号一致。** 此字段不创建账号、不修改 Pod 账号；生成型 Chart 自动配置。共享子应用未声明账号时跳过资源输出，但不会关闭代理容器。主子应用组合及当前多子应用 Binding 重名限制见 [接入与账号特别说明](docs/artifacts/HELM_SIDECAR_INTEGRATION.md#主子应用接入与账号特别说明)。
 
 ## 修改制品为环境应用分类和原生应用类型
 

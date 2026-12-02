@@ -97,7 +97,7 @@ Chart 只保留 Sidecar 调用位置和 values 占位，`_w7panel-sidecars.tpl` 
 从仓库根目录执行后端检查：
 
 ```sh
-go test ./modules/document/app/... ./modules/document/common/...
+python3 tests/run.py go --module root -- ./modules/document/... -count=1
 go build ./modules/document/...
 ```
 

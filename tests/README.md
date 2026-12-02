@@ -1,0 +1,53 @@
+# 测试入口与目录约定
+
+所有命令从仓库根目录执行，要求 Python 3、Go 1.25 和 Node.js 20 或更新版本。涉及模板渲染时安装 Helm 3；缺少 Helm 会使部分用例跳过。
+
+## 目录归属
+
+| 范围 | 用例目录 |
+| --- | --- |
+| 主 Go 模块及 CLI | `tests/go/_packages/`，其下镜像原始仓库路径，如 `app/...`、`common/...`、`cli/...` |
+| `modules/document` Go 与 Chart 回归 | `modules/document/tests/go/_packages/`，其下相对于文档模块根目录 |
+| `modules/tradition-plugin` Go | `modules/tradition-plugin/tests/go/_packages/`，其下相对于插件模块根目录 |
+| ZPK UI | `ui/tests/`，公共夹具放 `ui/tests/helpers/` |
+| 文档 UI | `modules/document/ui/tests/` |
+| 服务 Chart 的 Helm 测试 Hook | `tests/helm/`，其下镜像 Chart 路径 |
+
+`_packages` 的下划线使 Go 的常规 `./...` 扫描忽略集中保存的同包测试。不要在业务目录保留 `_test.go`、测试副本或链接，也不要为了迁移测试而导出业务私有函数。后续 `modules/` 新项目的 Go 用例放自身 `tests/go/_packages/`，并在根入口注册；每个 UI 的用例始终放该 UI 的 `tests/`。
+
+## 运行方式
+
+```sh
+# 三个 Go module，包含主模块内的 modules/document
+make test
+python3 tests/run.py go
+
+# 指定模块 / 包，-- 后原样传给 go test
+python3 tests/run.py go --module root -- ./app/respo/logic/formula -count=1
+python3 tests/run.py go --module root -- ./modules/document/... -count=1
+python3 tests/run.py go --module cli -- ./... -count=1
+python3 tests/run.py go --module tradition-plugin -- ./... -count=1
+python3 tests/run.py go --module root -- -race ./app/respo/logic/helm -run TestDynamicPackage -count=1
+
+# 两个 UI，分别从各自 node_modules 加载依赖
+python3 tests/run.py ui
+python3 tests/run.py ui --suite ui
+python3 tests/run.py ui --suite document-ui
+
+# 依次运行 Go 与 UI；任何一组失败，入口都会返回非零状态
+python3 tests/run.py all
+```
+
+也可以在 `ui/` 执行 `npm run test:unit`，在 `modules/document/ui/` 执行 `npm test`。单个 UI 文件可在对应 UI 目录运行 `node --test tests/文件名.test.cjs`。运行前安装该 UI 的现有依赖；遵循仓库 npm 约定，不因测试迁移更新依赖锁文件。
+
+Go 入口根据 Git 的已跟踪文件与未忽略的未跟踪文件建立临时源码副本，再把集中保存的用例恢复到副本的原业务包目录。这样保留包内私有符号、相对路径、`go:embed` 和 `runtime.Caller` 的语义。副本使用普通复制，不使用硬链接；不会把用例写回业务目录。构建产物、数据库、证书、运行数据和依赖目录不复制。依赖 Git 文件清单，因此应在 Git checkout 中运行；新增源码不要放在被 Git 忽略的位置。
+
+`go test ./...` 直接在业务目录运行不会加载集中保存的 Go 用例，不能作为回归测试通过的证明。`go build ./...` 与生产代码静态检查仍按各 module 原方式运行。覆盖率、profile 等输出应使用绝对路径（例如 `/tmp/zpk-helm.cover`），临时源码副本会在运行结束后删除。
+
+Helm 测试 Hook 不再包含在正式服务 Chart 的模板目录中；Go 测试副本会恢复这些 Hook。若要通过真实集群运行 `helm test`，需另行组装测试 Chart 并获得集群操作授权。本任务不执行集群安装。
+
+## 隔离与结果
+
+用例使用临时目录、隔离数据库和本地 HTTP fixture，不启动真实服务，不连接真实市场或集群。保存失败用例及其断言，不能以删除、跳过或放宽断言获得通过。
+
+历史覆盖范围与旧验证记录保存在 [覆盖历史](COVERAGE_HISTORY.md)，其中的通过记录仅适用于记录时的版本。本次整理的验证结果见 [迁移验证](MIGRATION_VALIDATION.md)；每次交付仍应报告实际运行命令及失败点。

@@ -3,6 +3,7 @@ import ArcoVue from '@arco-design/web-vue';
 import '@arco-design/web-vue/dist/arco.css';
 import mavonEditor from 'mavon-editor';
 import 'mavon-editor/dist/css/index.css';
+import 'mavon-editor/dist/markdown/github-markdown.min.css';
 import App from './App.vue';
 import router from './router';
 const app = createApp(App);

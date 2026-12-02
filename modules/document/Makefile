@@ -61,7 +61,7 @@ lint:
 	helm template document "$(CHART_PACKAGE)" > /dev/null
 
 test:
-	cd "$(DOCUMENT_DIR)" && go test . ./app/... ./common/...
+	python3 "$(DOCUMENT_DIR)/../../tests/run.py" go --module root -- ./modules/document/... -count=1
 
 publish: dockerbuild chart
 	docker tag "$(LOCAL_IMAGE)" "$(PUBLISH_IMAGE)"

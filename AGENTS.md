@@ -9,7 +9,7 @@
 
 ## AI 编码阅读入口
 
-- 本文件提供默认加载的项目规则与核心逻辑摘要。分析或修改代码时，先阅读 [AI_CODING_GUIDE.md](AI_CODING_GUIDE.md) 的相关模块导航，再按任务阅读 [AI_CODE_LOGIC.md](AI_CODE_LOGIC.md) 的具体调用链、UI 状态转换与失败分支；纯文档或简单局部任务按需读取。
+- 本文件提供默认加载的项目规则与核心逻辑摘要。分析或修改代码时，先阅读 [AI_CODING_GUIDE.md](docs/architecture/AI_CODING_GUIDE.md) 的相关模块导航，再按任务阅读 [AI_CODE_LOGIC.md](docs/architecture/AI_CODE_LOGIC.md) 的具体调用链、UI 状态转换与失败分支；纯文档或简单局部任务按需读取。
 - 以 `provider.go → controller → logic → service / DAO` 追踪后端，以 `router → views → components → utils → API` 追踪 UI；不能只根据文件名或依赖列表推断架构。
 - 两份参考文档是代码扫描快照，不是测试通过证明。协议修改同时核对专项文档、当前实现和相关测试；发现不一致先说明，不自行新增字段或扩大兼容降级。
 - 保留历史目录和协议拼写 `respo`、`identifie`。区分数据库版本 ID、版本字符串、登录 token、下载 token 和安装 ticket，不能因命名相似而互换。
@@ -21,7 +21,7 @@
 - 各模块的 `provider.go` 注册路由 / 命令，`http/controller/` 处理输入和响应，`logic/` 实现业务。
 - `app/respo/logic/formula/`：制品 manifest、版本、附件、依赖和安装 ticket；`logic/helm/`：Chart 生成和动态打包；`logic/zpkmarket/`：市场订单及运行配置，子包 `goods/` 负责商品发布，`cloudimport/` 负责云端应用导入。
 - `common/service/`：W7 SDK、OCI、registry 和本地 / S3 附件存储；`common/entity/`、`common/dao/` 为模型及生成查询，`common/accessor/` 为字段类型；`database/table.yaml` 为生成配置。
-- `cli/` 与 `modules/tradition-plugin/` 各有独立 `go.mod`，需分别测试；CLI 通过本地 replace 引用主模块。根目录的测试不会自动覆盖两个子模块。
+- `cli/` 与 `modules/tradition-plugin/` 各有独立 `go.mod`，需分别测试；CLI 通过本地 replace 引用主模块。统一测试入口分别调度三个 Go module。
 - `ui/` 是 Vue 3、Vue Router、Arco Design、JavaScript / Vue CLI 前端；实际状态主要通过组件 data/computed/watch、props、事件与 utils 管理。虽声明 Vuex 依赖，目前 `ui/src` 未见 store 使用，不假定已有统一状态仓库；根 `package.json` 不是业务前端。
 - `charts/` 是 ZPK 服务自身的部署 Chart；制品运行 Chart 的生成逻辑在 `app/respo/logic/helm/`，不要混淆两者。
 
@@ -84,7 +84,7 @@
 
 ## 制品与打包契约
 
-- 变更 manifest、应用类型、依赖、PVC、生命周期或 Chart 生成前，阅读 `APPLICATION_HELM_PACKAGING.md` 中相关章节；涉及 Sidecar 时同时阅读 `HELM_SIDECAR.md`。实现与文档矛盾时先说明，不擅自新增协议字段。
+- 变更 manifest、应用类型、依赖、PVC、生命周期或 Chart 生成前，阅读 `docs/artifacts/APPLICATION_HELM_PACKAGING.md` 中相关章节；涉及 Sidecar 时同时阅读 `docs/artifacts/HELM_SIDECAR.md`。实现与文档矛盾时先说明，不擅自新增协议字段。
 - 应用类型包括 `docker`、`app-plugin`、`tradition`、`helm`、`system-image` 和独立的 `gateway-plugin`。打包优先级为网关插件 → 存在 Helm 输入配置 → 应用插件 → 传统应用 → 通用 Workload，不能只凭 type 推断。`SidecarApp` 常量不代表支持任意 sidecar manifest；按实际分流与存储边界处理。
 - `application.order` 原样写入 MicroApp 的 `w7.cc/order` 标签，主应用为 0，子应用按列表排序为 1...n，市场 MicroApp 为 9999；不根据 `platform.depends` 重写顺序。
 - 市场绑定遵循 README：无 Binding 时返回原 Helm 包；有 Binding 时按原包状态及 Bindings 内容缓存动态包。市场域名进入 `backend_config[role=zpk-market].backend_url`，菜单 `do` 保持路由语义。
@@ -94,21 +94,27 @@
 - 依赖、Sidecar 和 PVC 变更须检查生成 values、模板、挂载路径、生命周期与传统应用恢复行为；优先在临时目录生成 / 渲染验证，不安装到真实集群。
 - 路径、压缩包解压、远程下载和附件操作要验证目标范围，防止路径穿越与同名来源覆盖；保留已有权限和签名校验。
 
+## 文档与测试目录约定
+
+- 全仓库文档从 [docs/README.md](docs/README.md) 进入。架构文档放 `docs/architecture/`，制品专题放 `docs/artifacts/`，运维文档放 `docs/operations/`；根保留 README、AGENTS、CHANGELOG 等全局入口。
+- 模块 README 保留在所属目录；新增制品类型文档保留在 `ui/MANIFEST_TYPE_REGISTRY.md`。新增或移动文档后更新索引和相对链接，不把历史验证记录当成本次通过证明。
+- 主项目和 CLI 的 Go 用例统一放 `tests/go/_packages/<原仓库路径>/`；`modules/` 下项目的 Go 用例放对应项目的 `tests/go/_packages/<项目内路径>/`。禁止在业务目录新增或遗留 `_test.go`、测试副本或测试链接。
+- 每个 UI 的用例及测试 helper 均放该 UI 的 `tests/`：包括 `ui/tests/`、`modules/document/ui/tests/`；后续模块 UI 沿用此约定。服务 Chart 测试 Hook 放根 `tests/helm/`。
+- Go 同包测试通过 `tests/run.py` 在临时源码副本中恢复包目录后执行，保留私有符号与相对路径；不为测试集中而暴露业务接口。`_packages` 目录避免被常规 Go 扫描误当生产包。新增 modules 项目时同步注册测试入口。
+- 迁移用例须保留覆盖与断言；不删除、跳过或放宽失败测试来制造通过。测试数据使用临时目录、隔离数据库和本地 HTTP fixture。
+
 ## 验证命令
 
-- 完整测试矩阵、Helm 渲染验证要求和已知静态检查问题见 `TESTING.md`；新增测试工作流覆盖三个 Go 模块与 UI 请求单测。
+详细说明见 [tests/README.md](tests/README.md)。以下命令在仓库根目录运行，先验证受影响包，再按修改范围扩大。
 
-先跑受影响包的测试，再根据修改范围扩大；以下 Go 命令从对应模块根目录运行。
-
-- 主模块：`go test . ./app/... ./common/...`；静态检查 `go vet ./...`；编译检查 `go build ./...`。
-- `cli/`：`go test ./...`、`go vet ./...`、`go build ./...`。
-- `modules/tradition-plugin/`：`go test ./...`、`go vet ./...`、`go build ./...`。根 `make test` 只覆盖主模块和 CLI，涉及 tradition-plugin 时需额外执行其测试。
-- 并发改动对相关包运行 `go test -race`；单测使用隔离文件 / 数据库，外部请求优先使用 mock 或 `httptest`。
-- 修改 HTML 提示协议时运行 `go test ./app/respo/http/controller -run 'TestFormula(AccessNotice|RefundNotice|InstallConflictNotice|ConflictNotice)' -count=1`，覆盖能力协商、旧协议、绑定冲突、升级禁重装、字段转义和 URL 安全；涉及面板端时核对其 `scripts/repo-html-notice.test.cjs` 的过滤、底部操作区和动作确认测试，遵循该仓库指引，不因本仓库文档调整自动修改面板。
-- 前端在 `ui/`：`npm run lint -- --no-fix src/相关文件.vue`、`npm run build`；保留现有 dist 时使用 `npm run build -- --dest <临时目录>/dist`。
-- 前端 CI 当前使用 npm；安装前检查现有锁文件，不混用 npm / yarn 或无故更新依赖锁文件。
-- 修改服务部署 Chart 时可运行 `helm lint ./charts` 与 `helm template zpk ./charts`；修改制品 Chart 生成器时运行相关 Go 模板测试，并检查实际生成的 Chart，不能只验证服务 Chart。
-- 全量检查失败时区分已有问题与本次引入的问题，报告命令与失败点，不随手修改无关代码，也不声称未执行的测试通过。
+- 全部 Go module：`make test` 或 `python3 tests/run.py go`，包含 `modules/document`、CLI 与 tradition-plugin。
+- 单包：`python3 tests/run.py go --module root -- ./app/respo/logic/formula -count=1`；文档模块使用 `./modules/document/...`。CLI / 插件分别指定 `--module cli` / `--module tradition-plugin`。
+- 并发：`python3 tests/run.py go --module root -- -race ./app/respo/logic/helm -run TestDynamicPackage -count=1`。
+- HTML 提示协议：`python3 tests/run.py go --module root -- ./app/respo/http/controller -run 'TestFormula(AccessNotice|RefundNotice|InstallConflictNotice|ConflictNotice)' -count=1`；涉及面板时只读核对其 `scripts/repo-html-notice.test.cjs`，遵循对应仓库指引。
+- UI：`python3 tests/run.py ui`，或在各 UI 目录使用现有 npm 测试脚本；在 `ui/` 运行 `npm run lint -- --no-fix src/相关文件.vue`。构建使用临时输出：`npm run build -- --dest <临时目录>/dist`。
+- 三个 Go module 的生产编译和静态检查仍分别执行 `go build ./...` / `go vet ./...`。直接 `go test ./...` 不会发现集中保存的用例，不能据此声称回归通过。
+- 服务 Chart 使用 `helm lint ./charts`、`helm template zpk ./charts`；制品生成器需运行对应 Go 模板测试并检查实际生成 Chart，不能只验证服务 Chart。
+- 前端 CI 使用 npm；安装前检查锁文件，不混用包管理器或无故更新锁文件。失败时区分现有问题与本次引入问题，报告真实命令及失败点。
 
 ## 构建、发布与安全
 

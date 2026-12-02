@@ -1,0 +1,71 @@
+package helm
+
+import (
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
+)
+
+func TestRenderHelmValuesPlaceholdersInAnnotations(t *testing.T) {
+	annotations := map[string]interface{}{
+		"sysbox/rootfs-rw-layer": `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+		"enabled":                true,
+	}
+
+	rendered := renderHelmValuesPlaceholdersInAnnotations(annotations)
+	want := `[{"name":"demo-{{ .Values.IMAGE_VERSION }}","path":"www/server/{{ .Release.Name }}/demo-{{ .Values.IMAGE_VERSION }}/system"}]`
+	if rendered["sysbox/rootfs-rw-layer"] != want {
+		t.Fatalf("rendered annotation = %q, want %q", rendered["sysbox/rootfs-rw-layer"], want)
+	}
+	if rendered["enabled"] != true {
+		t.Fatalf("non-string annotation changed: %#v", rendered["enabled"])
+	}
+	if annotations["sysbox/rootfs-rw-layer"] == rendered["sysbox/rootfs-rw-layer"] {
+		t.Fatal("source manifest annotation was mutated")
+	}
+}
+
+func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("helm is not installed")
+	}
+	manifest := commonlogic.Manifest{
+		Application: commonlogic.Application{
+			Name:      "Demo",
+			Identifie: "demo",
+			Type:      commonlogic.Docker_App,
+			Annotation: map[string]interface{}{
+				"sysbox/rootfs-rw-layer": `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+			},
+		},
+		Platform: commonlogic.Platform{
+			BaseInfo:     commonlogic.BaseInfo{Name: "Demo", Identifie: "demo"},
+			Workload:     commonlogic.Workload{Type: commonlogic.K8sWorkloadTypeDeployment},
+			ContainerV2s: []commonlogic.ContainerV2{{Name: "demo", Image: "nginx:alpine"}},
+			StartParams:  []commonlogic.StartParams{{Name: "IMAGE_VERSION", ValuesText: "8.0|7.4"}},
+		},
+	}
+
+	outputDir := t.TempDir()
+	if err := PackManifestToHelm(manifest, nil, outputDir, false, ""); err != nil {
+		t.Fatalf("PackManifestToHelm() error = %v", err)
+	}
+	rendered, err := exec.Command(
+		"helm", "template", "demo", filepath.Join(outputDir, "demo"),
+		"--set-string", "IMAGE_VERSION=7.4",
+	).CombinedOutput()
+	if err != nil {
+		t.Fatalf("helm template failed: %v\n%s", err, rendered)
+	}
+	content := string(rendered)
+	if !strings.Contains(content, `www/server/demo/demo-7.4/system`) {
+		t.Fatalf("selected image version was not rendered in annotation:\n%s", content)
+	}
+	if strings.Contains(content, "${IMAGE_VERSION}") || strings.Contains(content, "${RELEASE_NAME}") ||
+		strings.Contains(content, "{{ .Values.IMAGE_VERSION }}") {
+		t.Fatalf("rendered annotation still contains an unresolved placeholder:\n%s", content)
+	}
+}

@@ -2,7 +2,7 @@
 
 本说明记录当前制品公私设置、仓库认证、市场授权及 `Formula.Info` 的调用流程。`Info` 同时服务安装、升级、制品详情、完整 manifest 导入和已安装应用授权信息查询；不同模式的返回值不能互相作为授权凭据。
 
-通用资源模型和权限继承见 [Registry 公共资源与权限](../registry/README.md)。Chart 生成规则见 [制品与 Helm 打包契约](../../APPLICATION_HELM_PACKAGING.md)，市场商品发布见 [市场商品发布说明](../../MARKET_GOODS_PUBLISHING.md)。
+通用资源模型和权限继承见 [Registry 公共资源与权限](../registry/README.md)。Chart 生成规则见 [制品与 Helm 打包契约](../../docs/artifacts/APPLICATION_HELM_PACKAGING.md)，市场商品发布见 [市场商品发布说明](../../docs/artifacts/MARKET_GOODS_PUBLISHING.md)。
 
 ## 代码导航
 
@@ -203,8 +203,8 @@ ticket 是预检上下文的载体；安装客户端仍需按既有流程完成�
 ## 验证入口
 
 ```sh
-go test ./app/respo/http/controller ./app/respo/logic/formula ./app/respo/logic/zpkmarket
-go test ./app/registry/logic/common ./app/registry/logic/repository
+python3 tests/run.py go --module root -- ./app/respo/http/controller ./app/respo/logic/formula ./app/respo/logic/zpkmarket
+python3 tests/run.py go --module root -- ./app/registry/logic/common ./app/registry/logic/repository
 ```
 
 启动参数引用、副本、PVC、Ingress、端口、ticket 等回归见相关包的 `*_test.go`。SDK 测试在 `common/service/w7/zpk-market`，迁移测试在 `app/respo/command`；执行这些测试时需区分现有商品测试缺失符号等编译问题与本次修改。测试命令是验证入口，不代表文档更新时已经全量运行或完成跨集群安装验证。

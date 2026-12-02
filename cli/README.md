@@ -204,11 +204,10 @@ OCI 传输直接使用主项目 `common/logic.PushOciToRemote`、`GetOciManifest
 `make build` / `make build-compress` 的产物为 `bin/zpk_darwin_amd64_v2`、`bin/zpk_linux_amd64_v2` 和 `bin/zpk_windows_amd64_v2.exe`。Release 工作流上传这些文件，并使用 Linux CLI 拉取已有 `w7-zpkv2` 应用，更新解压后的 Helm 目录和前端构建目录，再通过 `app push --publish` 上传新版本并请求服务端自动发布；最终发布状态以服务端为准。
 
 ```sh
-# 在 cli/ 下执行；测试只访问本地模拟 Registry 和模拟 Docker。
-go test ./... -count=1
-go test -race ./app/application/logic/... -count=1
-go vet ./...
-go build ./...
+# 在仓库根目录执行测试；用例只访问本地模拟 Registry 和模拟 Docker。
+python3 tests/run.py go --module cli -- ./... -count=1
+python3 tests/run.py go --module cli -- -race ./app/application/logic/... -count=1
+(cd cli && go vet ./... && go build ./...)
 ```
 
 拉取兼容旧版服务：`app/` 路径返回不存在、没有可用版本或 401/403 时，CLI 会在同一仓库尝试 `zpk_oci/`，沿用指定版本及该域名的登录凭据。旧路径仍须通过其正常鉴权；两条路径都失败时返回各自错误。网络或服务端错误不触发回退，显式指定其他命名空间不受影响。推送同样先检查 `app/`：当前路径没有版本或鉴权拒绝时检查 `zpk_oci/`，旧路径存在版本则继续向旧路径推送；当前路径鉴权拒绝但旧路径允许查询时也使用旧路径。两边均无版本且当前路径可访问的新制品仍使用配置的默认命名空间。推送继续验证目标仓库的写权限。

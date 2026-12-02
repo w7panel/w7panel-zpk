@@ -112,9 +112,9 @@ flowchart TD
 
 ### 普通仓库访问：标准 Registry 流程
 
-`checkFormulaPullPermission` 区分本地登录和外部访问：源站管理员按业务规则放行；其他已登录 ZPK 用户通过 `PermissionSdk.Check` 校验自身的仓库 pull 授权（包括所有者初始化授权和既有 namespace 继承），保持制品库内部详情、编辑等请求可用。`X-Zpk-Token` 不作为 Registry token 使用。
+`checkFormulaPullPermission` 区分本地登录、匿名访问和外部 Bearer 访问：源站管理员按业务规则放行；其他已登录 ZPK 用户通过 `PermissionSdk.Check` 校验自身的仓库 pull 授权（包括所有者初始化授权和既有 namespace 继承），保持制品库内部详情、编辑等请求可用。无本地用户且无 Registry Bearer token 时，以 `user_id=0` 调用同一权限接口，由资源公私及 namespace 公开继承规则判定匿名 pull；公开制品通过后直接继续 Info，无需先取得 Registry token。权限服务异常返回 503，不作为拒绝或匿名放行处理。`X-Zpk-Token` 不作为 Registry token 使用。
 
-匿名和外部 Registry Bearer 请求不调用权限 Check API，直接 GET `registry_cli.default.url` 下的 `/v2/<repository>/tags/list?n=1`，携带请求中的 Bearer token，由 Registry 验证对应仓库的 pull；不使用服务端默认仓库账号密码。该路径不依赖某个具体 tag（例如 latest）存在。Registry 返回 200 才放行；返回 401 时校验并透传其实际 `WWW-Authenticate`，realm、service 和 scope 不再由 info 拼接。网络失败、非 200/401 或无效 challenge 返回 503。权限不足的响应例如：
+匿名或本地用户的权限 Check 拒绝后，以及外部 Registry Bearer 请求，GET `registry_cli.default.url` 下的 `/v2/<repository>/tags/list?n=1`，携带请求中的 Bearer token，由 Registry 验证对应仓库的 pull；外部 Bearer 请求不额外调用权限 Check API，不使用服务端默认仓库账号密码。该路径不依赖某个具体 tag（例如 latest）存在。Registry 返回 200 才放行；返回 401 时校验并透传其实际 `WWW-Authenticate`，realm、service 和 scope 不再由 info 拼接。网络失败、非 200/401 或无效 challenge 返回 503。权限不足的响应例如：
 
 ```http
 WWW-Authenticate: Bearer realm="https://registry.example.com/zpk/v2/registry/auth",service="docker-registry",scope="repository:app/w7_demo:pull"
@@ -134,6 +134,14 @@ WWW-Authenticate: Bearer realm="https://registry.example.com/zpk/v2/registry/aut
 
 运行信息的对外 API 地址仍为 `/zpk-market/order/install-info`，SDK 方法名为 `GetOrderLicenseInfo`。`CheckToken`、订单安装预检、授权信息查询各有用途，不因名称相近而替换调用。
 
+## 公开配置读取
+
+`GET /zpk/respo/info/:id?configuration_only=true`（版本化 info 路由同样支持）在加载制品后直接返回基础声明，不检查仓库 pull、市场上架状态或购买授权。收费、免费、私有仓库制品均允许读取这些声明；此模式不会进入订单、集群支持、下载映射、动态 Helm 或 ticket 生成流程。
+
+`buildFormulaConfiguration` / `buildFormulaConfigurationInfos` 是配置与安装共用的数据入口：包括应用标识、名称、once、市场商品及价格、主子应用必选状态、启动参数和域名分组；包内参数引用、PVC 自动参数和现有 options 转换仍复用 `buildFormulaConfigurationStartParams`。公开 manifest 只含上述应用基础字段。正常安装在授权后复用配置，并由 `buildFormulaInstallInfos` 补充各应用端口、卷及后续包地址、ticket；不改变原安装响应结构。
+
+`configuration_only` 优先于 `full_manifest/runtime_context`，无论是否携带订单或 token，公开响应都不会扩展为安装/完整导入数据。这里仅公开声明；`Depot.GetFormula` 仍可能按原规则恢复本地缺失附件，配置读取不是完全无存储副作用的加载路径。
+
 ## 从授权到安装响应
 
 `Formula.Info` 在授权通过后按以下顺序继续：
@@ -150,9 +158,9 @@ WWW-Authenticate: Bearer realm="https://registry.example.com/zpk/v2/registry/aut
 
 ### 启动参数处理
 
-`buildFormulaInstallInfos` 仅在未传 `cid` 时返回主子应用列表；传 cid 时该列表为空，响应 manifest 仍按子应用选择。根应用默认必选，子应用的 `required` 来自根 manifest 的 `platform.depends`。
+`buildFormulaConfigurationInfos` 仅在未传 `cid` 时返回主子应用列表，安装响应复用该列表；传 cid 时该列表为空，响应 manifest 仍按子应用选择。根应用默认必选，子应用的 `required` 来自根 manifest 的 `platform.depends`。
 
-`buildFormulaInstallStartParams` 按顺序处理：
+`buildFormulaConfigurationStartParams` 按顺序处理：
 
 1. `ResolveStartParamAppReferencesCopy` 根据全部 manifest 解析 `module_name` / 包内应用引用，使用副本避免污染原始启动参数。
 2. 非 StorageDevice 存储模式下，对带 PVC volume 且缺少 `PVC_NAME` 的应用补齐该参数；已有同名参数保留。
@@ -164,6 +172,7 @@ Ingress、端口、volumes 分别取对应应用，避免子应用误用主应�
 
 | 模式 / 字段 | 内容与边界 |
 | --- | --- |
+| `configuration_only=true` | 公开基础信息、商品/价格、主子参数与域名分组；不授予安装权限、不返回包地址或 ticket |
 | 普通 Info | manifest、版本、安装表单、包地址、ticket、商品 / 服务及集群支持信息 |
 | `full_manifest=true` | 额外返回 `child_manifests/helm_urls/zip_urls`，供完整导入；保留完整 manifest，不按普通响应裁剪 |
 | `runtime_context=true` | 只返回 `title/dynamic_values`，包含授权状态和 `validate`；不授予安装权限 |

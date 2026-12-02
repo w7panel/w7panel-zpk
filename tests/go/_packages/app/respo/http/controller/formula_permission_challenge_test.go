@@ -19,8 +19,12 @@ func TestFormulaPermissionForwardsRegistryChallenge(t *testing.T) {
 	oldSDK, oldConfig := w7.PermissionSdk, facade.Config
 	t.Cleanup(func() { w7.PermissionSdk = oldSDK; facade.Config = oldConfig })
 	const challenge = `Bearer realm="http://public.example.com/custom/auth",service="from-registry",scope="repository:app/demo_app:pull"`
-	// External requests must not call the permission SDK.
-	w7.PermissionSdk = nil
+	permission := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"allowed":false}}`))
+	}))
+	t.Cleanup(permission.Close)
+	w7.PermissionSdk = permissionsdk.New(permission.URL, "fixture", "fixture")
 	for _, valid := range []bool{true, false} {
 		registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/v2/app/demo_app/tags/list" || r.Header.Get("Authorization") != "" {
@@ -63,6 +67,8 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 		localCalls    int
 		registryCalls int
 	}{
+		{"anonymous public", nil, "", true, true, 1, 0},
+		{"anonymous private", nil, "", false, false, 1, 1},
 		{"local reader", &entity.RegistryUser{ID: 7}, "", true, true, 1, 0},
 		{"local denied", &entity.RegistryUser{ID: 8}, "", false, false, 1, 1},
 		{"administrator", &entity.RegistryUser{ID: 9, Role: commonlogic.UserRoleFounder}, "", false, true, 0, 0},
@@ -78,14 +84,23 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 					t.Error(err)
 				}
 				var params struct {
-					UserID int32  `json:"user_id"`
-					Token  string `json:"token"`
+					UserID   int32                  `json:"user_id"`
+					Token    string                 `json:"token"`
+					Resource permissionsdk.Resource `json:"resource"`
+					Action   string                 `json:"action"`
 				}
 				if err := json.Unmarshal([]byte(envelope["body"]), &params); err != nil {
 					t.Error(err)
 				}
-				if tc.user == nil || params.UserID != tc.user.ID || params.Token != "" {
+				userID := int32(0)
+				if tc.user != nil {
+					userID = tc.user.ID
+				}
+				if params.UserID != userID || params.Token != "" {
 					t.Error("local identity mixed with registry token")
+				}
+				if r.URL.Path != "/zpk/v2/openapi/resource/check" || params.Resource.Type != "repository" || params.Resource.Value != "app/demo_app" || params.Action != "pull" {
+					t.Errorf("unexpected permission request: path=%s params=%+v", r.URL.Path, params)
 				}
 				w.Header().Set("Content-Type", "application/json")
 				json.NewEncoder(w).Encode(map[string]any{"code": 200, "data": map[string]bool{"allowed": tc.localAllowed}})
@@ -128,5 +143,31 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 				t.Fatalf("unexpected calls: permission=%d registry=%d", localCalls, registryCalls)
 			}
 		})
+	}
+}
+
+func TestFormulaAnonymousPullPermissionFailure(t *testing.T) {
+	oldSDK, oldConfig := w7.PermissionSdk, facade.Config
+	t.Cleanup(func() { w7.PermissionSdk = oldSDK; facade.Config = oldConfig })
+	permission := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"permission unavailable"}`))
+	}))
+	t.Cleanup(permission.Close)
+	w7.PermissionSdk = permissionsdk.New(permission.URL, "fixture", "fixture")
+	registryCalls := 0
+	registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		registryCalls++
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(registry.Close)
+	facade.Config = viper.New()
+	facade.Config.Set("setting.depot.oci_namespace", "app")
+	facade.Config.Set("registry_cli.default.url", registry.URL)
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/zpk/respo/info/demo-app", nil)
+	if checkFormulaPullPermission(ctx, "demo-app", nil) || recorder.Code != http.StatusServiceUnavailable || registryCalls != 0 || recorder.Header().Get("WWW-Authenticate") != "" {
+		t.Fatalf("permission failure must stop the request: status=%d registry calls=%d headers=%v", recorder.Code, registryCalls, recorder.Header())
 	}
 }

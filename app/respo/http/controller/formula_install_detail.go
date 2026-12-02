@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
@@ -16,20 +15,21 @@ import (
 )
 
 type formulaInstallDetailParams struct {
-	Identifie      string `uri:"id" json:"identifie" binding:"required"`
-	Version        string `uri:"version" json:"version"`
-	CName          string `uri:"cid" json:"cname"`
-	IsUpgrade      int32  `form:"is_upgrade" json:"is_upgrade"`
-	CheckUpgrade   int32  `form:"check_upgrade" json:"check_upgrade"`
-	CurVersion     string `form:"cur_version" json:"cur_version"`
-	Token          string `form:"token" json:"token"`
-	OrderSn        string `form:"order_sn" json:"order_sn"`
-	ConsoleUid     int32  `form:"console_uid" json:"console_uid"`
-	Domain         string `form:"domain" json:"domain"`
-	AppIdentify    string `form:"app_identify" json:"app_identify"`
-	Reinstall      bool   `form:"reinstall" json:"reinstall"`
-	FullManifest   bool   `form:"full_manifest" json:"full_manifest"`
-	RuntimeContext bool   `form:"runtime_context" json:"runtime_context"`
+	Identifie         string `uri:"id" json:"identifie" binding:"required"`
+	Version           string `uri:"version" json:"version"`
+	CName             string `uri:"cid" json:"cname"`
+	IsUpgrade         int32  `form:"is_upgrade" json:"is_upgrade"`
+	CheckUpgrade      int32  `form:"check_upgrade" json:"check_upgrade"`
+	CurVersion        string `form:"cur_version" json:"cur_version"`
+	Token             string `form:"token" json:"token"`
+	OrderSn           string `form:"order_sn" json:"order_sn"`
+	ConsoleUid        int32  `form:"console_uid" json:"console_uid"`
+	Domain            string `form:"domain" json:"domain"`
+	AppIdentify       string `form:"app_identify" json:"app_identify"`
+	Reinstall         bool   `form:"reinstall" json:"reinstall"`
+	FullManifest      bool   `form:"full_manifest" json:"full_manifest"`
+	RuntimeContext    bool   `form:"runtime_context" json:"runtime_context"`
+	ConfigurationOnly bool   `form:"configuration_only" json:"configuration_only"`
 }
 
 // authorizeFormulaInstallDetail returns false after writing an error or a runtime-context
@@ -144,64 +144,30 @@ func (c Formula) resolveFormulaInstallOrder(ctx *gin.Context, params *formulaIns
 }
 
 type formulaInstallInfo struct {
-	Ingress     []logic2.Ingress     `json:"ingress"`
-	Name        string               `json:"name"`
-	Title       string               `json:"title"`
-	Required    bool                 `json:"required"`
-	StartParams []logic2.StartParams `json:"start_params"`
-	Ports       []v1.ContainerPort   `json:"ports"`
-	Volumes     []v1.Volume          `json:"volumes"`
+	formulaConfigurationInfo
+	Ports   []v1.ContainerPort `json:"ports"`
+	Volumes []v1.Volume        `json:"volumes"`
 }
 
-func buildFormulaInstallInfos(formula *formulalogic.Formula, childName string) []formulaInstallInfo {
-	installFormulas := make([]formulaInstallInfo, 0)
-	if childName == "" {
-		formulaRequiredMap := make(map[string]bool)
-		for _, item := range formula.Manifest.Platform.Depends {
-			formulaRequiredMap[item.Identifie] = item.Required
-		}
-		for index, item := range formula.AllManifest {
-			if item == nil {
-				continue
-			}
-			startParams := buildFormulaInstallStartParams(item, formula.AllManifest)
-			volumes := item.Platform.Volumes
-			if volumes == nil {
-				volumes = make([]v1.Volume, 0)
-			}
-			installFormulas = append(installFormulas, formulaInstallInfo{
-				Ingress:     installFormulaIngress(item.Platform),
-				Name:        item.Application.Identifie,
-				Title:       item.Application.Name,
-				Required:    index == 0 || formulaRequiredMap[item.Application.Identifie],
-				StartParams: startParams,
-				Ports:       installFormulaPorts(item.Platform),
-				Volumes:     volumes,
-			})
+func buildFormulaInstallInfos(formula *formulalogic.Formula, configurations []formulaConfigurationInfo) []formulaInstallInfo {
+	manifests := make(map[string]*logic2.Manifest, len(formula.AllManifest))
+	for _, item := range formula.AllManifest {
+		if item != nil {
+			manifests[item.Application.Identifie] = item
 		}
 	}
-
-	return installFormulas
-}
-
-func buildFormulaInstallStartParams(item *logic2.Manifest, manifests []*logic2.Manifest) []logic2.StartParams {
-	startParams := formulalogic.ResolveStartParamAppReferencesCopy(
-		item.Platform.StartParams,
-		manifests,
-		item.Application.Identifie,
-	)
-	hasStorageDevice := item.Platform.Storage != nil && item.Platform.Storage.Mode == logic2.StorageDevice
-	if !hasStorageDevice {
-		startParams = ensurePVCNameStartParam(startParams, item.Platform.Volumes)
-	}
-	// TODO: 移除旧安装端通过 values_text 读取候选项的临时兼容。
-	for index := range startParams {
-		if len(startParams[index].Options) > 0 {
-			startParams[index].ValuesText = strings.Join(startParams[index].Options, "|")
+	infos := make([]formulaInstallInfo, 0, len(configurations))
+	for _, configuration := range configurations {
+		item := manifests[configuration.Name]
+		volumes := item.Platform.Volumes
+		if volumes == nil {
+			volumes = make([]v1.Volume, 0)
 		}
+		infos = append(infos, formulaInstallInfo{
+			formulaConfigurationInfo: configuration,
+			Ports:                    installFormulaPorts(item.Platform),
+			Volumes:                  volumes,
+		})
 	}
-	if startParams == nil {
-		startParams = make([]logic2.StartParams, 0)
-	}
-	return startParams
+	return infos
 }

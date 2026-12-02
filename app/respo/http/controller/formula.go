@@ -142,6 +142,11 @@ func (c Formula) Info(ctx *gin.Context) {
 		return
 	}
 
+	if params.ConfigurationOnly {
+		c.respondFormulaConfiguration(ctx, formula)
+		return
+	}
+
 	consoleUid := logic2.User{}.GetConsoleUid(ctx)
 	if consoleUid == 0 && ctx.GetString("appid") != "" {
 		consoleUid = params.ConsoleUid
@@ -239,7 +244,12 @@ func (c Formula) Info(ctx *gin.Context) {
 	formula.AllManifest[responseManifestIndex] = &responseManifest
 	formula.Manifest = formula.AllManifest[0]
 
-	installFormulas := buildFormulaInstallInfos(formula, params.CName)
+	configuration, err := buildFormulaConfiguration(formula, params.CName)
+	if err != nil {
+		c.JsonResponseWithServerError(ctx, err)
+		return
+	}
+	installFormulas := buildFormulaInstallInfos(formula, configuration.InstallFormulas)
 
 	servicePackages := make([]devcenter.NotAppServicePackage, 0)
 	if formula.ServicePackages != nil && formula.ServicePackages.List != nil {
@@ -296,13 +306,13 @@ func (c Formula) Info(ctx *gin.Context) {
 		"version":                version,
 		"webzip_url":             webzipUrl,
 		"icon_url":               fmt.Sprintf("%s%s%s", schemaHttp, domain, formula.Icon),
-		"install_service_fee":    formula.InstallServiceFee,
+		"install_service_fee":    configuration.InstallServiceFee,
 		"service_packages":       servicePackages,
 		"version_prices":         versionPrices,
 		"cross_upgrade_formulas": crossUpgradeFormulas,
 		"ticket":                 ticket,
 		"service_expire":         marketInfo.FormulaExpire,
-		"goods_id":               formula.GoodsId,
+		"goods_id":               configuration.GoodsID,
 		"helm_url":               helm.GetFormulaDynamicHelmDownloadURL(depotLogin, formula, helmOptions...),
 		"tags":                   formula.Tags,
 		"install_formulas":       installFormulas,

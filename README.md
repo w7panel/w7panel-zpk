@@ -46,6 +46,12 @@ manifest 使用 `application.order` 声明 MicroApp 顺序。生成的 MicroApp 
 
 市场前端地址通过环境变量 `DEPOT_MARKET_FRONTEND_URL` 配置，默认值为 `https://zm.w7.com`。
 
+### 制品配置读取
+
+同一个 `respo/info` 接口支持 `configuration_only=true`。基础信息和启动参数声明公开读取，收费、免费及私有仓库制品均不要求接入管理员先购买授权或取得 pull 权限；Seller 仅在解析、保存制品接入配置时使用。主子应用参数、必选状态、包内引用与域名分组和安装流程共用构造逻辑。
+
+配置模式仅返回精简 `manifest`（应用标识、名称、once）、`goods_id`、`install_service_fee` 与 `install_formulas` 的配置声明，不返回源码、Helm、Web 包地址、卷、端口、完整 manifest 或安装 ticket。即使同时传入 `full_manifest`、`runtime_context` 或订单参数，也只返回配置声明。不带此参数的安装请求保留现有仓库/市场授权及下载边界。
+
 ### 安装授权 HTML 提示
 
 制品 `respo/info` 通过查询参数 `notice_format=html` 协商 HTML 提示。只有主动声明支持的请求，其试用到期、未找到有效已购订单、VIP 未开通/等级不足/过期及退款处理中限制才返回 HTTP 403、`code: ZPK_HTML_NOTICE`。`error` 保留纯文本提示，`data` 提供 `title`、`html`、`reason`、`goods_id`、`order_sn`、`trial_expire_at`、`restriction` 和 `market_url`。

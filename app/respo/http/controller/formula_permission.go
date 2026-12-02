@@ -19,9 +19,18 @@ func checkFormulaPullPermission(ctx *gin.Context, name string, user *entity.Regi
 	if user != nil && (commonlogic.User{}).IsAdminUser(user) {
 		return true
 	}
-	// Local ZPK logins retain user grants; they are not Registry Bearer tokens.
-	if user != nil {
-		allowed, err := w7.PermissionSdk.Check(ctx.Request.Context(), user.ID, permissionsdk.Resource{Type: "repository", Value: repository}, "pull", "")
+	token := ""
+	if raw := ctx.GetHeader("Authorization"); strings.HasPrefix(raw, "Bearer ") {
+		token = strings.TrimPrefix(raw, "Bearer ")
+	}
+	// No Bearer means an anonymous public-resource check or local ZPK grants.
+	// ZPK logins are not Registry Bearer tokens; user ID 0 represents anonymous access.
+	if user != nil || token == "" {
+		userID := int32(0)
+		if user != nil {
+			userID = user.ID
+		}
+		allowed, err := w7.PermissionSdk.Check(ctx.Request.Context(), userID, permissionsdk.Resource{Type: "repository", Value: repository}, "pull", "")
 		if err != nil {
 			ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": 503, "error": err.Error()})
 			return false
@@ -30,11 +39,8 @@ func checkFormulaPullPermission(ctx *gin.Context, name string, user *entity.Regi
 			return true
 		}
 	}
-	token := ""
-	if raw := ctx.GetHeader("Authorization"); strings.HasPrefix(raw, "Bearer ") {
-		token = strings.TrimPrefix(raw, "Bearer ")
-	}
-	// External access uses the Registry itself, without a second permission API check.
+	// Denied anonymous/local requests obtain the challenge from Registry;
+	// external Bearer requests are validated by Registry directly.
 	allowed, challenge, err := registry.CheckPull(ctx.Request.Context(), facade.GetConfig().GetString("registry_cli.default.url"), repository, token)
 	if err != nil {
 		ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": 503, "error": err.Error()})

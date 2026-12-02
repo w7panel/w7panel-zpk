@@ -20,6 +20,7 @@
 </template>
 
 <script>
+import 'mavon-editor/dist/markdown/github-markdown.min.css';
 import { renderMarkdown } from '../utils/markdown';
 
 const MAVON_ALIGN_TYPES = {

@@ -122,8 +122,7 @@ export const cloudDesktopManifestType = {
     annotationKeys: [systemImageAnnotationKeys.versions, systemImageAnnotationKeys.rootfs],
     capabilities: { source: false, storage: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
     configuration: {
-        title: '桌面镜像配置', noticeTitle: '轻云桌面说明',
-        notice: '支持提供浏览器访问能力的桌面镜像，使用 Sysbox 保存系统可写层。请在应用配置中设置端口、环境变量及共享内存，在域名设置和前端配置中设置访问入口及菜单。留空启动命令时使用镜像自身 ENTRYPOINT/CMD。切换镜像版本使用独立系统层。',
+        title: '桌面镜像配置',
         fields: [
             { key: 'cloudDesktopTemplate', label: '镜像地址', required: true, placeholder: '例如 registry.example.com/desktop:{version}',
                 description: '使用 {version} 作为安装时所选桌面版本的占位符。' },

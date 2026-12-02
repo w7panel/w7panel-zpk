@@ -6,7 +6,23 @@
 {{- $allWeights := get $config "weights" | default dict -}}
 {{- $containers := list -}}
 {{- range .Values.containers -}}
-  {{- if not .isInitContainer -}}{{- $containers = append $containers .name -}}{{- end -}}
+  {{- if not .isInitContainer -}}
+    {{- $containers = append $containers .name -}}
+    {{- $resources := deepCopy (.resources | default dict) -}}
+    {{/* Declared resource inputs own both limits and requests, including when empty. */}}
+    {{- range $kind, $_ := $parameters -}}
+      {{- if has $kind (list "cpu" "memory" "gpu") -}}
+        {{- $key := $kind -}}
+        {{- if eq $kind "gpu" -}}{{- $key = "nvidia.com/gpu" -}}{{- end -}}
+        {{- range $section := list "limits" "requests" -}}
+          {{- $entries := get $resources $section | default dict -}}
+          {{- $_ := unset $entries $key -}}
+          {{- if eq (len $entries) 0 -}}{{- $_ := unset $resources $section -}}{{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $_ := set $result.containers .name $resources -}}
+  {{- end -}}
 {{- end -}}
 {{- range $kind, $name := $parameters -}}
   {{- $raw := toString (get $.Values $name | default "") | trim -}}
@@ -48,12 +64,19 @@
       {{- $_ := set $allocated $first (add (get $allocated $first) $remaining) -}}
       {{- range $container, $amount := $allocated -}}
         {{- if and (ne $kind "gpu") (lt (int64 $amount) 1) -}}{{- fail (printf "%s 资源限制过小，无法分配给全部容器" $kind) -}}{{- end -}}
-        {{- $entry := get $result.containers $container | default (dict "limits" (dict)) -}}
+        {{- $entry := get $result.containers $container | default dict -}}
+        {{- $limits := get $entry "limits" | default dict -}}
         {{- $key := $kind -}}
         {{- $value := printf "%d" (int64 $amount) -}}
         {{- if eq $kind "cpu" -}}{{- $value = printf "%sm" $value -}}{{- end -}}
-        {{- if eq $kind "gpu" -}}{{- $key = "nvidia.com/gpu" -}}{{- $_ := set $entry "requests" (dict $key $value) -}}{{- end -}}
-        {{- $_ := set $entry.limits $key $value -}}
+        {{- if eq $kind "gpu" -}}
+          {{- $key = "nvidia.com/gpu" -}}
+          {{- $requests := get $entry "requests" | default dict -}}
+          {{- $_ := set $requests $key $value -}}
+          {{- $_ := set $entry "requests" $requests -}}
+        {{- end -}}
+        {{- $_ := set $limits $key $value -}}
+        {{- $_ := set $entry "limits" $limits -}}
         {{- $_ := set $result.containers $container $entry -}}
       {{- end -}}
     {{- end -}}

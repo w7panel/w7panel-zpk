@@ -137,7 +137,7 @@ spec:
               value: {{ tpl $qvalue $rootCtx | quote }}
             {{- end }}
             {{- end }}
-          {{- with (get $resourceLimits.containers .name | default .resources) }}
+          {{- with (get $resourceLimits.containers .name) }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .volumeMounts }}

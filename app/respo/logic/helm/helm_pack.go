@@ -1028,6 +1028,9 @@ func (hc *HelmPack) getSecurityContext(container logic2.ContainerV2) map[string]
 	if container.SecurityContext != nil && container.SecurityContext.Privileged != nil && *container.SecurityContext.Privileged {
 		conf["privileged"] = true
 	}
+	if container.SecurityContext != nil && container.SecurityContext.AppArmorProfile != nil {
+		conf["appArmorProfile"] = container.SecurityContext.AppArmorProfile
+	}
 
 	return conf
 }

@@ -49,13 +49,30 @@ test('cloud desktop retains user-defined containers, environment, ports, command
     const snapshot = JSON.stringify(source);
     const result = api.withCloudDesktopRuntime(source, {}, 'demo-desktop', 'other:{version}');
     const main = result.platform['container-v2'][1];
-    assert.deepEqual(plain(main), source['container-v2'][1]);
+    assert.deepEqual(plain(main), {
+        ...source['container-v2'][1],
+        securityContext: { appArmorProfile: { type: 'Unconfined' } },
+    });
     assert.deepEqual(plain(result.platform['container-v2'][0]), source['container-v2'][0]);
     assert.deepEqual(plain(result.platform.volumes.find(v => v.name === 'custom-shm')), source.volumes[0]);
     assert.equal(result.platform.runtimeClassName, 'sysbox-runc');
     assert.equal(result.platform.hostUsers, false);
     assert.equal(JSON.parse(result.annotations['sysbox/rootfs-rw-layer'])[0].name, 'desktop');
     assert.equal(JSON.stringify(source), snapshot);
+});
+
+test('desktop defaults preserve explicit AppArmor profiles and other security settings', () => {
+    const source = platformFixture();
+    source['container-v2'][1].securityContext = { runAsUser: 1000 };
+    const snapshot = JSON.stringify(source);
+    const result = api.withCloudDesktopRuntime(source);
+    assert.deepEqual(plain(result.platform['container-v2'][1].securityContext), {
+        runAsUser: 1000, appArmorProfile: { type: 'Unconfined' },
+    });
+    assert.equal(JSON.stringify(source), snapshot);
+    source['container-v2'][1].securityContext.appArmorProfile = { type: 'Localhost', localhostProfile: 'desktop' };
+    const configured = api.withCloudDesktopRuntime(source);
+    assert.deepEqual(plain(configured.platform['container-v2'][1].securityContext), source['container-v2'][1].securityContext);
 });
 
 test('an unconfigured desktop does not receive vendor, credentials, Web ports, ingress or menus', () => {

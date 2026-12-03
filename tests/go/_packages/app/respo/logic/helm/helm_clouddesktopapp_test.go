@@ -26,9 +26,10 @@ func cloudDesktopFixture(mode string) commonlogic.Manifest {
 			Storage: &commonlogic.Storage{Mode: mode}, RuntimeClassName: "sysbox-runc", HostUsers: &hostUsers,
 			Workload: commonlogic.Workload{Type: "Deployment", UpdateStrategy: map[string]interface{}{"type": "Recreate"}},
 			ContainerV2s: []commonlogic.ContainerV2{{Name: "custom", Image: "example.test/desktop:{version}", Command: []string{"/custom/start"}, Args: []string{"--serve"},
-				Ports:        []corev1.ContainerPort{{Name: "web", ContainerPort: 6901, Protocol: corev1.ProtocolTCP}},
-				Env:          []corev1.EnvVar{{Name: "CUSTOM_OPTION", Value: "keep"}},
-				VolumeMounts: []corev1.VolumeMount{{Name: "my-shm", MountPath: "/dev/shm"}},
+				SecurityContext: &corev1.SecurityContext{AppArmorProfile: &corev1.AppArmorProfile{Type: corev1.AppArmorProfileTypeUnconfined}},
+				Ports:           []corev1.ContainerPort{{Name: "web", ContainerPort: 6901, Protocol: corev1.ProtocolTCP}},
+				Env:             []corev1.EnvVar{{Name: "CUSTOM_OPTION", Value: "keep"}},
+				VolumeMounts:    []corev1.VolumeMount{{Name: "my-shm", MountPath: "/dev/shm"}},
 			}},
 			Volumes: []corev1.Volume{
 				{Name: "system-rootfs", VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{}}},
@@ -111,6 +112,9 @@ func TestPackCloudDesktopAuthoredConfiguration(t *testing.T) {
 				t.Fatal("authored Sysbox configuration lost")
 			}
 			c := pod.Containers[0]
+			if c.SecurityContext == nil || c.SecurityContext.AppArmorProfile == nil || c.SecurityContext.AppArmorProfile.Type != corev1.AppArmorProfileTypeUnconfined {
+				t.Fatal("authored AppArmor profile was not rendered")
+			}
 			if c.Image != "example.test/desktop:v2" || !reflect.DeepEqual(c.Command, []string{"/custom/start"}) || c.Ports[0].ContainerPort != 6901 {
 				t.Fatal("desktop configuration was overwritten")
 			}

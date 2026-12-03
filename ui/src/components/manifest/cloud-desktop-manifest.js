@@ -30,6 +30,10 @@ export function withCloudDesktopRuntime(platform = {}, annotation = {}, identifi
         annotation, identifie, image, original.command,
     );
     const main = result.platform['container-v2'][0];
+    main.securityContext = {
+        ...main.securityContext,
+        appArmorProfile: main.securityContext?.appArmorProfile ?? { type: 'Unconfined' },
+    };
     const mounts = (original.volumeMounts || []).filter(item => item.name !== 'system-rootfs');
     if (mounts.length) main.volumeMounts = mounts.map(item => ({ ...item }));
     if (mainIndex < 0) containers.push(main);

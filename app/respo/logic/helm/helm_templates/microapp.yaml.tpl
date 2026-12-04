@@ -22,7 +22,7 @@
 
 {{- $fullName := include "__cur__.fullname" . -}}
 
-apiVersion: w7panel.w7.com/v1alpha1
+apiVersion: w7panel.com/v1alpha1
 kind: MicroApp
 metadata:
   name: __MICROAPP_RESOURCE_NAME__

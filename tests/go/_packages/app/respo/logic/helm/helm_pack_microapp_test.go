@@ -67,6 +67,9 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 		if !strings.Contains(document, "kind: MicroApp\n") {
 			continue
 		}
+		if !strings.Contains(document, "apiVersion: w7panel.com/v1alpha1\n") {
+			t.Fatalf("MicroApp has the wrong API group:\n%s", document)
+		}
 		microAppCount++
 		var microApp struct {
 			Metadata struct {

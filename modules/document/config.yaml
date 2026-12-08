@@ -27,6 +27,8 @@ database:
     show_sql: false
 zpk:
   base_url: ${DOCUMENT_ZPK_URL-http://127.0.0.1:8000}
+  appid: ${APP_ID}
+  secret: ${APP_SECRET}
 permission:
   server_url: ${DOCUMENT_PERMISSION_SERVER_URL-http://127.0.0.1:8000}
 auth:

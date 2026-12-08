@@ -32,7 +32,7 @@ type appCredential struct {
 }
 
 func InitSDK(config *viper.Viper) error {
-	credential, err := fetchAppCredential(context.Background())
+	credential, err := resolveAppCredential(config)
 	if err != nil {
 		return err
 	}
@@ -55,6 +55,22 @@ func InitSDK(config *viper.Viper) error {
 	PermissionSdk = permission.New(config.GetString("permission.server_url"), signer)
 	ZPKSdk = zpk.New(config.GetString("zpk.base_url"), signer)
 	return nil
+}
+
+func resolveAppCredential(config *viper.Viper) (appCredential, error) {
+	credential, err := fetchAppCredential(context.Background())
+	if err != nil || credential.Appid == "" || credential.Secret == "" {
+		credential = appCredential{
+			Appid:  strings.TrimSpace(config.GetString("zpk.appid")),
+			Secret: strings.TrimSpace(config.GetString("zpk.secret")),
+		}
+	}
+	if credential.Appid == "" || credential.Secret == "" {
+		return appCredential{}, errors.New("无法获取完整应用签名凭据，请配置 APP_ID 和 APP_SECRET")
+	}
+	config.Set("zpk.appid", credential.Appid)
+	config.Set("zpk.secret", credential.Secret)
+	return credential, nil
 }
 
 func fetchAppCredential(ctx context.Context) (appCredential, error) {

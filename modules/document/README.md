@@ -30,7 +30,7 @@ Chart 只保留 Sidecar 调用位置和 values 占位，`_w7panel-sidecars.tpl` 
 
 原包保留 `w7panelSidecars: []` 占位；将 Chart 和前端 ZIP 发布为 Helm 类型制品，作为 ZPK 的子应用导入后，根制品开启 `application.registerSite`，由现有打包流程注入 cloudnoauth library、Sidecar 列表及共享资源配置。原包仅接好插槽，没有内置 cloudnoauth 或创建 Site；直接安装原包不具备签名凭据来源。共享子应用的 `sharedSidecarResources=true` 由打包器设置，根 Chart 统一输出共享资源和账号 Binding。
 
-文档初始化立即经代理请求 `http://api.w7.cc/api/app/info` 获取凭据，目前请求失败会退出，需由 Kubernetes 重启策略在代理及 Site 就绪后重启；探针不会阻止主进程启动。这里不改变现有 SDK 初始化逻辑。主子应用需属于同一 Release/AppGroup，使用同一 Site 的 AppID/AppSecret。
+文档初始化立即经代理请求 `http://api.w7.cc/api/app/info` 获取凭据，接口请求失败或返回凭据不完整时，回退到环境变量 `APP_ID` / `APP_SECRET`（配置项 `zpk.appid` / `zpk.secret`）；回退凭据仍不完整时初始化失败，需修正配置或由 Kubernetes 重启策略在代理及 Site 就绪后重启。探针不会阻止主进程启动。主子应用需属于同一 Release/AppGroup，使用同一 Site 的 AppID/AppSecret。
 
 ### GitHub 发布流程
 
@@ -172,7 +172,7 @@ ZPK 的 OIDC 登录同样返回 JWT，不在服务端保存登录态。制品前
 
 ## 服务间签名
 
-文档作为 ZPK 制品的子应用，与主应用打入同一个 Helm 包，主、子应用的 cloudnoauth Sidecar 从同一 AppGroup/Site 取得相同 AppID/AppSecret。ZPK 沿用 `InitW7Sdk` 获取的凭据；文档使用相同方式，由 `common/service/sdk.go` 的 `fetchAppCredential` 在初始化时固定请求 `GET http://api.w7.cc/api/app/info`，经注入的 cloudnoauth Sidecar 获取 AppID/AppSecret，再由自己的 `common/service/app` 使用凭据签名和验签，不引用宿主代码，也不单独配置 cloudnoauth 服务地址。凭据缺失或获取失败时不启用无签名降级。
+文档作为 ZPK 制品的子应用，与主应用打入同一个 Helm 包，主、子应用的 cloudnoauth Sidecar 从同一 AppGroup/Site 取得相同 AppID/AppSecret。ZPK 沿用 `InitW7Sdk` 获取的凭据；文档使用相同方式，由 `common/service/sdk.go` 的 `fetchAppCredential` 在初始化时固定请求 `GET http://api.w7.cc/api/app/info`，经注入的 cloudnoauth Sidecar 获取 AppID/AppSecret，再由自己的 `common/service/app` 使用凭据签名和验签，不引用宿主代码，也不单独配置 cloudnoauth 服务地址。接口请求失败或返回凭据不完整时，使用环境变量 `APP_ID` / `APP_SECRET`；接口成功时优先使用接口凭据。两处均无法取得完整凭据时初始化失败，不启用无签名降级。
 
 签名覆盖三个方向：
 

@@ -336,3 +336,41 @@ test('primary domain parameter stays read-only while secondary parameters remain
     assert.equal(context.canEditDomainParamName(context.form.startParams.find(p => p.name === 'DOMAIN_URL_ADMIN')), true);
     stop();
 });
+
+test('SSL passthrough clears automatic SSL and survives save and reload independently per group', () => {
+    const { context, stop } = editor({ ingress: [
+        { name: 'tls', sslPassthrough: true, autoSSL: true, routes: [route()] },
+        { name: 'web', autoSSL: true, routes: [route()] },
+    ] });
+    context.applyIngressPlatform();
+    const saved = clone(context.json.platform);
+    assert.equal(saved.ingress[0].sslPassthrough, true);
+    assert.equal(saved.ingress[0].autoSSL, false);
+    assert.equal(saved.ingress[1].autoSSL, true);
+    const reopened = editor(saved);
+    assert.equal(reopened.context.form.ingress[0].sslPassthrough, true);
+    assert.equal(reopened.context.form.ingress[0].autoSSL, false);
+    reopened.context.form.ingress[0].sslPassthrough = false;
+    reopened.context.applyIngressPlatform();
+    assert.equal(reopened.context.json.platform.ingress[0].autoSSL, false);
+    reopened.context.form.ingress[0].autoSSL = true;
+    reopened.context.applyIngressPlatform();
+    assert.equal(reopened.context.json.platform.ingress[0].autoSSL, true);
+    stop(); reopened.stop();
+});
+
+test('domain dialog clears automatic SSL on enabling passthrough and disables its checkbox', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/components/form-ingress.vue'), 'utf8');
+    const sandbox = { module: { exports: {} }, ManifestConfigTable: {}, ManifestConfigTableColumn: {} };
+    vm.runInNewContext(source.match(/<script>([\s\S]*?)<\/script>/)[1]
+        .replace(/^import .*;\n/gm, '').replace('export default', 'module.exports ='), sandbox);
+    const component = sandbox.module.exports;
+    const item = { autoSSL: true, sslPassthrough: true };
+    const dialog = { modelValue: [item], $emit() {} };
+    component.methods.emitUpdate.call(dialog);
+    assert.equal(item.autoSSL, false);
+    item.sslPassthrough = false;
+    component.methods.emitUpdate.call(dialog);
+    assert.equal(item.autoSSL, false);
+    assert.match(source, /v-model="item.autoSSL" :disabled="item.sslPassthrough"/);
+});

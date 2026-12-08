@@ -234,6 +234,7 @@ export const startParamsManifestMethods = {
             }
             if (index === 0) item.required = true;
             else if (typeof item.required !== 'boolean') item.required = false;
+            if (item.sslPassthrough) item.autoSSL = false;
             if (typeof item.autoSSL !== 'boolean') {
                 item.autoSSL = this.form.startParams.some(param => param.name === item.domainParam && param.values_text === '%DOMAIN_SSL_URL%');
             }

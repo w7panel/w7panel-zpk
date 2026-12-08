@@ -133,3 +133,56 @@ ingress:
 		}
 	}
 }
+
+func TestGeneratedIngressSSLPassthrough(t *testing.T) {
+	for _, domainParam := range []string{"", "DOMAIN_URL"} {
+		manifest := contractManifest()
+		if err := yaml.Unmarshal([]byte(`startParams:
+  - {name: DOMAIN_URL, values_text: "%DOMAIN_SSL_URL%"}
+ingress:
+  - name: tls
+    sslPassthrough: true
+    autoSSL: true
+    routes:
+      - path: /
+        backend:
+          name: contract-app
+          port: 8443
+          match: Prefix
+          strategy:
+            cert-manager.io/cluster-issuer: old-issuer
+            cert-manager.io/issuer: old-issuer
+            cert-manager.io/renew-before: 24h
+            w7.cc/dns-profile: old-profile
+            w7.cc/dns-grant: old-grant
+            w7.cc/ssl-redirect: "true"
+            higress.io/ssl-redirect: "true"
+            custom: keep
+`), &manifest.Platform); err != nil {
+			t.Fatal(err)
+		}
+		manifest.Platform.Ingress[0].DomainParam = domainParam
+		chart := packContractChart(t, manifest)
+		objects := renderContractChart(t, chart, map[string]interface{}{
+			"DOMAIN_URL": "secure.example.test", "ingressForceHttps": true,
+			"domainGroups": map[string]interface{}{"DOMAIN_URL": map[string]interface{}{"host": "secure.example.test", "autoSSL": true}},
+		})
+		ingresses := contractObjectsOfKind(objects, "Ingress")
+		if len(ingresses) != 1 {
+			t.Fatalf("ingresses = %d", len(ingresses))
+		}
+		ingress := ingresses[0]
+		ann := ingress.GetAnnotations()
+		if ann["w7panel.com/tls-route"] != "passthrough" || ann["w7.cc/require-https"] != "false" || ann["custom"] != "keep" {
+			t.Fatal(ann)
+		}
+		if ingress.Object["spec"].(map[string]interface{})["tls"] != nil {
+			t.Fatal("passthrough unexpectedly has certificate TLS")
+		}
+		for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7.cc/ssl-redirect", "higress.io/ssl-redirect"} {
+			if _, ok := ann[key]; ok {
+				t.Fatalf("passthrough unexpectedly has %s", key)
+			}
+		}
+	}
+}

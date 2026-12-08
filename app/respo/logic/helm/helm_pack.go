@@ -1321,7 +1321,7 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 				ingressAnnotations["w7.cc/deny-delete"] = strconv.FormatBool(required)
 				ingressAnnotations["w7.cc/require-https"] = strconv.FormatBool(ingress.AutoSSL)
 			}
-			if autoSSL {
+			if autoSSL && !ingress.SSLPassthrough {
 				redirect := ingressAnnotations["w7.cc/ssl-redirect"]
 				if redirect == nil {
 					redirect = ingressAnnotations["higress.io/ssl-redirect"]
@@ -1331,6 +1331,14 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 				}
 				ingressAnnotations["w7.cc/ssl-redirect"] = fmt.Sprint(redirect)
 				ingressAnnotations["higress.io/ssl-redirect"] = fmt.Sprint(redirect)
+			}
+
+			if ingress.SSLPassthrough {
+				ingressAnnotations["w7panel.com/tls-route"] = "passthrough"
+				ingressAnnotations["w7.cc/require-https"] = "false"
+				for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7.cc/ssl-redirect", "higress.io/ssl-redirect"} {
+					delete(ingressAnnotations, key)
+				}
 			}
 
 			hc.IngressNames[serviceKey] = parent

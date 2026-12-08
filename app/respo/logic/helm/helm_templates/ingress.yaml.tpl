@@ -22,7 +22,8 @@
   {{- $domain = $existingDomain -}}
 {{- end -}}
 {{- $requireHTTPS := eq (toString (get $annotations "w7.cc/require-https")) "true" -}}
-{{- $https = and (or $https $requireHTTPS) (not (hasSuffix ".invalid" $domain)) -}}
+{{- $passthrough := eq (get $annotations "w7panel.com/tls-route") "passthrough" -}}
+{{- $https = and (or $https $requireHTTPS) (not $passthrough) (not (hasSuffix ".invalid" $domain)) -}}
 {{- $appName := .Values.global.name -}}
 {{- $releaseName := .Release.Name -}}
 {{- $backends := include "common.runtimeIngressBackends" (dict "root" . "name" (print $fullName "-__INGRESS_NAME__")) | fromJson -}}

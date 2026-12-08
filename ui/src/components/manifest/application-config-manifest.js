@@ -81,6 +81,7 @@ export const applicationConfigManifestMethods = {
             name: item.name,
             domainParam: item.domainParam,
             autoSSL: Boolean(item.autoSSL),
+            ...(item.sslPassthrough ? { sslPassthrough: true } : {}),
             required: Boolean(item.required),
             routes: this.formatIngressRoutes(item.routes || []),
         }));

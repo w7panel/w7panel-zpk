@@ -9,7 +9,8 @@
                         <span class="ingress-name-label">名称</span>
                         <a-input v-model="item.name" :spellcheck="false" placeholder="请输入名称"
                             class="ingress-name-input" @change="emitUpdate"></a-input>
-                        <a-checkbox v-model="item.autoSSL" @change="emitUpdate">自动 SSL</a-checkbox>
+                        <a-checkbox v-model="item.sslPassthrough" @change="emitUpdate">SSL透传</a-checkbox>
+                        <a-checkbox v-model="item.autoSSL" :disabled="item.sslPassthrough" @change="emitUpdate">自动 SSL</a-checkbox>
                         <a-checkbox v-model="item.required" :disabled="index === 0" @change="emitUpdate">必填</a-checkbox>
                     </div>
                     <div @click.stop>
@@ -91,6 +92,7 @@ export default {
     watch: {
         modelValue: {
             handler(newVal) {
+                newVal?.forEach(item => { if (item.sslPassthrough) item.autoSSL = false; });
                 if (newVal?.[0]) newVal[0].required = true;
                 if (!newVal?.length) {
                     this.activeTab = undefined;
@@ -201,6 +203,7 @@ export default {
             this.emitUpdate();
         },
         emitUpdate() {
+            this.modelValue.forEach(item => { if (item.sslPassthrough) item.autoSSL = false; });
             const firstGroup = this.modelValue[0];
             if (firstGroup) firstGroup.required = true;
             this.$emit('update:modelValue', this.modelValue);
@@ -213,6 +216,7 @@ export default {
             this.modelValue.push({
                 name: name || (wasEmpty ? 'default' : 'web_' + Math.random().toString(36).slice(2, 8)),
                 autoSSL: false,
+                sslPassthrough: false,
                 required: wasEmpty,
                 routes: [this.createRoute()],
             });

@@ -350,11 +350,12 @@ type IngressRoute struct {
 }
 
 type Ingress struct {
-	Name        string         `yaml:"name" json:"name"`
-	DomainParam string         `yaml:"domainParam,omitempty" json:"domainParam,omitempty"`
-	AutoSSL     bool           `yaml:"autoSSL,omitempty" json:"autoSSL,omitempty"`
-	Required    *bool          `yaml:"required,omitempty" json:"required,omitempty"`
-	Routes      []IngressRoute `yaml:"routes" json:"routes"`
+	SSLPassthrough bool           `yaml:"sslPassthrough,omitempty" json:"sslPassthrough,omitempty"`
+	Name           string         `yaml:"name" json:"name"`
+	DomainParam    string         `yaml:"domainParam,omitempty" json:"domainParam,omitempty"`
+	AutoSSL        bool           `yaml:"autoSSL,omitempty" json:"autoSSL,omitempty"`
+	Required       *bool          `yaml:"required,omitempty" json:"required,omitempty"`
+	Routes         []IngressRoute `yaml:"routes" json:"routes"`
 }
 
 type Depend struct {

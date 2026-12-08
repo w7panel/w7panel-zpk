@@ -215,4 +215,4 @@ JWT 不包含面板 access token。制品前端对自有 ZPK origin/path 额外�
 
 ### 应用资源售卖菜单
 
-ZPK 在安装 info 请求中通过动态 Helm 配置附加仅 founder 可见的“资源售卖”菜单，使用面板已有 `app:w7panel-seller#/artifact-config` 借用唯一 Seller 的页面。来源使用当前仓库的制品 info 地址，不携带安装订单、token 或运行参数。主应用原有菜单保持，子应用不重复添加；Seller 自身不附加入口。仅本地 manifest 打包而无仓库制品来源时不附加。基础 Helm 包保持不变，菜单及来源参与动态包缓存键；已有实例需升级安装才能出现菜单。Seller 未安装时由面板现有借用菜单错误页提示目标应用不可用。
+ZPK 在安装 info 请求中通过动态 Helm 配置附加仅 founder 可见的“资源售卖”菜单，使用 `app:w7panel-seller?namespace=default#/artifact-config` 借用 default 命名空间下 Seller 的页面，需配套支持该参数格式的面板前端。`#` 前的 namespace 指定目标 MicroApp，`#` 后的 artifactURL、title 仍为 Seller 页面参数。来源使用当前仓库的制品 info 地址，不携带安装订单、token 或运行参数。主应用原有菜单保持，子应用不重复添加；Seller 自身不附加入口。仅本地 manifest 打包而无仓库制品来源时不附加。基础 Helm 包保持不变，菜单及来源参与动态包缓存键；更新 ZPK 后再次请求安装 info 会生成新菜单对应的动态包，已有实例需升级安装才能更新菜单。default 下 Seller 未安装或无权访问时由面板借用菜单错误页提示，不回退到来源应用命名空间。

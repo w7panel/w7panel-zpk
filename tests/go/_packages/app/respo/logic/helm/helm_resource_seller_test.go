@@ -70,14 +70,15 @@ func TestResourceSellerMenuPreservesExistingMenusAndHasFixedSource(t *testing.T)
 			t.Fatal(menu)
 		}
 		route := menu["do"].(string)
-		if !strings.HasPrefix(route, "app:w7panel-seller#/artifact-config?") {
+		target, page, hasFragment := strings.Cut(route, "#")
+		if !hasFragment || target != "app:w7panel-seller?namespace=default" || !strings.HasPrefix(page, "/artifact-config?") {
 			t.Fatal(route)
 		}
-		query, err := url.ParseQuery(strings.SplitN(route, "?", 2)[1])
+		query, err := url.ParseQuery(strings.TrimPrefix(page, "/artifact-config?"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if query.Get("artifactURL") != source || query.Get("title") != manifest.Application.Name {
+		if len(query) != 2 || query.Get("artifactURL") != source || query.Get("title") != manifest.Application.Name {
 			t.Fatal(query)
 		}
 	}

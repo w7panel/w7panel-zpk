@@ -1339,6 +1339,8 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 				for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7.cc/ssl-redirect", "higress.io/ssl-redirect"} {
 					delete(ingressAnnotations, key)
 				}
+			} else {
+				ingressAnnotations["w7panel.com/tls-route"] = "termination"
 			}
 
 			hc.IngressNames[serviceKey] = parent

@@ -83,7 +83,12 @@ ingress:
     domainParam: DOMAIN_SSL_URL
     routes:
       - path: /
-        backend: {name: contract-app, port: 8080, match: Prefix}
+        backend:
+          name: contract-app
+          port: 8080
+          match: Prefix
+          strategy:
+            w7panel.com/tls-route: passthrough
 `), &manifest.Platform); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +105,9 @@ ingress:
 		}
 		ingress := ingresses[0]
 		annotations := ingress.GetAnnotations()
+		if got := annotations["w7panel.com/tls-route"]; got != "termination" {
+			t.Fatalf("TLS route mode = %q, want termination", got)
+		}
 		spec := ingress.Object["spec"].(map[string]interface{})
 		for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/renew-before"} {
 			if _, ok := annotations[key]; ok {

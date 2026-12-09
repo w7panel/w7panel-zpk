@@ -9,7 +9,7 @@
                 <template #icon><icon-plus /></template>
                 添加应用
               </a-button>
-              <a-button v-if="is_register" @click="openCloudApps">云端找回</a-button>
+              <a-button v-if="isCloudAccountBound" @click="openCloudApps">云端找回</a-button>
             </div>
             <div class="zpk-toolbar-right">
               <a-input v-model="search.keyword" style="width:256px;" placeholder="输入应用名称搜索" @keydown.enter="getData(1)">
@@ -174,7 +174,7 @@ export default {
         keyword: '',
         tag: '',
       },
-      is_register: false,
+      isCloudAccountBound: false,
 
       cloudApp: {
         show: false,
@@ -187,7 +187,8 @@ export default {
     }
   },
   created() {
-    this.is_register = window?.$wujie?.props?.isRegister;
+    const openid = window?.$wujie?.props?.cloud_userinfo?.openid;
+    this.isCloudAccountBound = typeof openid === 'string' && Boolean(openid.trim());
     this.getData(1);
   },
   components: { w7Identifie, IconCopy, IconExclamationCircleFill, IconPlus, IconSearch },

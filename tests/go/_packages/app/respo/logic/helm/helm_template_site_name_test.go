@@ -28,7 +28,7 @@ func TestGenerateRegisterSiteTemplateUsesArtifactName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(content), "apiVersion: w7panel.com/v1alpha1\n") != 2 {
+	if strings.Count(string(content), "apiVersion: w7panel.w7.com/v1alpha1\n") != 2 {
 		t.Fatalf("Site and its AppGroup target must use the panel API group:\n%s", content)
 	}
 	if !strings.Contains(string(content), `siteName: "演示制品"`) {

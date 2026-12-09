@@ -16,7 +16,7 @@ rules:
   - apiGroups: [ "batch" ]
     resources: [ "cronjobs" ]
     verbs: [ "get", "list", "watch", "create", "update", "patch", "delete" ]
-  - apiGroups: [ "w7panel.com" ]
+  - apiGroups: [ "w7panel.w7.com" ]
     resources: [ "appgroups" ]
     verbs: [ "get", "list", "watch" ]
 {{- if .Values.workflow.enabled }}

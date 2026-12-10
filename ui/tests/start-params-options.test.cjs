@@ -122,7 +122,7 @@ test('page save submits advanced settings in the manifest file request', async (
  let request;
  const showError=message=>{throw new Error(message);};
  const submit=vm.runInNewContext(`({${submitSource}}).submit`,{jsyaml:yaml,messageWarning:showError,messageError:showError});
- const complete=vm.runInNewContext(`({${completeSource}}).complete`,{jsyaml:yaml,myAxios:{post(url,data){request={url,data};return Promise.resolve({});}},messageError:showError});
+ const complete=vm.runInNewContext(`({${completeSource}}).complete`,{jsyaml:yaml,myAxios:{post(url,data){request={url,data};return Promise.resolve({status:200});}},messageError:showError});
  const context=editor({name:'FEATURES',type:'text',values_text:''});
  context.openSpDesc(context.form.startParams[0]);
  Object.assign(context.spDesc,{type:'multiselect',options:['read','write'],values_text:'read,write',unit:'项',value:'说明'});
@@ -134,7 +134,7 @@ test('page save submits advanced settings in the manifest file request', async (
   async saveFormulaTypeSetting(){},async syncFormulaCategory(){},changeForm(){},
   invokeManifestType(){},manifestType:{capabilities:{startParams:true}},filterAnnotationsForType(value){return value;},cleanupHelmPlatformForSubmit(){},
  });
- const parent={identifie:'demo',version_id:'42',$refs:{form:{markManifestSaved(){}}}};
+ const parent={identifie:'demo',version_id:'42',async cleanupUnusedTraditionTool(){return null;},$refs:{form:{markManifestSaved(){}}}};
  context.$emit=(event,...args)=>{assert.equal(event,'complete');complete.call(parent,...args);};
  await new Promise((resolve,reject)=>submit.call(context,{stop:true},resolve,reject));
  assert.equal(request.url,'/respo/manifest/file');

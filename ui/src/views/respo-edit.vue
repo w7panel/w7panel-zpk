@@ -853,20 +853,43 @@ export default {
             }
         },
 
+        async cleanupUnusedTraditionTool(json) {
+            if (json?.application?.type == 'tradition'
+                || (json?.platform?.depends || []).some(item =>
+                    item?.identifie == traditionToolDependency.identifie && item?.type !== 'out')) return null;
+            const result = await removeImportedChildren(myAxios, {
+                rootRef: this.$refs.form,
+                rootIdentifie: this.identifie,
+                versionId: this.version_id,
+                identifies: [traditionToolDependency.identifie],
+                orderedIdentifies: this.depends.map(item => item.identifie),
+                manifestJSON: json,
+                removeUnreferencedTree: true,
+            });
+            if (result) this.applyRemovedChildrenResult(result);
+            return result;
+        },
         complete(json, yaml, otherData, callback, errorCallback) {
             const prepare = json?.application?.type == 'tradition'
                 ? this.ensureTraditionToolDependency().then(() => {
                     json = this.$refs.form?.json || json;
                     yaml = jsyaml.dump(json);
                 })
-                : Promise.resolve();
-            prepare.then(() => myAxios.post('/respo/manifest/file', {
-                identifie: this.identifie,
-                filename: 'manifest.yaml',
-                content: yaml,
-                version: this.version_id,
-
-            })).then(() => {
+                : this.cleanupUnusedTraditionTool(json);
+            return prepare.then(result => {
+                if (result) {
+                    yaml = result.rootManifest;
+                    return;
+                }
+                return myAxios.post('/respo/manifest/file', {
+                    identifie: this.identifie,
+                    filename: 'manifest.yaml',
+                    content: yaml,
+                    version: this.version_id,
+                }).then(response => {
+                    if (!response || response.status !== 200) throw new Error('保存制品配置失败，请重试');
+                });
+            }).then(() => {
                 this.manifest = yaml;
                 this.$refs.form?.markManifestSaved?.();
                 if (otherData?.editfile) {

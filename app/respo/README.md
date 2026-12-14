@@ -60,6 +60,23 @@
 
 公私状态覆盖 repository 内的所有版本，不按版本分别设置。已有 Registry token 在有效期内仍按其签发 scope 校验，改公私不等于立即撤销已签发 token。
 
+### 将无归属制品分配给 w7admin
+
+在 ZPK 使用的数据库中确认存在唯一的 `w7admin` 账号，建议先预览，再按需指定制品或批量执行。
+
+```sh
+./server respo:assign-unowned --dry-run
+./server respo:assign-unowned --identifie id-photos --dry-run
+./server respo:assign-unowned --identifie id-photos
+./server respo:assign-unowned
+```
+
+命令只处理 `user_id` 为 `0` 或 `NULL` 的制品，按当前 OCI 命名空间和制品名定位仓库。将制品及无归属仓库的所有者设为 `w7admin`，为该账号合并仓库 `pull,push` 精确授权。保留已有非零仓库所有者、公私设置、其他动作和其他用户的授权记录。缺失仓库资源时创建跟随命名空间的记录，命名空间不存在时设为私有。制品文档跟随仓库权限，命令不修改独立文档服务的库所有者或 OCI 内容。
+
+首次添加精确授权后，其他用户不能再依赖命名空间授权获得该仓库的 push 权限。预览会标出这些仓库，执行前请核对需要保留的推送用户。
+
+每个制品单独提交数据库事务，失败时回滚当前制品并停止，已完成的制品保留，重跑自动跳过。数据库切换禁写期间禁止执行写入。
+
 ## Info 入口与身份
 
 对外路由仍使用历史拼写 `respo`：

@@ -85,6 +85,7 @@ func (provider *Provider) Register(httpServer *http_server.Server, console conso
 	console.RegisterCommand(new(command.Sqlite))
 	console.RegisterCommand(new(command.ResetTags))
 	console.RegisterCommand(new(command.SetEnvironmentCategory))
+	console.RegisterCommand(new(command.AssignUnowned))
 	console.RegisterCommand(new(command.MigrateDocuments))
 	console.RegisterCommand(new(command.CleanSharedTags))
 	console.RegisterCommand(new(command.MigrateNamespace))

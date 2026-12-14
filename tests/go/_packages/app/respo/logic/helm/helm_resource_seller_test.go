@@ -88,7 +88,7 @@ func TestResourceSellerMenuPreservesExistingMenusAndHasFixedSource(t *testing.T)
 }
 
 func TestResourceSellerMenuSupportsAppsWithoutFrontendAndSkipsSeller(t *testing.T) {
-	for _, identifie := range []string{"plain-app", "w7panel-seller", "w7panel_seller"} {
+	for _, identifie := range []string{"plain-app", "seller", "w7panel-seller", "w7panel_seller"} {
 		manifest := contractManifest()
 		manifest.Application.Identifie = identifie
 		chart := packContractChart(t, manifest)
@@ -103,9 +103,9 @@ func TestResourceSellerMenuSupportsAppsWithoutFrontendAndSkipsSeller(t *testing.
 			}
 		}
 		apps := contractObjectsOfKind(renderContractChart(t, chart, nil), "MicroApp")
-		expected := 0
-		if identifie == "plain-app" {
-			expected = 1
+		expected := 1
+		if identifie == "w7panel-seller" {
+			expected = 0
 		}
 		if len(apps) != expected {
 			t.Fatalf("%s apps=%d", identifie, len(apps))

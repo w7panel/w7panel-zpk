@@ -112,7 +112,7 @@ app/registry/
 /registry/auth
   → controller/common.Auth：解析 scope、校验账号密码
   → logic/common.Auth.CheckScopes
-      → Registry 专用超级管理员直接通过
+      → Registry 专用超级管理员在查询资源前直接通过，首次推送无需已有仓库或命名空间
       → Resource.Prepare：准备资源 / namespace 的公开动作
       → prepareScopeResource：保留旧版 push 优先、pull 其次的公开判断
       → ResourcePermission.CheckResource：公开权限、精确授权、namespace 兜底
@@ -154,7 +154,7 @@ app/registry/
 
 - 提供 `token` 时，验证 token 签名、有效期、issuer、audience，以及匹配的资源类型、路径和动作；不会再用 user_id 重新计算授权。
 - 未提供 token 时，按 user_id 获取用户，再调用 `Resource.Check`。`user_id=0` 表示匿名。
-- `Resource.Check` 不根据创始人或面板管理员角色直接放行，只校验资源公私状态与用户授权。制品 `formula/info` 和文档业务层各自处理业务管理员豁免；权限 SDK 仅负责请求。镜像 `/registry/auth` 仍仅对 `UserTypeSuperAdminForRegistry` 直接放行，保留原有镜像鉴权行为。
+- `Resource.Check` 在查询资源和命名空间前对 Registry 专用超级管理员（`UserTypeSuperAdminForRegistry`）的所有资源类型和动作直接放行（`explicit=false`），不按创始人或面板管理员角色放行。其他请求通过 `Resource.Prepare` 解析资源，再由 `ResourcePermission.CheckResource` 校验公开权限与用户授权。制品 `formula/info` 和文档业务层各自处理业务管理员豁免；权限 SDK 仅负责请求。镜像 `/registry/auth` 仍仅对 `UserTypeSuperAdminForRegistry` 直接放行，保留原有镜像鉴权行为。
 - Registry token 使用 RS256，audience 为 `docker-registry`，当前有效期为 7 天。已签发 token 不会因数据库授权变化而立即失效。
 - 当前 Auth 会验证各 scope 声明的资源类型；非 repository 类型不再被直接忽略。镜像准备事件的处理器只处理 repository 类型。
 

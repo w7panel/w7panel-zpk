@@ -3,6 +3,7 @@ package logic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
 	"strings"
@@ -19,6 +20,24 @@ import (
 // FormulaDocument is the artifact-side integration. All document operations go through its SDK.
 type FormulaDocument struct{}
 
+// ResolveOwner 仅在制品没有归属用户时选择 ID 最小的 Registry 专用超管。
+func (FormulaDocument) ResolveOwner(ctx context.Context, userID int32) (*entity.RegistryUser, error) {
+	q := dao.Q.RegistryUser
+	users := q.WithContext(ctx).Select(q.ID, q.Username)
+	if userID == 0 {
+		owner, err := users.Where(q.Type.Eq(userlogic.UserTypeSuperAdminForRegistry), q.ID.Gt(0)).Order(q.ID).Take()
+		if err != nil {
+			return nil, fmt.Errorf("制品 user_id 为 0，查询 Registry 超级管理员失败: %w", err)
+		}
+		return owner, nil
+	}
+	owner, err := users.Where(q.ID.Eq(userID)).First()
+	if err != nil {
+		return nil, fmt.Errorf("查询制品所有者 user_id=%d 失败: %w", userID, err)
+	}
+	return owner, nil
+}
+
 func (l FormulaDocument) Initialize(ctx context.Context, formula *entity.Formula) (string, error) {
 	depot, err := formulalogic.NewDepot()
 	if err != nil {
@@ -32,21 +51,20 @@ func (l FormulaDocument) Initialize(ctx context.Context, formula *entity.Formula
 	if formula.Setting != nil && formula.Setting.DocumentRef != "" {
 		reference = formula.Setting.DocumentRef
 	}
-	return l.createLibrary(ctx, formula, reference, buildDocumentHomepage(item))
-}
-
-func (FormulaDocument) createLibrary(ctx context.Context, formula *entity.Formula, reference, homepage string) (string, error) {
-	title := formula.Title
-	if title == "" {
-		title = formula.Name
-	}
-	file := documentsdk.FileContent{File: documentsdk.File{Path: "index.md", Title: "首页", Protected: 1}, Content: homepage}
-	owner, err := (userlogic.User{}).GetById(int(formula.UserID))
+	owner, err := l.ResolveOwner(ctx, formula.UserID)
 	if err != nil {
 		return "", err
 	}
-	err = w7.DocumentSdk.Create(ctx, formula.UserID, documentsdk.CreateLibrary{
-		Ref: reference, Name: title, OwnerID: formula.UserID, OwnerName: owner.Username, Protected: 1,
+	return l.createLibrary(ctx, owner, formula.Name, formula.Title, reference, buildDocumentHomepage(item))
+}
+
+func (FormulaDocument) createLibrary(ctx context.Context, owner *entity.RegistryUser, name, title, reference, homepage string) (string, error) {
+	if title == "" {
+		title = name
+	}
+	file := documentsdk.FileContent{File: documentsdk.File{Path: "index.md", Title: "首页", Protected: 1}, Content: homepage}
+	err := w7.DocumentSdk.Create(ctx, owner.ID, documentsdk.CreateLibrary{
+		Ref: reference, Name: title, OwnerID: owner.ID, OwnerName: owner.Username, Protected: 1,
 		Files: []documentsdk.FileContent{file},
 	})
 	if err == nil {
@@ -56,7 +74,7 @@ func (FormulaDocument) createLibrary(ctx context.Context, formula *entity.Formul
 	if !errors.As(err, &responseError) || responseError.StatusCode != http.StatusConflict {
 		return "", err
 	}
-	if err := w7.DocumentSdk.SaveFile(ctx, formula.UserID, reference, file); err != nil {
+	if err := w7.DocumentSdk.SaveFile(ctx, owner.ID, reference, file); err != nil {
 		return "", err
 	}
 	return reference, nil
@@ -205,14 +223,30 @@ func (l FormulaDocument) SyncHomepage(ctx context.Context, item *formulalogic.Fo
 	file := documentsdk.FileContent{
 		File: documentsdk.File{Path: "index.md", Title: "首页", Protected: 1}, Content: buildDocumentHomepage(item),
 	}
+	userID := item.UserId
+	var owner *entity.RegistryUser
+	var err error
+	if userID == 0 {
+		owner, err = l.ResolveOwner(ctx, userID)
+		if err != nil {
+			return err
+		}
+		userID = owner.ID
+	}
 	if linked {
-		err := w7.DocumentSdk.SaveFile(ctx, item.UserId, reference, file)
+		err := w7.DocumentSdk.SaveFile(ctx, userID, reference, file)
 		var responseError *documentsdk.ResponseError
 		if !errors.As(err, &responseError) || responseError.StatusCode != http.StatusNotFound {
 			return err
 		}
 	}
-	if _, err := l.createLibrary(ctx, &entity.Formula{Name: item.Name, Title: item.Title, UserID: item.UserId}, reference, file.Content); err != nil {
+	if owner == nil {
+		owner, err = l.ResolveOwner(ctx, userID)
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := l.createLibrary(ctx, owner, item.Name, item.Title, reference, file.Content); err != nil {
 		return err
 	}
 	if !linked {

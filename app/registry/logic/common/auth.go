@@ -34,7 +34,8 @@ type Auth struct {
 
 // CheckScopes 按原有镜像规则准备权限，每个 scope 只调用一次通用校验。
 func (l Auth) CheckScopes(ctx context.Context, user *entity.RegistryUser, scopes []registry.PermissionScope) error {
-	if user != nil && user.Type == logic.UserTypeSuperAdminForRegistry {
+	// 保留镜像鉴权的提前放行，首次推送时仓库和命名空间可能尚未创建。
+	if isRegistrySuperAdmin(user) {
 		return nil
 	}
 	for _, scope := range scopes {

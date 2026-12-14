@@ -75,7 +75,15 @@ func (l Resource) Prepare(ctx context.Context, resource ResourcePermissionResour
 	resource.PublicActions = PublicActionsForVisibleType(int(space.VisibleType))
 	return resource, nil
 }
+
+func isRegistrySuperAdmin(user *entity.RegistryUser) bool {
+	return user != nil && user.Type == userlogic.UserTypeSuperAdminForRegistry
+}
+
 func (l Resource) Check(ctx context.Context, user *entity.RegistryUser, resource ResourcePermissionResource, actions []string) (ResourcePermissionDecision, error) {
+	if isRegistrySuperAdmin(user) {
+		return ResourcePermissionDecision{Allowed: true}, nil
+	}
 	prepared, err := l.Prepare(ctx, resource)
 	if err != nil {
 		return ResourcePermissionDecision{}, err

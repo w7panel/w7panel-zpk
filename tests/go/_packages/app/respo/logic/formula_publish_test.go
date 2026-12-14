@@ -28,6 +28,7 @@ import (
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/base"
+	documentsdk "github.com/w7panel/w7panel-zpk/common/service/w7/document"
 	permissionsdk "github.com/w7panel/w7panel-zpk/common/service/w7/permission"
 	"github.com/w7panel/w7panel-zpk/common/types/registry"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
@@ -43,6 +44,7 @@ func TestPushedApplicationPublication(t *testing.T) {
 		publish    bool
 		actor      string
 		newApp     bool
+		unowned    bool
 		stale      bool
 		nonApp     bool
 		market     bool
@@ -52,6 +54,7 @@ func TestPushedApplicationPublication(t *testing.T) {
 		{name: "upload only", actor: "owner", wantStatus: -1},
 		{name: "owner publishes", publish: true, actor: "owner", wantStatus: 2, wantBuild: true},
 		{name: "admin publishes", publish: true, actor: "admin", wantStatus: 2, wantBuild: true},
+		{name: "admin publishes unowned app", publish: true, actor: "admin", unowned: true, wantStatus: 2, wantBuild: true},
 		{name: "other user denied", publish: true, actor: "other", wantStatus: -1},
 		{name: "anonymous denied", publish: true, wantStatus: -1},
 		{name: "new app restores uploaded manifest", publish: true, actor: "owner", newApp: true, wantStatus: 2, wantBuild: true},
@@ -82,8 +85,15 @@ func TestPushedApplicationPublication(t *testing.T) {
 			if err := db.Create(&[]entity.RegistryUser{{ID: 7, Username: "owner"}, {ID: 8, Username: "other"}, {ID: 9, Username: "admin", Role: commonlogic.UserRoleSuper}}).Error; err != nil {
 				t.Fatal(err)
 			}
+			ownerID, documentID := int32(7), int32(7)
+			if test.unowned {
+				ownerID, documentID = 0, 11
+				if err := db.Create(&entity.RegistryUser{ID: documentID, Username: "registry-admin", Type: commonlogic.UserTypeSuperAdminForRegistry}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
 			if !test.newApp {
-				app := &entity.Formula{ID: 1, Name: "demo", Title: "Demo", UserID: 7, VersionLatestID: 1, Setting: &accessor.FormulaSettingOption{SupportAutoPublishToZpkMarket: test.market}}
+				app := &entity.Formula{ID: 1, Name: "demo", Title: "Demo", UserID: ownerID, VersionLatestID: 1, Setting: &accessor.FormulaSettingOption{SupportAutoPublishToZpkMarket: test.market}}
 				version := &entity.Version{ID: 1, FormulaID: 1, Name: "1.0.0", PublishStatus: -1, PublishFailReason: "previous failure"}
 				for _, value := range []any{app, version} {
 					if err := db.Create(value).Error; err != nil {
@@ -153,6 +163,16 @@ func TestPushedApplicationPublication(t *testing.T) {
 			api.POST("/zpk/v2/openapi/permission/add", permissioncontroller.ResourcePermission{}.Add)
 			api.POST("/zpk/v2/openapi/namespace/get", permissioncontroller.NamespaceService{}.Get)
 			api.POST("/zpk/v2/openapi/namespace/create", permissioncontroller.NamespaceService{}.Create)
+			api.POST("/doc/openapi/library/create", func(c *gin.Context) {
+				var body struct {
+					UserID int32 `json:"user_id"`
+					documentsdk.CreateLibrary
+				}
+				if err := c.ShouldBindJSON(&body); err != nil || body.UserID != documentID || body.OwnerID != documentID || body.Ref != "app/demo" {
+					t.Errorf("unexpected document owner: user=%d owner=%d ref=%q err=%v", body.UserID, body.OwnerID, body.Ref, err)
+				}
+				c.JSON(http.StatusOK, gin.H{"data": "success"})
+			})
 			signer := base.Base{Appid: "test-app", Secret: "test-secret"}
 			permissionServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := signer.Verify(r); err != nil {
@@ -162,6 +182,9 @@ func TestPushedApplicationPublication(t *testing.T) {
 				api.ServeHTTP(w, r)
 			}))
 			t.Cleanup(permissionServer.Close)
+			oldDocument := w7.DocumentSdk
+			t.Cleanup(func() { w7.DocumentSdk = oldDocument })
+			w7.DocumentSdk = documentsdk.New(permissionServer.URL, signer.Appid, signer.Secret)
 			w7.PermissionSdk = permissionsdk.New(permissionServer.URL, signer.Appid, signer.Secret)
 			payload := registry.RegistryRepositoryWebHookPayLoad{Event: registry.Event{Target: registry.Target{Repository: "zpk_oci/demo", Tag: "1.0.0", Digest: manifestDigest.String()}}}
 			payload.Event.Actor.Name = test.actor

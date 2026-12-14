@@ -118,7 +118,7 @@ func migrateFormulaDocuments(ctx context.Context, item *entity.Formula, assets m
 	if reference == "" {
 		reference = "app/" + item.Name
 	}
-	owner, err := (commonlogic.User{}).GetById(int(item.UserID))
+	owner, err := (respologic.FormulaDocument{}).ResolveOwner(ctx, item.UserID)
 	if err != nil {
 		return err
 	}
@@ -127,14 +127,14 @@ func migrateFormulaDocuments(ctx context.Context, item *entity.Formula, assets m
 	if title == "" {
 		title = item.Name
 	}
-	if err := w7.DocumentSdk.Create(ctx, item.UserID, documentsdk.CreateLibrary{Ref: reference, Name: title, OwnerID: item.UserID, OwnerName: owner.Username, Protected: 1}); err != nil {
+	if err := w7.DocumentSdk.Create(ctx, owner.ID, documentsdk.CreateLibrary{Ref: reference, Name: title, OwnerID: owner.ID, OwnerName: owner.Username, Protected: 1}); err != nil {
 		var responseError *documentsdk.ResponseError
 		if !errors.As(err, &responseError) || responseError.StatusCode != http.StatusConflict {
 			return err
 		}
 	}
 
-	tree, err := w7.DocumentSdk.Tree(ctx, item.UserID, reference)
+	tree, err := w7.DocumentSdk.Tree(ctx, owner.ID, reference)
 	if err != nil {
 		return err
 	}
@@ -161,6 +161,7 @@ func migrateFormulaDocuments(ctx context.Context, item *entity.Formula, assets m
 		}
 		setting.DocumentRef = reference
 		application.Setting = &setting
+		application.UserId = owner.ID
 		if err := (respologic.FormulaDocument{}).SyncHomepage(ctx, application); err != nil {
 			return err
 		}
@@ -180,11 +181,11 @@ func migrateFormulaDocuments(ctx context.Context, item *entity.Formula, assets m
 				continue
 			}
 			title := strings.TrimSuffix(documentPath, path.Ext(documentPath))
-			if err := w7.DocumentSdk.Save(ctx, item.UserID, reference, documentPath, title, assets[filename]); err != nil {
+			if err := w7.DocumentSdk.Save(ctx, owner.ID, reference, documentPath, title, assets[filename]); err != nil {
 				return err
 			}
 		}
-		tree, err = w7.DocumentSdk.Tree(ctx, item.UserID, reference)
+		tree, err = w7.DocumentSdk.Tree(ctx, owner.ID, reference)
 		if err != nil {
 			return err
 		}
@@ -210,7 +211,7 @@ func migrateFormulaDocuments(ctx context.Context, item *entity.Formula, assets m
 		for _, file := range tree.Files {
 			appendPath(file.Path)
 		}
-		if err := w7.DocumentSdk.Order(ctx, item.UserID, reference, order); err != nil {
+		if err := w7.DocumentSdk.Order(ctx, owner.ID, reference, order); err != nil {
 			return err
 		}
 	}

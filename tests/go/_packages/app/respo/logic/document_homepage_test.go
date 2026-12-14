@@ -3,6 +3,7 @@ package logic
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,9 +11,12 @@ import (
 
 	"github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
 	"github.com/w7panel/w7panel-zpk/common/accessor"
+	"github.com/w7panel/w7panel-zpk/common/dao"
+	"github.com/w7panel/w7panel-zpk/common/entity"
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
 	documentsdk "github.com/w7panel/w7panel-zpk/common/service/w7/document"
+	"gorm.io/gorm"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -184,5 +188,56 @@ func TestDocumentHomepageOmitsMaintainerPrompts(t *testing.T) {
 		if strings.Contains(content, unwanted) {
 			t.Errorf("unexpected maintainer prompt %q", unwanted)
 		}
+	}
+}
+
+func TestSyncHomepageZeroOwner(t *testing.T) {
+	setupDocumentResourceTest(t)
+	item := homepageExample()
+	item.UserId = 0
+	item.Setting = &accessor.FormulaSettingOption{DocumentRef: "app/helpdesk"}
+	doc := FormulaDocument{}
+	if err := doc.SyncHomepage(t.Context(), item); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("missing Registry admin: %v", err)
+	}
+	for _, user := range []*entity.RegistryUser{
+		{ID: 22, Username: "second", Type: commonlogic.UserTypeSuperAdminForRegistry},
+		{ID: 13, Username: "first", Type: commonlogic.UserTypeSuperAdminForRegistry},
+	} {
+		if err := dao.Q.RegistryUser.Create(user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := w7.DocumentSdk
+	t.Cleanup(func() { w7.DocumentSdk = old })
+	var calls []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Path)
+		var signed struct{ Body string }
+		var body struct {
+			UserID int32 `json:"user_id"`
+			documentsdk.CreateLibrary
+		}
+		if json.NewDecoder(r.Body).Decode(&signed) != nil || json.Unmarshal([]byte(signed.Body), &body) != nil || body.UserID != 13 {
+			t.Errorf("unexpected document user: %d", body.UserID)
+		}
+		switch len(calls) {
+		case 1:
+			w.WriteHeader(http.StatusNotFound)
+		case 2:
+			if body.OwnerID != 13 || body.OwnerName != "first" {
+				t.Errorf("owner=%d %s", body.OwnerID, body.OwnerName)
+			}
+			w.WriteHeader(http.StatusConflict)
+		}
+		w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	w7.DocumentSdk = documentsdk.New(server.URL, "test", "secret")
+	if err := doc.SyncHomepage(t.Context(), item); err != nil {
+		t.Fatal(err)
+	}
+	if item.UserId != 0 || strings.Join(calls, ",") != "/doc/openapi/file/save,/doc/openapi/library/create,/doc/openapi/file/save" {
+		t.Fatalf("owner=%d calls=%v", item.UserId, calls)
 	}
 }

@@ -37,7 +37,7 @@ type: library
 version: 0.1.0
 annotations:
   w7.cc/manifest-type: sidecar
-  w7.cc/sidecar-container-template: remote-sidecar.container
+  w7panel.com/sidecar-container-template: remote-sidecar.container
 `
 	if err := os.WriteFile(filepath.Join(chartSource, "Chart.yaml"), []byte(chartYAML), 0o644); err != nil {
 		t.Fatal(err)
@@ -223,12 +223,12 @@ type: library
 version: 0.1.0
 annotations:
   w7.cc/manifest-type: sidecar
-  w7.cc/sidecar-host-aliases-template: fixture.hostAliases
-  w7.cc/sidecar-init-template: fixture.init
-  w7.cc/sidecar-container-template: fixture.container
-  w7.cc/sidecar-job-container-template: fixture.jobContainer
-  w7.cc/sidecar-volumes-template: fixture.volumes
-  w7.cc/sidecar-resources-template: fixture.resources
+  w7panel.com/sidecar-host-aliases-template: fixture.hostAliases
+  w7panel.com/sidecar-init-template: fixture.init
+  w7panel.com/sidecar-container-template: fixture.container
+  w7panel.com/sidecar-job-container-template: fixture.jobContainer
+  w7panel.com/sidecar-volumes-template: fixture.volumes
+  w7panel.com/sidecar-resources-template: fixture.resources
 `)
 	writeTestFile("values.yaml", "{}\n")
 	writeTestFile("templates/_sidecar.tpl", `{{- define "fixture.init" -}}
@@ -304,7 +304,7 @@ dependencies:
     repository: file://charts/fixture-sidecar
 `)
 	writeTestFile(filepath.Join(chartDir, "values.yaml"), `annotations:
-  w7.cc/inject-root-ca: "true"
+  w7panel.com/inject-root-ca: "true"
 podAnnotations: {}
 w7panelSidecars:
   - chart: fixture-sidecar
@@ -358,10 +358,10 @@ type: library
 version: 0.1.0
 annotations:
   w7.cc/manifest-type: sidecar
-  w7.cc/sidecar-init-template: fixture.init
-  w7.cc/sidecar-container-template: fixture.container
-  w7.cc/sidecar-job-container-template: fixture.jobContainer
-  w7.cc/sidecar-volumes-template: fixture.volumes
+  w7panel.com/sidecar-init-template: fixture.init
+  w7panel.com/sidecar-container-template: fixture.container
+  w7panel.com/sidecar-job-container-template: fixture.jobContainer
+  w7panel.com/sidecar-volumes-template: fixture.volumes
 `)
 	writeTestFile(filepath.Join(dependencyDir, "values.yaml"), "{}\n")
 	writeTestFile(filepath.Join(dependencyDir, "templates", "_sidecar.tpl"), `{{- define "fixture.init" -}}

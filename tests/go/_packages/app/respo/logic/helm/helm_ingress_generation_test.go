@@ -118,14 +118,14 @@ ingress:
 			if _, ok := spec["tls"]; ok {
 				t.Fatal("HTTP route unexpectedly has TLS")
 			}
-			for _, key := range []string{"w7.cc/ssl-redirect", "higress.io/ssl-redirect", "cert-manager.io/cluster-issuer", "cert-manager.io/renew-before"} {
+			for _, key := range []string{"w7panel.com/ssl-redirect", "higress.io/ssl-redirect", "cert-manager.io/cluster-issuer", "cert-manager.io/renew-before"} {
 				if _, ok := annotations[key]; ok {
 					t.Fatalf("HTTP route unexpectedly has %s", key)
 				}
 			}
 			continue
 		}
-		for key, want := range map[string]string{"w7.cc/ssl-redirect": "true", "higress.io/ssl-redirect": "true"} {
+		for key, want := range map[string]string{"w7panel.com/ssl-redirect": "true", "higress.io/ssl-redirect": "true"} {
 			if got := annotations[key]; got != want {
 				t.Fatalf("%s = %q, want %q", key, got, want)
 			}
@@ -163,7 +163,7 @@ ingress:
             cert-manager.io/renew-before: 24h
             w7.cc/dns-profile: old-profile
             w7.cc/dns-grant: old-grant
-            w7.cc/ssl-redirect: "true"
+            w7panel.com/ssl-redirect: "true"
             higress.io/ssl-redirect: "true"
             custom: keep
 `), &manifest.Platform); err != nil {
@@ -181,13 +181,13 @@ ingress:
 		}
 		ingress := ingresses[0]
 		ann := ingress.GetAnnotations()
-		if ann["w7panel.com/tls-route"] != "passthrough" || ann["w7.cc/require-https"] != "false" || ann["custom"] != "keep" {
+		if ann["w7panel.com/tls-route"] != "passthrough" || ann["w7panel.com/require-https"] != "false" || ann["custom"] != "keep" {
 			t.Fatal(ann)
 		}
 		if ingress.Object["spec"].(map[string]interface{})["tls"] != nil {
 			t.Fatal("passthrough unexpectedly has certificate TLS")
 		}
-		for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7.cc/ssl-redirect", "higress.io/ssl-redirect"} {
+		for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7panel.com/ssl-redirect", "higress.io/ssl-redirect"} {
 			if _, ok := ann[key]; ok {
 				t.Fatalf("passthrough unexpectedly has %s", key)
 			}

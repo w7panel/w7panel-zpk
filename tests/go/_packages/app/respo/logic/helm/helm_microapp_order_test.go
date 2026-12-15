@@ -46,7 +46,7 @@ func TestPackManifestToHelmUsesApplicationOrderForMicroApps(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", templatePath, err)
 		}
-		if want := `w7.cc/order: "` + order + `"`; !strings.Contains(string(content), want) {
+		if want := `w7panel.com/order: "` + order + `"`; !strings.Contains(string(content), want) {
 			t.Fatalf("%s does not contain %q:\n%s", name, want, content)
 		}
 	}
@@ -69,7 +69,7 @@ func TestWriteMicroAppSubchartKeepsZeroApplicationOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read %s: %v", templatePath, err)
 	}
-	if want := `w7.cc/order: "0"`; !strings.Contains(string(content), want) {
+	if want := `w7panel.com/order: "0"`; !strings.Contains(string(content), want) {
 		t.Fatalf("microapp template does not contain %q:\n%s", want, content)
 	}
 }

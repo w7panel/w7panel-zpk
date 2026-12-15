@@ -22,7 +22,7 @@ func TestSharedSidecarResourcesBindIndependentServiceAccount(t *testing.T) {
 		"values.yaml":              "w7panelSidecars:\n  - chart: probe\nw7panelArtifact:\n  serviceAccountName: seller-account\n  sharedSidecarResources: true\n",
 		"templates/_sidecars.tpl":  string(helper),
 		"templates/resources.yaml": `{{ include "w7panel.sidecars.resources" . }}`,
-		"charts/probe/Chart.yaml":  "apiVersion: v2\nname: probe\nversion: 0.1.0\nannotations:\n  w7.cc/sidecar-resources-template: probe.resources\n",
+		"charts/probe/Chart.yaml":  "apiVersion: v2\nname: probe\nversion: 0.1.0\nannotations:\n  w7panel.com/sidecar-resources-template: probe.resources\n",
 		"charts/probe/templates/_resources.tpl": `{{ define "probe.resources" }}
 apiVersion: v1
 kind: Service

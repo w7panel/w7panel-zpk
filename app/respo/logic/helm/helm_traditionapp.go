@@ -12,9 +12,9 @@ import (
 const (
 	traditionStorageVolumeName             = "site-storage"
 	managedCodeInstallShellImage           = "busybox:stable-uclibc"
-	traditionImageLanguageAnnotation       = "w7.cc/image_language"
-	traditionNginxVhostAnnotation          = "w7.cc/nginx_vhost_template"
-	traditionToolRestartRevisionAnnotation = "w7.cc/tradition-tool-restart-revision"
+	traditionImageLanguageAnnotation       = "w7panel.com/image_language"
+	traditionNginxVhostAnnotation          = "w7panel.com/nginx_vhost_template"
+	traditionToolRestartRevisionAnnotation = "w7panel.com/tradition-tool-restart-revision"
 	traditionCodeInstallJobTitle           = "安装传统应用代码"
 	traditionCodeUninstallJobTitle         = "卸载传统应用代码"
 	traditionNginxVhostJobTitle            = "安装传统应用 NGINX 配置"
@@ -213,7 +213,7 @@ func traditionGatewayEnabled(manifest logic2.Manifest) bool {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(traditionAnnotationString(
-		manifest.Application.Annotation["w7.cc/nginx-gateway"],
+		manifest.Application.Annotation["w7panel.com/nginx-gateway"],
 	)), "true")
 }
 

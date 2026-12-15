@@ -32,11 +32,17 @@ openssl req -new -x509 -key registry-key.pem -out registry-cert.pem -days 365 -s
 
 分类须存在于当前配置的制品市场中；分类保存失败时会恢复原 manifest，恢复失败会明确报错，数据库迁移期间禁止修改。需要指定服务配置时可附加 `--config-file /path/to/config.yaml`。类型修改沿用配置编辑器的 manifest 保存方式，不会自动发布 OCI、重新打包 Helm 或同步修改市场商品；要让安装包使用新类型，需再按原流程打包发布。
 
+## 已发布制品的 AppGroup 属性
+
+升级前备份历史 AppGroup。普通面板和子面板升级时会自动迁移 AppGroup 元数据，确认升级成功后再更新 ZPK。旧版本制品无需重新发布。安装或升级时，`respo/info` 在返回的 manifest 中将历史标记转换为独立的 `w7panel.com/core-app`、`w7panel.com/deny-delete`、`w7panel.com/official-app`。面板将启用项写成 AppGroup Label，应用类型取自 `application.type`，写入 `w7panel.com/addon-type`。仅扩展属性保留在 `w7panel.com/app-attribute`。完整导入继续返回原 manifest。下载时在临时副本中清理误入 Pod 的应用属性，并更新 ZPK 生成的主、子 Chart 中工作负载、脚本 Job 和 MicroApp 的旧注解，保留原始 tgz 和版本号。面板只按 `w7panel.com/addon-type` 标签读取应用类型，升级脚本自动调用面板仓库的 `w7panel-server/kodata/shell/migrate-appgroup-metadata.sh --apply`，成功后记录完成标记。单独手动运行该脚本时默认只预览。在同一维护窗口用该脚本的 `--resources` 模式迁移存量资源注解，并用 `--helm-releases` 迁移 Helm 3 Secret 的历史标签和 Chart 元数据。执行前备份目标对象，以上模式不改 Pod 模板。先用 `--resources` 为已有 Pod 补齐新标签，再用 `--pod-templates` 迁移 Pod 模板和调度条件，应用模板变更可能触发滚动更新。网关插件需在 higress-system 命名空间另行使用 `--gateway`。
+
 ## 制品市场菜单
 
-制品存在商品订单菜单时，仓库 `info` 接口会基于当前 Helm 包状态和 Bindings 内容生成缓存键，覆盖包内 MicroApp 的 `name: market` 菜单及独立的外部 iframe `backend_config`。没有市场 Binding 时直接返回原 Helm 包地址，不解包或重打；相同基础包和 Bindings 复用已有动态包，内容变化时才重新生成。动态包与 `PackFormulaToHelmAndPack` 产物位于同一目录，文件名格式为 `{原文件名去扩展名}-{hash}.tgz`，空闲 24 小时后清理。
+制品存在商品订单菜单时，仓库 `info` 接口会基于当前 Helm 包状态和 Bindings 内容生成缓存键，覆盖包内 MicroApp 的 `name: market` 菜单及独立的外部 iframe `backend_config`。没有市场 Binding 时跳过市场菜单。资源售卖菜单、旧版主子 Chart 元数据转换和市场菜单共用动态打包流程。未注册动态选项时直接使用原包。注册选项后，即使内容未改变，首次也会生成动态包，后续相同基础包和配置复用缓存。动态包与 `PackFormulaToHelmAndPack` 产物位于同一目录，文件名格式为 `{原文件名去扩展名}-{hash}.tgz`，空闲 24 小时后清理。
 
-manifest 使用 `application.order` 声明 MicroApp 顺序。生成的 MicroApp 会将该值原样写入 `metadata.labels["w7.cc/order"]`：主应用为 `0`，子应用在新建、导入或删除后按当前列表顺序重新编号为 `1...n`。ZPK Market 动态 MicroApp 固定使用 `9999`。打包过程不再根据 `platform.depends` 推导或改写顺序。
+过渡期工作负载 Pod 同时提供新旧分组、应用标识和 CA 注入开关，新亲和条件只匹配新键。升级前用面板迁移命令补齐存量 Pod 标签并迁移 PVC 归属。详见[打包约定](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+
+manifest 使用 `application.order` 声明 MicroApp 顺序。生成的 MicroApp 会将该值原样写入 `metadata.labels["w7panel.com/order"]`：主应用为 `0`，子应用在新建、导入或删除后按当前列表顺序重新编号为 `1...n`。ZPK Market 动态 MicroApp 固定使用 `9999`。打包过程不再根据 `platform.depends` 推导或改写顺序。
 
 `market` 菜单默认只对 `founder` 显示，使用现有 MicroApp 字段，不新增 `external_services`、`roles`、`icon` 或 `key` 协议字段。
 
@@ -83,7 +89,7 @@ HTML 由 ZPK 生成并转义动态文案，按市场的 Hash 路由生成购买/
 
 绑定冲突使用 HTTP 409 返回结构化 `data`，其中包含 `conflict_reason`、原绑定 `domain`、`panel_url`、`panel_device_sn` 和 `app_identify`，供面板安装接口生成可操作的错误提示，并支持跳转原面板定位原应用。用户确认强制覆盖后可通过 `reinstall=true` 重新安装；该标记只允许非升级安装跳过旧绑定，升级仍严格校验应用标识。
 
-网关插件 WasmPlugin 与配置 MicroApp 统一写入相同的 `metadata.labels["w7.cc/group-name"]` 归组关联，不再生成 `w7.cc/plugin-microapp` 注解。
+网关插件 WasmPlugin 与配置 MicroApp 统一按 `metadata.labels["w7panel.com/group-name"]` 归组，不再生成 `w7.cc/plugin-microapp` 注解。过渡期内，ZPK 新生成的 Chart 和旧包的动态下载副本同时保留 `w7.cc/group-name` 标签和 MicroApp 的 `w7.cc/manifest-type` 注解。新旧值冲突时以 `w7panel.com/` 下的值为准。
 
 子应用导入会按选择的制品版本读取完整 manifest，并将附件来源纳入本地存储键，避免不同仓库中的同名同版本附件相互覆盖。子文件全部保存成功后才更新主 manifest；导入失败会恢复导入前的主 manifest。带 `from` 的子应用会通过原制品列表接口检查新版本，并支持在编辑页重新导入更新。
 

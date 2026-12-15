@@ -296,6 +296,9 @@ func (c Formula) Info(ctx *gin.Context) {
 		params.OrderSn,
 	)
 
+	if attributes := helm.WithAppGroupAttributes(*formula.Manifest, formula.AllManifest); attributes != nil {
+		helmOptions = append(helmOptions, attributes)
+	}
 	artifactURL := fmt.Sprintf("%s%s%s", schemaHttp, domain, infoPath)
 	helmOptions = append(helmOptions, helm.BuildResourceSellerHelmOptions(formula.Manifest.Application, artifactURL)...)
 
@@ -720,6 +723,9 @@ func ensurePVCNameStartParam(params []logic2.StartParams, volumes []v1.Volume) [
 }
 
 func marshalFormulaInfoManifest(manifest logic2.Manifest, complete bool) string {
+	if !complete {
+		manifest.Application.Annotation = formulalogic.InstallAnnotations(manifest.Application.Annotation)
+	}
 	manifest.Version = 3
 	manifest.VersionV2 = 3
 	content, err := yaml.Marshal(manifest)

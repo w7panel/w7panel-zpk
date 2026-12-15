@@ -1,3 +1,4 @@
+import { normalizeArtifactAnnotations } from '@/utils/app-attributes';
 // No type imports here: the registry can also be constructed with isolated types in tests.
 export function createManifestTypeRegistry(definitions = []) {
     const entries = new Map();
@@ -51,7 +52,7 @@ export function createManifestTypeRegistry(definitions = []) {
             const selected = registry.get(type);
             const keys = new Set(selected.annotationKeys || []);
             const prefixes = selected.annotationPrefixes || [];
-            const result = { ...source };
+            const result = normalizeArtifactAnnotations(source);
             for (const entry of registry.list()) {
                 for (const key of Object.keys(result)) {
                     const owned = entry.annotationKeys?.includes(key)

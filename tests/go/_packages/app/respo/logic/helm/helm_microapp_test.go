@@ -72,11 +72,14 @@ func TestWithMicroAppSubchartAddsIndependentChart(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{
-		`w7.cc/identifie: "demo-app"`,
-		`w7.cc/version: "1.2.3"`,
+		`w7panel.com/identifie: "demo-app"`,
+		`w7panel.com/version: "1.2.3"`,
+		`w7panel.com/manifest-type: "native"`,
 		`w7.cc/manifest-type: "native"`,
+		`w7panel.com/group-name: {{ $releaseName }}`,
+		`w7.cc/group-name: {{ $releaseName }}`,
 		`title: "Demo App"`,
-		`w7.cc/order: "7"`,
+		`w7panel.com/order: "7"`,
 	} {
 		if !strings.Contains(string(templateContent), expected) {
 			t.Fatalf("MicroApp template does not contain %q:\n%s", expected, templateContent)
@@ -115,8 +118,8 @@ func TestWithPresentedMicroAppSubchartWritesPresentationMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{
-		`w7.cc/presentation-key: "zpk-market"`,
-		`w7.cc/presentation-mode: "multiple"`,
+		`w7panel.com/presentation-key: "zpk-market"`,
+		`w7panel.com/presentation-mode: "multiple"`,
 	} {
 		if !strings.Contains(string(templateContent), expected) {
 			t.Fatalf("MicroApp template does not contain %q:\n%s", expected, templateContent)

@@ -45,7 +45,7 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("child MicroApp template was not packaged: %v", err)
 	}
-	if !strings.Contains(string(content), `w7.cc/identifie: "child"`) {
+	if !strings.Contains(string(content), `w7panel.com/identifie: "child"`) {
 		t.Fatalf("child MicroApp template has the wrong application identifier:\n%s", content)
 	}
 
@@ -73,7 +73,9 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 		microAppCount++
 		var microApp struct {
 			Metadata struct {
-				Name string `json:"name"`
+				Name        string            `json:"name"`
+				Labels      map[string]string `json:"labels"`
+				Annotations map[string]string `json:"annotations"`
 			} `json:"metadata"`
 			Spec struct {
 				Config struct {
@@ -93,8 +95,13 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 		if props["url"] != wantURL || props["group"] != "parent-instance" {
 			t.Fatalf("MicroApp %s frontend props = %#v, want url %q and parent group", microApp.Metadata.Name, props, wantURL)
 		}
-		if !strings.Contains(document, "w7.cc/group-name: parent-instance\n") {
+		if microApp.Metadata.Labels["w7panel.com/group-name"] != "parent-instance" || microApp.Metadata.Labels["w7.cc/group-name"] != "parent-instance" {
 			t.Fatalf("MicroApp does not retain the parent release group label:\n%s", document)
+		}
+		current, ok := microApp.Metadata.Annotations["w7panel.com/manifest-type"]
+		legacy, oldOK := microApp.Metadata.Annotations["w7.cc/manifest-type"]
+		if !ok || !oldOK || legacy != current {
+			t.Fatalf("inconsistent MicroApp type: %v", microApp.Metadata.Annotations)
 		}
 	}
 	if microAppCount != 2 {

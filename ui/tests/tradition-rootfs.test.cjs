@@ -13,7 +13,7 @@ const { withTraditionAppSysbox, withTraditionAppStorage } = sandbox.module.expor
 for (const restore of [undefined, 'true', true, 'false', false]) {
     test(`traditional rootfs persists regardless of legacy restore=${restore}`, () => {
         const platform = { hostUsers: false, 'container-v2': [{ name: 'runtime' }] };
-        const annotations = { 'w7.cc/image_language': 'java', 'custom': 'keep' };
+        const annotations = { 'w7panel.com/image_language': 'java', 'custom': 'keep' };
         if (restore !== undefined) annotations['w7.cc/system-reboot-restore'] = restore;
         const snapshot = JSON.stringify({ platform, annotations });
         const result = withTraditionAppSysbox(platform, annotations, 'demo');

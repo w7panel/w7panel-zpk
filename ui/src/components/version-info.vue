@@ -107,6 +107,7 @@
     </div>
 </template>
 <script>
+import { customAnnotations, readAppAttributes, withAppAttributes, propertyNames } from '@/utils/app-attributes';
 import { getManifestType } from '@/components/manifest/manifest-types';
 import jsyaml from "js-yaml";
 import myAxios from '@/utils';
@@ -123,11 +124,6 @@ const defaultManifest = `application:
     once: false
 v: 2
 `
-
-const propertyAnnotationKeys = {
-    coreApp: 'w7.cc/core-app',
-    denyDelete: 'w7.cc/deny-delete',
-};
 
 export default {
     components: {
@@ -218,8 +214,7 @@ export default {
                 this.form.description = this.json?.application?.description || '';
                 this.form.clusterPrivileges = this.json?.application?.clusterPrivileges || false;
                 this.form.registerSite = this.isRegisterSiteDisabled ? false : (this.json?.application?.registerSite || false);
-                this.form.coreApp = String(annotation[propertyAnnotationKeys.coreApp]).toLowerCase() == 'true';
-                this.form.denyDelete = String(annotation[propertyAnnotationKeys.denyDelete]).toLowerCase() == 'true';
+                Object.assign(this.form, readAppAttributes(annotation));
             }
             this.edit.once = this.isInstallOnlyOnceType ? true : (this.isInstallNeverOnceType ? false : (this.json?.application?.once || false));
             this.edit.clusterPrivileges = this.json?.application?.clusterPrivileges || false;
@@ -332,8 +327,7 @@ export default {
             this.$emit('refresh');
         },
         openAnnotationEdit() {
-            let list = Object.entries(this.json?.application?.annotation || {})
-                .filter(([key]) => !Object.values(propertyAnnotationKeys).includes(key))
+            let list = Object.entries(customAnnotations(this.json?.application?.annotation || {}))
                 .map(([k, v]) => ({ key: k, value: v }))
             this.annotationEdit = {
                 show: true,
@@ -342,16 +336,11 @@ export default {
         },
         submitAnnotation() {
             let currentAnnotation = this.json?.application?.annotation || {};
-            let obj = Object.values(propertyAnnotationKeys).reduce((result, key) => {
-                if (currentAnnotation[key] !== undefined) {
-                    result[key] = currentAnnotation[key];
-                }
-                return result;
-            }, {});
+            let obj = {};
             this.annotationEdit.list.filter(i => i.key && i.value).map(i => {
                 obj[i.key] = String(i.value);
             })
-            this.json.application.annotation = obj;
+            this.json.application.annotation = withAppAttributes(obj, readAppAttributes(currentAnnotation));
             this.annotationEdit.show = false;
             this.submit();
         },
@@ -368,13 +357,11 @@ export default {
                 this.edit.type = '';
                 return;
             }
-            if (propertyAnnotationKeys[type]) {
-                this.json.application.annotation = this.json.application.annotation || {};
-                if (this.edit[type]) {
-                    this.json.application.annotation[propertyAnnotationKeys[type]] = 'true';
-                } else {
-                    delete this.json.application.annotation[propertyAnnotationKeys[type]];
-                }
+            if (propertyNames[type]) {
+                const annotation = this.json.application.annotation || {};
+                this.json.application.annotation = withAppAttributes(annotation, {
+                    ...readAppAttributes(annotation), [type]: this.edit[type],
+                });
                 this.edit.type = '';
                 this.submit();
                 return;
@@ -389,9 +376,8 @@ export default {
                 identifie: this.identifie,
             });
             let baseInfo = settingRes?.data?.data?.base_info || {};
-            let annotation = {
-                ...(this.json?.application?.annotation || {}),
-            };
+            const current = this.json?.application?.annotation || {};
+            const annotation = withAppAttributes(current, readAppAttributes(current));
             await myAxios.post('/respo/setting/set', {
                 identifie: this.identifie,
                 base_info: {
@@ -448,8 +434,7 @@ export default {
             return this.categoriesLoaded ? '修改' : '分类数据加载中';
         },
         annotationKeys() {
-            const keys = Object.keys(this.json?.application?.annotation || [])
-                .filter(key => !Object.values(propertyAnnotationKeys).includes(key));
+            const keys = Object.keys(customAnnotations(this.json?.application?.annotation || {}));
             return keys.length === 0 ? '-' : keys.join(',');
         },
     },

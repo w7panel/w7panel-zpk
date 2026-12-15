@@ -38,7 +38,10 @@ func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
 			Identifie: "demo",
 			Type:      commonlogic.Docker_App,
 			Annotation: map[string]interface{}{
-				"sysbox/rootfs-rw-layer": `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+				"w7panel.com/core-app": "true", "w7panel.com/deny-delete": "true", "w7panel.com/official-app": "true",
+				"w7.cc/official-app":        "true",
+				"w7panel.com/app-attribute": `["core-app","deny-delete"]`,
+				"sysbox/rootfs-rw-layer":    `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
 			},
 		},
 		Platform: commonlogic.Platform{
@@ -61,6 +64,9 @@ func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
 		t.Fatalf("helm template failed: %v\n%s", err, rendered)
 	}
 	content := string(rendered)
+	if strings.Contains(content, "w7panel.com/core-app") || strings.Contains(content, "w7panel.com/deny-delete") || strings.Contains(content, "w7panel.com/official-app") || strings.Contains(content, "w7panel.com/app-attribute") || strings.Contains(content, "w7.cc/deny-delete:") || strings.Contains(content, "w7.cc/core-app:") || strings.Contains(content, "w7.cc/official-app:") {
+		t.Fatal("AppGroup attributes leaked into the rendered workload")
+	}
 	if !strings.Contains(content, `www/server/demo/demo-7.4/system`) {
 		t.Fatalf("selected image version was not rendered in annotation:\n%s", content)
 	}

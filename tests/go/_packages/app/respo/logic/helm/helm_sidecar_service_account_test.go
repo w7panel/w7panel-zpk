@@ -58,7 +58,7 @@ type: library
 version: 0.1.0
 annotations:
   w7.cc/manifest-type: sidecar
-  w7.cc/sidecar-resources-template: fixture.resources
+  w7panel.com/sidecar-resources-template: fixture.resources
 `,
 				"values.yaml": "{}\n",
 				"templates/_sidecar.tpl": `{{- define "fixture.resources" -}}

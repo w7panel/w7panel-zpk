@@ -231,9 +231,10 @@ func buildApplicationTypeExtra(manifest commonlogic.Manifest) map[string]interfa
 		extra["plugin_type"] = manifest.Platform.GatewayPlugin.Category
 	}
 	if manifest.Application.Type == commonlogic.TraditionApp {
-		extra["support_version"] = manifest.Application.Annotation["w7.cc/image_version"]
-		extra["env_language"] = manifest.Application.Annotation["w7.cc/image_language"]
-		extra["image"] = manifest.Application.Annotation["w7.cc/image_template"]
+		annotations := formulalogic.NormalizeArtifactAnnotations(manifest.Application.Annotation)
+		extra["support_version"] = annotations["w7panel.com/image_version"]
+		extra["env_language"] = annotations["w7panel.com/image_language"]
+		extra["image"] = annotations["w7panel.com/image_template"]
 	}
 	return extra
 }

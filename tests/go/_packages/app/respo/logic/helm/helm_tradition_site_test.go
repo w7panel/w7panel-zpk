@@ -174,7 +174,7 @@ func TestTraditionNginxVhostJobUsesFixedSiteManagerStorage(t *testing.T) {
 			Type:      commonlogic.TraditionApp,
 			Annotation: map[string]interface{}{
 				traditionNginxVhostAnnotation: nginxTemplate,
-				"w7.cc/nginx-gateway":         "true",
+				"w7panel.com/nginx-gateway":   "true",
 			},
 		},
 		Source: commonlogic.Source{Type: "zip", Url: "file://application.zip"},

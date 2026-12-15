@@ -77,11 +77,11 @@ func TestBuildHelmOptionsAddsIndependentMarketSubchart(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{
-		`w7.cc/identifie: "demo-app"`,
+		`w7panel.com/identifie: "demo-app"`,
 		`title: "云服务"`,
-		`w7.cc/order: "9999"`,
-		`w7.cc/presentation-key: "zpk-market"`,
-		`w7.cc/presentation-mode: "singleton"`,
+		`w7panel.com/order: "9999"`,
+		`w7panel.com/presentation-key: "zpk-market"`,
+		`w7panel.com/presentation-mode: "singleton"`,
 		"order_sn=ORDER-12",
 	} {
 		if !strings.Contains(string(templateContent), expected) && !strings.Contains(string(valuesContent), expected) {

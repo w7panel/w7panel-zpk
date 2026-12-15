@@ -4,6 +4,7 @@ metadata:
   name: {{ include "document.fullname" . }}
   labels:
     {{- include "document.labels" . | nindent 4 }}
+    w7panel.com/group-name: {{ .Release.Name | quote }}
     w7.cc/group-name: {{ .Release.Name | quote }}
   annotations:
     w7.cc.app/title: 文档管理
@@ -19,6 +20,7 @@ spec:
     metadata:
       labels:
         {{- include "document.selectorLabels" . | nindent 8 }}
+        w7panel.com/group-name: {{ .Release.Name | quote }}
         w7.cc/group-name: {{ .Release.Name | quote }}
       {{- $annotations := include "document.podAnnotations" . }}
       {{- if $annotations }}

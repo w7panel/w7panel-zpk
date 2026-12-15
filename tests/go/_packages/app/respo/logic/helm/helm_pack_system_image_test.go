@@ -21,8 +21,8 @@ func TestPackSystemImage(t *testing.T) {
 		Application: commonlogic.Application{
 			Name: "Ubuntu", Identifie: "demo-ubuntu", Type: commonlogic.SystemImageApp,
 			Annotation: map[string]interface{}{
-				"w7.cc/system_image_category": "operating-system",
-				"w7.cc/image_version":         "22.04,24.04",
+				"w7panel.com/system_image_category": "operating-system",
+				"w7panel.com/image_version":         "22.04,24.04",
 			},
 		},
 		Platform: commonlogic.Platform{

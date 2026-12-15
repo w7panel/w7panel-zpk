@@ -49,7 +49,7 @@ func TestResourceSellerMenuPreservesExistingMenusAndHasFixedSource(t *testing.T)
 	}
 	var found bool
 	for _, app := range apps {
-		if app.GetLabels()["w7.cc/presentation-key"] != resourceSellerChartName {
+		if app.GetLabels()["w7panel.com/presentation-key"] != resourceSellerChartName {
 			continue
 		}
 		found = true

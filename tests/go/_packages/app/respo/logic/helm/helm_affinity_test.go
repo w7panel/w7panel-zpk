@@ -51,13 +51,13 @@ func TestSharedStorageAffinityUsesHelmReleaseGroup(t *testing.T) {
 		t.Fatalf("helm template failed: %v\n%s", err, rendered)
 	}
 	content := string(rendered)
-	if strings.Count(content, "w7.cc/group-name: parent-instance") < 3 {
+	if strings.Count(content, "w7panel.com/group-name: parent-instance") < 3 {
 		t.Fatalf("parent, child, and child Job pods must carry the release group label:\n%s", content)
 	}
-	if !strings.Contains(content, "key: w7.cc/group-name") || !strings.Contains(content, "- 'parent-instance'") {
+	if !strings.Contains(content, "key: w7panel.com/group-name") || !strings.Contains(content, "- 'parent-instance'") {
 		t.Fatalf("shared-storage affinity must target the release group:\n%s", content)
 	}
-	if !strings.Contains(content, "key: w7.cc/identifie") || !strings.Contains(content, "- parent") {
+	if !strings.Contains(content, "key: w7panel.com/identifie") || !strings.Contains(content, "- parent") {
 		t.Fatalf("shared-storage affinity must target the parent application:\n%s", content)
 	}
 }
@@ -84,8 +84,8 @@ spec:
     metadata:
       labels:
         app: {{ .Chart.Name }}
-        w7.cc/group-name: {{ .Release.Name }}
-        w7.cc/identifie: {{ .Chart.Name }}
+        w7panel.com/group-name: {{ .Release.Name }}
+        w7panel.com/identifie: {{ .Chart.Name }}
     spec:
       containers:
         - name: app
@@ -197,7 +197,7 @@ func TestPluginStorageAffinityUsesTraditionReleaseName(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := string(raw)
-	if !strings.Contains(content, "key: w7.cc/group-name") {
+	if !strings.Contains(content, "key: w7panel.com/group-name") {
 		t.Fatalf("traditional affinity must match the environment release group:\n%s", content)
 	}
 	if !strings.Contains(content, "PHP_ENV_RELEASE_NAME") {

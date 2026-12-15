@@ -26,6 +26,15 @@ func TestProjectChartSupportsSidecar(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The two shared templates are supplied by the ZPK packager.
+	pack := &HelmPack{}
+	templates := filepath.Join(chartDir, "templates")
+	if err := pack.generateSidecarHelpersTemplate(templates); err != nil {
+		t.Fatal(err)
+	}
+	if err := pack.generateSidecarResourcesTemplate(templates); err != nil {
+		t.Fatal(err)
+	}
 	sidecarDir := filepath.Join(chartDir, "charts", "fixture-sidecar")
 	if err := os.MkdirAll(filepath.Join(sidecarDir, "templates"), 0755); err != nil {
 		t.Fatal(err)
@@ -114,6 +123,9 @@ data:
 		t.Fatal(err)
 	}
 
+	if err := migrateChartAnnotations(valuesPath, annotationTarget{Identify: "zpk", Custom: true, SidecarHost: true}); err != nil {
+		t.Fatal(err)
+	}
 	rendered, err := exec.Command(
 		"helm", "template", "zpk", chartDir,
 		"--set", "global.DOMAIN=example.test",

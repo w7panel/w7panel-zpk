@@ -91,16 +91,13 @@
 </template>
 
 <script>
+import { customAnnotations, readAppAttributes, withAppAttributes } from '@/utils/app-attributes';
 import { getManifestType } from '@/components/manifest/manifest-types';
 import myAxios from '@/utils';
 import jsyaml from 'js-yaml';
 import ManifestConfigTable from '@/components/manifest-config-table.vue';
 import ManifestConfigTableColumn from '@/components/manifest-config-table-column.vue';
 import { messageError, messageSuccess } from '@/utils/ui-feedback';
-
-const coreAppAnnotationKey = 'w7.cc/core-app';
-const denyDeleteAnnotationKey = 'w7.cc/deny-delete';
-const baseInfoPropertyAnnotationKeys = [coreAppAnnotationKey, denyDeleteAnnotationKey];
 
 export default {
     name: 'ApplicationBaseInfoModal',
@@ -145,6 +142,7 @@ export default {
                 introduction: '',
                 category: '',
                 annotations: [],
+                extraAttributes: [],
                 once: false,
                 clusterPrivileges: false,
                 registerSite: false,
@@ -252,11 +250,9 @@ export default {
                 this.form.visibleType = visibleType;
                 this.form.description = baseInfo.description || '';
                 let annotation = baseInfo.annotation || {};
-                this.form.annotations = Object.entries(annotation)
-                    .filter(([key]) => !baseInfoPropertyAnnotationKeys.includes(key))
+                this.form.annotations = Object.entries(customAnnotations(annotation))
                     .map(([key, value]) => ({ key, value: String(value) }));
-                this.form.coreApp = String(annotation[coreAppAnnotationKey]).toLowerCase() == 'true';
-                this.form.denyDelete = String(annotation[denyDeleteAnnotationKey]).toLowerCase() == 'true';
+                Object.assign(this.form, readAppAttributes(annotation));
                 this.form.once = this.isInstallOnlyOnceType ? true : (this.isInstallNeverOnceType ? false : Boolean(baseInfo.once));
                 this.form.clusterPrivileges = Boolean(baseInfo.cluster_privileges);
                 this.form.registerSite = this.isRegisterSiteDisabled ? false : Boolean(baseInfo.register_site);
@@ -316,12 +312,7 @@ export default {
                     }
                     return result;
                 }, {});
-                if (this.form.coreApp) {
-                    annotation[coreAppAnnotationKey] = 'true';
-                }
-                if (this.form.denyDelete) {
-                    annotation[denyDeleteAnnotationKey] = 'true';
-                }
+                annotation = withAppAttributes(annotation, this.form);
 
                 await myAxios.post('/respo/setting/set', {
                     identifie: this.identifie,

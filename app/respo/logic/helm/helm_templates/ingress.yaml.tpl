@@ -21,7 +21,7 @@
   {{- $existingDomain = (first $oldSpec.rules).host -}}
   {{- $domain = $existingDomain -}}
 {{- end -}}
-{{- $requireHTTPS := eq (toString (get $annotations "w7.cc/require-https")) "true" -}}
+{{- $requireHTTPS := eq (toString (get $annotations "w7panel.com/require-https")) "true" -}}
 {{- $passthrough := eq (get $annotations "w7panel.com/tls-route") "passthrough" -}}
 {{- $https = and (or $https $requireHTTPS) (not $passthrough) (not (hasSuffix ".invalid" $domain)) -}}
 {{- $appName := .Values.global.name -}}
@@ -40,11 +40,12 @@ metadata:
   labels:
     {{- include "common.labels" . | nindent 4 }}
     group: {{ $releaseName }}
+    w7panel.com/group-name: {{ $releaseName }}
     w7.cc/group-name: {{ $releaseName }}
     __PARENT_INGRESS_LABEL__
   annotations:
   {{- if $backends }}
-    {{- $_ := set $annotations "w7.cc/ingress-backends" (toJson $backends) }}
+    {{- $_ := set $annotations "w7panel.com/ingress-backends" (toJson $backends) }}
   {{- end }}
   {{- with $annotations }}
     {{- toYaml . | nindent 4 }}

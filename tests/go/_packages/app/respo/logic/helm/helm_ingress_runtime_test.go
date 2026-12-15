@@ -85,11 +85,11 @@ func TestIngressRuntimeBackends(t *testing.T) {
 			}
 			liveAnnotations := map[string]interface{}{}
 			if tc.raw != "" {
-				liveAnnotations["w7.cc/ingress-backends"] = tc.raw
+				liveAnnotations["w7panel.com/ingress-backends"] = tc.raw
 			}
 			annotations := map[string]interface{}{"publisher-annotation": "new"}
 			if tc.valuesRaw != "" {
-				annotations["w7.cc/ingress-backends"] = tc.valuesRaw
+				annotations["w7panel.com/ingress-backends"] = tc.valuesRaw
 			}
 			values := map[string]interface{}{
 				"global": map[string]interface{}{"name": "app"}, "DOMAIN_URL": "new.example.test",
@@ -163,7 +163,7 @@ func TestIngressRuntimeBackends(t *testing.T) {
 			}
 			if wantRaw != "" && wantRaw != "{}" && !tc.noPreserve && !tc.missingPreserve && tc.raw != "" {
 				var saved, want map[string]interface{}
-				if err = json.Unmarshal([]byte(resource.Annotations["w7.cc/ingress-backends"]), &saved); err != nil {
+				if err = json.Unmarshal([]byte(resource.Annotations["w7panel.com/ingress-backends"]), &saved); err != nil {
 					t.Fatalf("override annotation lost: %v\n%s", err, out)
 				}
 				if err = json.Unmarshal([]byte(wantRaw), &want); err != nil {

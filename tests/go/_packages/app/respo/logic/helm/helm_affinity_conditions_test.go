@@ -193,8 +193,8 @@ spec:
     metadata:
       labels:
         app: {{ .Chart.Name }}
-        w7.cc/identifie: {{ .Chart.Name }}
-        w7.cc/group-name: {{ .Release.Name }}
+        w7panel.com/identifie: {{ .Chart.Name }}
+        w7panel.com/group-name: {{ .Release.Name }}
     spec:
       containers:
         - name: app
@@ -230,7 +230,7 @@ spec:
 				if err := yaml.Unmarshal(data, &deployment); err != nil {
 					t.Fatal(err)
 				}
-				if deployment.Spec.Template.Labels["w7.cc/identifie"] != "consumer" {
+				if deployment.Spec.Template.Labels["w7panel.com/identifie"] != "consumer" {
 					if deployment.Spec.Template.Spec.Affinity != nil {
 						t.Fatal("provider unexpectedly constrained")
 					}

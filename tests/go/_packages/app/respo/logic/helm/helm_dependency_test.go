@@ -136,7 +136,7 @@ name: ` + sidecar + `
 type: library
 version: 0.1.0
 annotations:
-  w7.cc/sidecar-resources-template: ` + sidecar + `.resources
+  w7panel.com/sidecar-resources-template: ` + sidecar + `.resources
 `
 		write(filepath.Join("charts", sidecar, "Chart.yaml"), chartYAML)
 		write(filepath.Join("charts", sidecar, "values.yaml"), "{}\n")

@@ -6,7 +6,7 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/components/manifest/system-image-manifest.js'), 'utf8');
 const sandbox = { module: { exports: {} } };
-vm.runInNewContext(source.replace(/export /g, '') + '\nmodule.exports = { withSystemImageRuntime };', sandbox);
+vm.runInNewContext(source.replace(/^import .*;\n/gm, '').replace(/export /g, '') + '\nmodule.exports = { withSystemImageRuntime };', sandbox);
 const { withSystemImageRuntime } = sandbox.module.exports;
 
 for (const legacy of [false, true]) {

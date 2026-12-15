@@ -19,7 +19,7 @@ func TestImportedHelmRegisteredSiteCAForMainAndChild(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			chart := t.TempDir()
 			if err := writeYAMLFile(filepath.Join(chart, "values.yaml"), map[string]interface{}{
-				"podAnnotations":  map[string]interface{}{"keep": "original", "w7.cc/inject-root-ca": "false"},
+				"podAnnotations":  map[string]interface{}{"keep": "original", "w7panel.com/inject-root-ca": "false"},
 				"w7panelArtifact": map[string]interface{}{"serviceAccountName": "existing"},
 			}); err != nil {
 				t.Fatal(err)
@@ -37,7 +37,7 @@ func TestImportedHelmRegisteredSiteCAForMainAndChild(t *testing.T) {
 				t.Fatal(err)
 			}
 			annotations := values["podAnnotations"].(map[string]interface{})
-			if annotations["w7.cc/inject-root-ca"] != "true" || annotations["keep"] != "original" {
+			if annotations["w7panel.com/inject-root-ca"] != "true" || annotations["keep"] != "original" {
 				t.Fatal(annotations)
 			}
 			artifact := values["w7panelArtifact"].(map[string]interface{})
@@ -86,7 +86,7 @@ spec:
 			if err := yaml.Unmarshal(rendered, &pod); err != nil {
 				t.Fatal(err)
 			}
-			if pod.Metadata.Annotations["w7.cc/inject-root-ca"] != "true" {
+			if pod.Metadata.Annotations["w7.cc/inject-root-ca"] != "true" || pod.Metadata.Annotations["w7panel.com/inject-root-ca"] != "true" {
 				t.Fatalf("missing CA in rendered pod: %s", rendered)
 			}
 		})
@@ -95,7 +95,7 @@ spec:
 
 func TestImportedHelmUnregisteredSiteDoesNotEnableCA(t *testing.T) {
 	chart := t.TempDir()
-	if err := writeYAMLFile(filepath.Join(chart, "values.yaml"), map[string]interface{}{"podAnnotations": map[string]interface{}{"w7.cc/inject-root-ca": "false"}}); err != nil {
+	if err := writeYAMLFile(filepath.Join(chart, "values.yaml"), map[string]interface{}{"podAnnotations": map[string]interface{}{"w7panel.com/inject-root-ca": "false"}}); err != nil {
 		t.Fatal(err)
 	}
 	packer := &HelmPack{Sidecars: []HelmSidecar{{Chart: "w7panel-cloudnoauth"}}}
@@ -110,7 +110,7 @@ func TestImportedHelmUnregisteredSiteDoesNotEnableCA(t *testing.T) {
 	if err := yaml.Unmarshal(data, &values); err != nil {
 		t.Fatal(err)
 	}
-	if values["podAnnotations"].(map[string]interface{})["w7.cc/inject-root-ca"] != "false" {
+	if values["podAnnotations"].(map[string]interface{})["w7panel.com/inject-root-ca"] != "false" {
 		t.Fatal(values)
 	}
 }
@@ -130,7 +130,7 @@ func TestImportedHelmRegisteredSiteCAWithoutSidecarReference(t *testing.T) {
 		if err := yaml.Unmarshal(data, &values); err != nil {
 			t.Fatal(err)
 		}
-		if values["podAnnotations"].(map[string]interface{})["w7.cc/inject-root-ca"] != "true" {
+		if values["podAnnotations"].(map[string]interface{})["w7panel.com/inject-root-ca"] != "true" {
 			t.Fatal(values)
 		}
 	}

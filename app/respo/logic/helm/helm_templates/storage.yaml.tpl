@@ -19,7 +19,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ $name | quote }}
   labels:
-    w7.cc/storage-owner: {{ .Release.Name | quote }}
+    w7panel.com/storage-owner: {{ .Release.Name | quote }}
   annotations:
     helm.sh/resource-policy: keep
     helm.sh/hook: pre-install,pre-upgrade
@@ -33,7 +33,7 @@ spec:
   resources:
     requests:
       storage: {{ .Values.storage.size | default "1Gi" | quote }}
-{{- else if ne (index ($existing.metadata.labels | default dict) "w7.cc/storage-owner" | default "") .Release.Name -}}
+{{- else if ne (index ($existing.metadata.labels | default dict) "w7panel.com/storage-owner" | default "") .Release.Name -}}
 {{- fail "同名 PVC 不属于当前应用，不能作为独立存储使用" -}}
 {{- end }}
 {{- end }}

@@ -87,6 +87,7 @@ type helmValuesOptions struct {
 }
 
 func NewHelmPack(manifest logic2.Manifest, subManifests []*logic2.Manifest, outputDir, chartVersion string, isSubFormula bool, sharedStorageTargetApp string) *HelmPack {
+	manifest.Application.Annotation = formulalogic.NormalizeArtifactAnnotations(manifest.Application.Annotation)
 	formulalogic.PopulateManifestStartParamsWithDependencyReleaseNames(&manifest)
 	subManifestMap := make(map[string]logic2.Manifest)
 	hasRoot := false
@@ -251,13 +252,13 @@ func (hc *HelmPack) PackToHelm() error {
 func withRegisterSite(manifest logic2.Manifest, enabled bool) logic2.Manifest {
 	manifest.Application.RegisterSite = enabled && manifest.Application.Type != logic2.GatewayPluginApp
 	annotations := make(map[string]interface{}, len(manifest.Application.Annotation)+1)
-	for key, value := range manifest.Application.Annotation {
+	for key, value := range formulalogic.NormalizeArtifactAnnotations(manifest.Application.Annotation) {
 		annotations[key] = value
 	}
 	if manifest.Application.RegisterSite {
-		annotations["w7.cc/inject-root-ca"] = "true"
+		annotations["w7panel.com/inject-root-ca"] = "true"
 	} else {
-		delete(annotations, "w7.cc/inject-root-ca")
+		delete(annotations, "w7panel.com/inject-root-ca")
 	}
 	manifest.Application.Annotation = annotations
 	return manifest
@@ -627,11 +628,11 @@ func (hc *HelmPack) getDefaultJobPreferredAffinityValues() map[string]interface{
 
 func podAffinityTermByGroupName(groupName string, identifies ...string) map[string]interface{} {
 	matchExpressions := []interface{}{map[string]interface{}{
-		"key": "w7.cc/group-name", "operator": "In", "values": []string{groupName},
+		"key": "w7panel.com/group-name", "operator": "In", "values": []string{groupName},
 	}}
 	if len(identifies) > 0 && strings.TrimSpace(identifies[0]) != "" {
 		matchExpressions = append(matchExpressions, map[string]interface{}{
-			"key": "w7.cc/identifie", "operator": "In", "values": []string{identifies[0]},
+			"key": "w7panel.com/identifie", "operator": "In", "values": []string{identifies[0]},
 		})
 	}
 	return map[string]interface{}{
@@ -869,11 +870,18 @@ func renderHelmValuesPlaceholdersInAnnotations(values map[string]interface{}) ma
 	}
 	rendered := make(map[string]interface{}, len(values))
 	for key, value := range values {
+		// Application flags belong to AppGroup, not workload or Job Pods.
+		if appGroupOnlyAnnotation(key) {
+			continue
+		}
 		if stringValue, ok := value.(string); ok {
 			rendered[key] = renderHelmValuesPlaceholders(stringValue)
 			continue
 		}
 		rendered[key] = value
+	}
+	if value, ok := rendered["w7panel.com/inject-root-ca"]; ok {
+		rendered["w7.cc/inject-root-ca"] = value
 	}
 	return rendered
 }
@@ -970,8 +978,8 @@ func writeMicroAppTemplate(rootDir string, application logic2.Application, isSub
 	presentationLabel := ""
 	presentationAnnotation := ""
 	if presentation.Key != "" {
-		presentationLabel = fmt.Sprintf("    w7.cc/presentation-key: %s", strconv.Quote(presentation.Key))
-		presentationAnnotation = fmt.Sprintf("    w7.cc/presentation-mode: %s", strconv.Quote(presentation.Mode))
+		presentationLabel = fmt.Sprintf("    w7panel.com/presentation-key: %s", strconv.Quote(presentation.Key))
+		presentationAnnotation = fmt.Sprintf("    w7panel.com/presentation-mode: %s", strconv.Quote(presentation.Mode))
 	}
 	microAppTemplate = renderHelmTemplatePlaceholders(microAppTemplate, map[string]string{
 		"__APPLICATION_TYPE__":        application.Type,
@@ -1312,31 +1320,39 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 				for key, val := range route.Backend.Strategy {
 					ingressAnnotations[key] = val
 				}
+				for _, name := range []string{"deny-delete", "require-https", "ssl-redirect"} {
+					if v, ok := ingressAnnotations["w7.cc/"+name]; ok {
+						if _, exists := ingressAnnotations["w7panel.com/"+name]; !exists {
+							ingressAnnotations["w7panel.com/"+name] = v
+						}
+						delete(ingressAnnotations, "w7.cc/"+name)
+					}
+				}
 			}
 			if ingress.DomainParam != "" {
 				required := ingressIndex == 0
 				if ingress.Required != nil {
 					required = *ingress.Required
 				}
-				ingressAnnotations["w7.cc/deny-delete"] = strconv.FormatBool(required)
-				ingressAnnotations["w7.cc/require-https"] = strconv.FormatBool(ingress.AutoSSL)
+				ingressAnnotations["w7panel.com/deny-delete"] = strconv.FormatBool(required)
+				ingressAnnotations["w7panel.com/require-https"] = strconv.FormatBool(ingress.AutoSSL)
 			}
 			if autoSSL && !ingress.SSLPassthrough {
-				redirect := ingressAnnotations["w7.cc/ssl-redirect"]
+				redirect := ingressAnnotations["w7panel.com/ssl-redirect"]
 				if redirect == nil {
 					redirect = ingressAnnotations["higress.io/ssl-redirect"]
 				}
 				if redirect == nil || ingress.AutoSSL {
 					redirect = "true"
 				}
-				ingressAnnotations["w7.cc/ssl-redirect"] = fmt.Sprint(redirect)
+				ingressAnnotations["w7panel.com/ssl-redirect"] = fmt.Sprint(redirect)
 				ingressAnnotations["higress.io/ssl-redirect"] = fmt.Sprint(redirect)
 			}
 
 			if ingress.SSLPassthrough {
 				ingressAnnotations["w7panel.com/tls-route"] = "passthrough"
-				ingressAnnotations["w7.cc/require-https"] = "false"
-				for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7.cc/ssl-redirect", "higress.io/ssl-redirect"} {
+				ingressAnnotations["w7panel.com/require-https"] = "false"
+				for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7panel.com/ssl-redirect", "higress.io/ssl-redirect"} {
 					delete(ingressAnnotations, key)
 				}
 			} else {

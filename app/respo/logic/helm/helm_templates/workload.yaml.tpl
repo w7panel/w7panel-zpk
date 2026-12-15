@@ -15,14 +15,15 @@ metadata:
   name: {{ include "common.fullname" . }}
   labels:
     {{- include "common.labels" . | nindent 4 }}
+    w7panel.com/group-name: {{ .Release.Name }}
     w7.cc/group-name: {{ .Release.Name }}
   annotations:
+    w7.cc/group-name: {{ .Release.Name }}
     {{- if $runtimeConfig.selection }}
-    w7.cc/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
+    w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
     {{- end }}
     title: {{ .Values.app.title | quote }}
-    w7.cc.app/title: {{ .Values.app.title | quote }}
-    w7.cc/group-name: {{ .Release.Name }}
+    w7panel.com/title: {{ .Values.app.title | quote }}
 spec:
   {{- if not .Values.workload.isDaemonSet }}
   replicas: {{ .Values.replicas }}
@@ -52,7 +53,9 @@ spec:
       {{- end }}
       labels:
         {{- include "common.selectorLabels" . | nindent 8 }}
+        w7panel.com/identifie: {{ .Values.app.identify | quote }}
         w7.cc/identifie: {{ .Values.app.identify | quote }}
+        w7panel.com/group-name: {{ .Release.Name }}
         w7.cc/group-name: {{ .Release.Name }}
     spec:
       {{- $root := $rootCtx }}

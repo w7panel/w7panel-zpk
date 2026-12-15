@@ -60,7 +60,7 @@ func TestTraditionHelmValuesDoNotInferSysboxFromImageLanguage(t *testing.T) {
 		Application: commonlogic.Application{
 			Type: commonlogic.TraditionApp,
 			Annotation: map[string]interface{}{
-				"w7.cc/image_language": "php",
+				"w7panel.com/image_language": "php",
 			},
 		},
 		Platform: commonlogic.Platform{

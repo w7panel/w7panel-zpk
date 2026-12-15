@@ -33,13 +33,13 @@ func packArtifactSidecarFixture(t *testing.T, enabled, privileged bool) (string,
 	parent.Application.RegisterSite = enabled
 	if enabled {
 		// The root manifest already receives this annotation from ApplyBaseInfo.
-		parent.Application.Annotation = map[string]interface{}{"w7.cc/inject-root-ca": "true"}
+		parent.Application.Annotation = map[string]interface{}{"w7panel.com/inject-root-ca": "true"}
 	}
 	parent.Application.ClusterPrivileged = privileged
 	child := manifest("child")
 	// The child's imported flag deliberately disagrees with the artifact.
 	child.Application.RegisterSite = !enabled
-	child.Application.Annotation = map[string]interface{}{"keep": "child", "w7.cc/inject-root-ca": "stale"}
+	child.Application.Annotation = map[string]interface{}{"keep": "child", "w7panel.com/inject-root-ca": "stale"}
 	output := t.TempDir()
 	packer := NewHelmPack(parent, []*commonlogic.Manifest{&child}, output, "0.1.0", false, "")
 	if enabled {
@@ -52,8 +52,8 @@ name: fixture-sidecar
 type: library
 version: 0.1.0
 annotations:
-  w7.cc/sidecar-container-template: fixture.container
-  w7.cc/sidecar-resources-template: fixture.resources
+  w7panel.com/sidecar-container-template: fixture.container
+  w7panel.com/sidecar-resources-template: fixture.resources
 `,
 			"values.yaml": "{}\n",
 			"templates/_sidecar.tpl": `{{- define "fixture.container" -}}
@@ -163,7 +163,7 @@ func TestArtifactSidecarsShareResources(t *testing.T) {
 					}
 					if kind == "Deployment" {
 						annotations := template["metadata"].(map[string]interface{})["annotations"].(map[string]interface{})
-						if annotations["w7.cc/inject-root-ca"] != "true" {
+						if annotations["w7panel.com/inject-root-ca"] != "true" {
 							t.Fatalf("missing CA annotation: %v", annotations)
 						}
 						containers := pod["containers"].([]interface{})
@@ -185,7 +185,7 @@ func TestArtifactSidecarsShareResources(t *testing.T) {
 					t.Fatalf("%s count=%d; want %d", kind, counts[kind], wantPrivileges)
 				}
 			}
-			if child.Application.RegisterSite || child.Application.Annotation["w7.cc/inject-root-ca"] != "stale" {
+			if child.Application.RegisterSite || child.Application.Annotation["w7panel.com/inject-root-ca"] != "stale" {
 				t.Fatalf("packing modified the original child manifest: %v", child.Application)
 			}
 		})
@@ -207,7 +207,7 @@ func TestArtifactWithoutSiteIgnoresImportedChildSidecarFlag(t *testing.T) {
 			}
 		}
 	}
-	if !child.Application.RegisterSite || child.Application.Annotation["w7.cc/inject-root-ca"] != "stale" {
+	if !child.Application.RegisterSite || child.Application.Annotation["w7panel.com/inject-root-ca"] != "stale" {
 		t.Fatal("packing modified the imported manifest")
 	}
 }

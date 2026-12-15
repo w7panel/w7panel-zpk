@@ -143,19 +143,19 @@ test('annotation routing preserves desktop version and rootfs without retaining 
         filterGatewayPluginAnnotations: value => value,
     });
     const source = {
-        'w7.cc/image_version': 'v1,v2',
-        'w7.cc/system_image_category': 'operating-system',
+        'w7panel.com/image_version': 'v1,v2',
+        'w7panel.com/system_image_category': 'operating-system',
         'sysbox/rootfs-rw-layer': 'desktop-rootfs',
         'w7.cc/system-reboot-restore': 'true',
         'custom/keep': 'yes',
     };
     const result = state.filterAnnotationsForType(source);
-    assert.equal(result['w7.cc/image_version'], 'v1,v2');
+    assert.equal(result['w7panel.com/image_version'], 'v1,v2');
     assert.equal(result['sysbox/rootfs-rw-layer'], 'desktop-rootfs');
-    assert.equal(result['w7.cc/system_image_category'], undefined);
+    assert.equal(result['w7panel.com/system_image_category'], undefined);
     assert.equal(result['w7.cc/system-reboot-restore'], undefined);
     assert.equal(result['custom/keep'], 'yes');
-    assert.equal(source['w7.cc/system_image_category'], 'operating-system');
+    assert.equal(source['w7panel.com/system_image_category'], 'operating-system');
 });
 
 test('leaving desktop cleans its runtime and entering desktop clears incompatible configuration', () => {
@@ -285,7 +285,7 @@ test('delayed settings cannot repopulate a type after switching away and back', 
     state.cleanupTypeSpecificManifest('cloud-desktop', 'system-image');
     state.form.type = 'cloud-desktop';
     state.cleanupTypeSpecificManifest('system-image', 'cloud-desktop');
-    finish({ data: { data: { base_info: { annotation: { 'w7.cc/image_version': 'old-v1' } } } } });
+    finish({ data: { data: { base_info: { annotation: { 'w7panel.com/image_version': 'old-v1' } } } } });
     await pending;
     assert.deepEqual(plain(state.form.cloudDesktopVersions), []);
     assert.equal(state.formulaSettingLoaded, true);

@@ -82,9 +82,9 @@ func TestBuildApplicationTypeExtra(t *testing.T) {
 				Application: commonlogic.Application{
 					Type: commonlogic.TraditionApp,
 					Annotation: map[string]interface{}{
-						"w7.cc/image_version":  "8.1,8.2",
-						"w7.cc/image_language": "php",
-						"w7.cc/image_template": "php:{version}-fpm",
+						"w7panel.com/image_version":  "8.1,8.2",
+						"w7panel.com/image_language": "php",
+						"w7panel.com/image_template": "php:{version}-fpm",
 					},
 				},
 			},

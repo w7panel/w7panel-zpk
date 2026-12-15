@@ -197,7 +197,7 @@ func TestStorageModesUpgradePreservesBinding(t *testing.T) {
 fixturePVC:
   metadata:
     labels:
-      w7.cc/storage-owner: install
+      w7panel.com/storage-owner: install
 `
 			path := filepath.Join(dir, "fixture.yaml")
 			if err := os.WriteFile(path, []byte(fixture), 0600); err != nil {

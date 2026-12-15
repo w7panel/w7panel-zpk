@@ -53,14 +53,14 @@ ingress:
 			host := spec["rules"].([]interface{})[0].(map[string]interface{})["host"].(string)
 			ann := ingress.GetAnnotations()
 			if host == "web.example.com" {
-				if ann["w7.cc/deny-delete"] != "true" || ann["w7.cc/require-https"] != "false" {
+				if ann["w7panel.com/deny-delete"] != "true" || ann["w7panel.com/require-https"] != "false" {
 					t.Fatal(ann)
 				}
 				if spec["tls"] != nil || ann["cert-manager.io/cluster-issuer"] != "" {
 					t.Fatal(ingress)
 				}
 			} else {
-				if ann["w7.cc/deny-delete"] != "false" || ann["w7.cc/require-https"] != "true" || ann["cert-manager.io/cluster-issuer"] != "w7-dns-test" {
+				if ann["w7panel.com/deny-delete"] != "false" || ann["w7panel.com/require-https"] != "true" || ann["cert-manager.io/cluster-issuer"] != "w7-dns-test" {
 					t.Fatal(ann)
 				}
 				if adminHost == "" {

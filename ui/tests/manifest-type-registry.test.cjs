@@ -109,15 +109,15 @@ test('registered form defaults are fresh for each editor and unknown imported an
 const fixtures = [
     { type: 'docker', platform: { 'container-v2': [{ name: 'web', image: 'nginx:1', ports: [{ containerPort: 8080 }] }] },
         verify: editor => assert.equal(editor.json.platform['container-v2'][0].ports[0].containerPort, 8080) },
-    { type: 'system-image', annotation: { 'w7.cc/image_version': '24.04' },
+    { type: 'system-image', annotation: { 'w7panel.com/image_version': '24.04' },
         platform: { 'container-v2': [{ name: 'system', image: 'ubuntu:{version}', command: ['/sbin/init'] }] },
         verify: editor => { assert.equal(editor.json.platform.runtimeClassName, 'sysbox-runc');
             assert.equal(editor.json.platform['container-v2'][0].command[0], '/sbin/init'); } },
-    { type: 'cloud-desktop', annotation: { 'w7.cc/image_version': 'v1' },
+    { type: 'cloud-desktop', annotation: { 'w7panel.com/image_version': 'v1' },
         platform: { 'container-v2': [{ name: 'desktop', image: 'desktop:{version}', ports: [{ containerPort: 6901 }] }] },
         verify: editor => { assert.equal(editor.json.platform['container-v2'][0].ports[0].containerPort, 6901);
             assert.equal(editor.form.cloudDesktopVersions[0], 'v1'); assert.equal(editor.form.systemImageVersions.length, 0); } },
-    { type: 'tradition', annotation: { 'w7.cc/image_language': 'php', 'w7.cc/image_template': 'php:{version}', 'w7.cc/image_version': '8.3' },
+    { type: 'tradition', annotation: { 'w7panel.com/image_language': 'php', 'w7panel.com/image_template': 'php:{version}', 'w7panel.com/image_version': '8.3' },
         platform: {}, verify: editor => { assert.equal(editor.form.traditionImageVersion[0], '8.3');
             assert.equal(editor.json.platform.runtimeClassName, 'sysbox-runc-lite'); } },
     { type: 'app-plugin', platform: { plugin: { traditionName: 'demo-php', traditionVersion: '8.3' } },

@@ -1,8 +1,9 @@
+import { normalizeArtifactAnnotations } from '@/utils/app-attributes';
 export const systemImageRootfsVolumeName = 'system-rootfs';
 
 export const systemImageAnnotationKeys = Object.freeze({
-    category: 'w7.cc/system_image_category',
-    versions: 'w7.cc/image_version',
+    category: 'w7panel.com/system_image_category',
+    versions: 'w7panel.com/image_version',
     rootfs: 'sysbox/rootfs-rw-layer',
 });
 
@@ -136,7 +137,7 @@ export const systemImageManifestMethods = {
         this.ensureSystemImageContainer();
     },
     filterSystemImageAnnotations(annotation = {}, type = this.form.type) {
-        const filtered = { ...(annotation || {}) };
+        const filtered = normalizeArtifactAnnotations(annotation);
         if (type != 'system-image') {
             Object.values(systemImageAnnotationKeys).forEach(key => delete filtered[key]);
             return filtered;
@@ -237,6 +238,7 @@ export const systemImageManifestMethods = {
         this.json.application.annotation = result.annotations;
     },
     applySystemImageAnnotationForm(annotation = {}) {
+        annotation = normalizeArtifactAnnotations(annotation);
         this.form.systemImageCategory = String(
             annotation[systemImageAnnotationKeys.category] || 'operating-system',
         );

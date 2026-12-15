@@ -1,3 +1,4 @@
+import { normalizeArtifactAnnotations } from '@/utils/app-attributes';
 import { confirm, messageSuccess } from '@/utils/ui-feedback';
 import myAxios from '@/utils/index';
 
@@ -268,11 +269,11 @@ export function withTraditionAppIngress(
 }
 
 export const traditionAnnotationKeys = Object.freeze({
-    imageLanguage: 'w7.cc/image_language',
-    imageTemplate: 'w7.cc/image_template',
-    imageVersion: 'w7.cc/image_version',
-    nginxVhostTemplate: 'w7.cc/nginx_vhost_template',
-    nginxGateway: 'w7.cc/nginx-gateway',
+    imageLanguage: 'w7panel.com/image_language',
+    imageTemplate: 'w7panel.com/image_template',
+    imageVersion: 'w7panel.com/image_version',
+    nginxVhostTemplate: 'w7panel.com/nginx_vhost_template',
+    nginxGateway: 'w7panel.com/nginx-gateway',
     systemRebootRestore: traditionSystemRebootRestoreAnnotation,
 });
 
@@ -558,7 +559,7 @@ export const traditionManifestMethods = {
         this._traditionPluginRequestId = (this._traditionPluginRequestId || 0) + 1;
     },
     filterTraditionAnnotations(annotation = {}, type = this.form.type) {
-        const filtered = { ...(annotation || {}) };
+        const filtered = normalizeArtifactAnnotations(annotation);
         if (type != 'tradition') {
             Object.values(traditionAnnotationKeys).forEach(key => delete filtered[key]);
         }
@@ -742,6 +743,7 @@ export const traditionManifestMethods = {
         return this.json.platform.ingress;
     },
     applyTraditionAnnotationForm(annotation = {}) {
+        annotation = normalizeArtifactAnnotations(annotation);
         this.traditionNginxVhostTemplateBackup = '';
         const hasGatewayAnnotation = Object.prototype.hasOwnProperty.call(
             annotation || {}, traditionAnnotationKeys.nginxGateway,

@@ -7,7 +7,7 @@ import (
 
 const (
 	yamlCopyAnnotationKey          = "w7.cc/yaml_copy"
-	rootCAInjectionAnnotationKey   = "w7.cc/inject-root-ca"
+	rootCAInjectionAnnotationKey   = "w7panel.com/inject-root-ca"
 	rootCAInjectionAnnotationValue = "true"
 )
 
@@ -32,12 +32,8 @@ func filterFormulaAnnotations(annotation map[string]interface{}) map[string]inte
 	if annotation == nil {
 		return nil
 	}
-	filtered := make(map[string]interface{}, len(annotation))
-	for key, value := range annotation {
-		if key != yamlCopyAnnotationKey {
-			filtered[key] = value
-		}
-	}
+	filtered := NormalizeArtifactAnnotations(annotation)
+	delete(filtered, yamlCopyAnnotationKey)
 	return filtered
 }
 

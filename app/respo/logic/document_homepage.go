@@ -76,7 +76,7 @@ func writeDocumentApplication(output *strings.Builder, manifest *commonlogic.Man
 		features = append(features, "注册面板站点")
 	}
 	if application.ClusterPrivileged {
-		features = append(features, "申请集群级权限")
+		features = append(features, "启用应用运行账号（生成型制品限安装命名空间）")
 	}
 	if manifest.Web.Url != "" {
 		features = append(features, "包含前端包")

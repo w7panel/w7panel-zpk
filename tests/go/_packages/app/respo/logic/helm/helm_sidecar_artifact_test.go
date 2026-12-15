@@ -173,14 +173,14 @@ func TestArtifactSidecarsShareResources(t *testing.T) {
 					}
 				}
 			}
-			if counts["RoleBinding"] != 1 || counts["Site"] != 1 || counts["Deployment"] != 2 || counts["Job"] != 2 {
+			if counts["RoleBinding"] != 1+counts["ServiceAccount"] || counts["ClusterRole"]+counts["ClusterRoleBinding"] != 0 || counts["Site"] != 1 || counts["Deployment"] != 2 || counts["Job"] != 2 {
 				t.Fatalf("unexpected resource counts: %v", counts)
 			}
 			wantPrivileges := 0
 			if tt.privileged {
 				wantPrivileges = 1
 			}
-			for _, kind := range []string{"ServiceAccount", "ClusterRole", "ClusterRoleBinding", "Secret"} {
+			for _, kind := range []string{"ServiceAccount", "Role", "Secret"} {
 				if counts[kind] != wantPrivileges {
 					t.Fatalf("%s count=%d; want %d", kind, counts[kind], wantPrivileges)
 				}
@@ -345,12 +345,50 @@ func TestArtifactSharedAccountWithPrivilegesWithoutSidecar(t *testing.T) {
 			}
 		}
 	}
-	for _, kind := range []string{"ServiceAccount", "ClusterRole", "ClusterRoleBinding", "Secret"} {
+	for _, kind := range []string{"ServiceAccount", "Role", "Secret"} {
 		if counts[kind] != 1 {
 			t.Fatal(counts)
 		}
 	}
-	if counts["RoleBinding"] != 0 || counts["Site"] != 0 || counts["Deployment"] != 2 || counts["Job"] != 2 {
+	if counts["RoleBinding"] != 1 || counts["ClusterRole"]+counts["ClusterRoleBinding"] != 0 || counts["Site"] != 0 || counts["Deployment"] != 2 || counts["Job"] != 2 {
 		t.Fatal(counts)
+	}
+}
+
+func TestRuntimeAccountRules(t *testing.T) {
+	dir, _ := packArtifactSidecarFixture(t, false, true)
+	for _, obj := range renderArtifactSidecarFixture(t, dir) {
+		switch obj["kind"] {
+		case "ServiceAccount":
+			meta := obj["metadata"].(map[string]interface{})
+			if meta["labels"].(map[string]interface{})["w7panel.com/restrict-resources"] != "true" {
+				t.Fatal(meta)
+			}
+		case "Role":
+			for _, item := range obj["rules"].([]interface{}) {
+				rule := item.(map[string]interface{})
+				for _, verb := range rule["verbs"].([]interface{}) {
+					switch verb {
+					case "get", "list", "watch":
+					case "update", "patch":
+						for _, resource := range rule["resources"].([]interface{}) {
+							switch resource {
+							case "pods", "deployments", "daemonsets", "statefulsets", "replicasets":
+							default:
+								t.Fatal("unexpected write permission", rule)
+							}
+						}
+					default:
+						t.Fatal("unexpected verb", rule)
+					}
+				}
+			}
+		case "RoleBinding":
+			if obj["roleRef"].(map[string]interface{})["kind"] != "Role" {
+				t.Fatal(obj)
+			}
+		case "ClusterRole", "ClusterRoleBinding":
+			t.Fatal(obj)
+		}
 	}
 }

@@ -342,7 +342,7 @@ func (hc *HelmPack) packWorkloadApplication(rootDir, templatesDir string, values
 	return nil
 }
 
-// The generated root owns the existing account and cluster permission resources.
+// The generated root owns the shared account and namespace-scoped permissions.
 // Child workloads use the root artifact name through global.name.
 func (hc *HelmPack) generateClusterPermissionTemplates(templatesDir string) error {
 	if hc.IsSubFormula || hc.isHelmPackage() || hc.Manifest.Application.Type == logic2.GatewayPluginApp || !hc.Manifest.Application.ClusterPrivileged {
@@ -351,10 +351,10 @@ func (hc *HelmPack) generateClusterPermissionTemplates(templatesDir string) erro
 	if err := hc.generateServiceAccountYaml(templatesDir); err != nil {
 		return err
 	}
-	if err := hc.generateClusterRoleYaml(templatesDir); err != nil {
+	if err := hc.generateRuntimeRoleYaml(templatesDir); err != nil {
 		return err
 	}
-	if err := hc.generateClusterRoleBindingYaml(templatesDir); err != nil {
+	if err := hc.generateRuntimeRoleBindingYaml(templatesDir); err != nil {
 		return err
 	}
 	return hc.generateSecretYaml(templatesDir)
@@ -779,12 +779,12 @@ func (hc *HelmPack) generateServiceAccountYaml(rootDir string) error {
 	return writeHelmTemplateFile(rootDir, "serviceaccount.yaml", "serviceaccount.yaml.tpl")
 }
 
-func (hc *HelmPack) generateClusterRoleYaml(rootDir string) error {
-	return writeHelmTemplateFile(rootDir, "clusterrole.yaml", "clusterrole.yaml.tpl")
+func (hc *HelmPack) generateRuntimeRoleYaml(rootDir string) error {
+	return writeHelmTemplateFile(rootDir, "role.yaml", "clusterrole.yaml.tpl")
 }
 
-func (hc *HelmPack) generateClusterRoleBindingYaml(rootDir string) error {
-	return writeHelmTemplateFile(rootDir, "clusterrolebinding.yaml", "clusterrolebinding.yaml.tpl")
+func (hc *HelmPack) generateRuntimeRoleBindingYaml(rootDir string) error {
+	return writeHelmTemplateFile(rootDir, "rolebinding.yaml", "clusterrolebinding.yaml.tpl")
 }
 
 func (hc *HelmPack) generateSecretYaml(rootDir string) error {

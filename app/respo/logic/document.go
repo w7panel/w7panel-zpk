@@ -15,6 +15,7 @@ import (
 	userlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
 	documentsdk "github.com/w7panel/w7panel-zpk/common/service/w7/document"
+	"gorm.io/gorm"
 )
 
 // FormulaDocument is the artifact-side integration. All document operations go through its SDK.
@@ -27,7 +28,7 @@ func (FormulaDocument) ResolveOwner(ctx context.Context, userID int32) (*entity.
 	if userID == 0 {
 		owner, err := users.Where(q.Type.Eq(userlogic.UserTypeSuperAdminForRegistry), q.ID.Gt(0)).Order(q.ID).Take()
 		if err != nil {
-			return nil, fmt.Errorf("制品 user_id 为 0，查询 Registry 超级管理员失败: %w", err)
+			return nil, fmt.Errorf("查询 Registry 超级管理员失败: %w", err)
 		}
 		return owner, nil
 	}
@@ -223,26 +224,21 @@ func (l FormulaDocument) SyncHomepage(ctx context.Context, item *formulalogic.Fo
 	file := documentsdk.FileContent{
 		File: documentsdk.File{Path: "index.md", Title: "首页", Protected: 1}, Content: buildDocumentHomepage(item),
 	}
-	userID := item.UserId
-	var owner *entity.RegistryUser
-	var err error
-	if userID == 0 {
-		owner, err = l.ResolveOwner(ctx, userID)
+	owner, err := l.ResolveOwner(ctx, item.UserId)
+	// 历史制品的所有者可能已删除，首页同步沿用无归属制品的超管选择规则。
+	if item.UserId != 0 && errors.Is(err, gorm.ErrRecordNotFound) {
+		owner, err = l.ResolveOwner(ctx, 0)
 		if err != nil {
-			return err
+			return fmt.Errorf("制品所有者 user_id=%d 不存在，回退失败: %w", item.UserId, err)
 		}
-		userID = owner.ID
+	}
+	if err != nil {
+		return err
 	}
 	if linked {
-		err := w7.DocumentSdk.SaveFile(ctx, userID, reference, file)
+		err := w7.DocumentSdk.SaveFile(ctx, owner.ID, reference, file)
 		var responseError *documentsdk.ResponseError
 		if !errors.As(err, &responseError) || responseError.StatusCode != http.StatusNotFound {
-			return err
-		}
-	}
-	if owner == nil {
-		owner, err = l.ResolveOwner(ctx, userID)
-		if err != nil {
 			return err
 		}
 	}

@@ -192,12 +192,21 @@ func TestDocumentHomepageOmitsMaintainerPrompts(t *testing.T) {
 }
 
 func TestSyncHomepageZeroOwner(t *testing.T) {
+	checkHomepageAdminFallback(t, 0)
+}
+
+func TestSyncHomepageMissingOwner(t *testing.T) {
+	checkHomepageAdminFallback(t, 3)
+}
+
+func checkHomepageAdminFallback(t *testing.T, userID int32) {
+	t.Helper()
 	setupDocumentResourceTest(t)
 	item := homepageExample()
-	item.UserId = 0
+	item.UserId = userID
 	item.Setting = &accessor.FormulaSettingOption{DocumentRef: "app/helpdesk"}
 	doc := FormulaDocument{}
-	if err := doc.SyncHomepage(t.Context(), item); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := doc.SyncHomepage(t.Context(), item); !errors.Is(err, gorm.ErrRecordNotFound) || !strings.Contains(err.Error(), "Registry 超级管理员") {
 		t.Fatalf("missing Registry admin: %v", err)
 	}
 	for _, user := range []*entity.RegistryUser{
@@ -237,7 +246,7 @@ func TestSyncHomepageZeroOwner(t *testing.T) {
 	if err := doc.SyncHomepage(t.Context(), item); err != nil {
 		t.Fatal(err)
 	}
-	if item.UserId != 0 || strings.Join(calls, ",") != "/doc/openapi/file/save,/doc/openapi/library/create,/doc/openapi/file/save" {
+	if item.UserId != userID || strings.Join(calls, ",") != "/doc/openapi/file/save,/doc/openapi/library/create,/doc/openapi/file/save" {
 		t.Fatalf("owner=%d calls=%v", item.UserId, calls)
 	}
 }

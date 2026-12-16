@@ -225,4 +225,4 @@ ZPK 在安装 info 请求中通过动态 Helm 配置附加仅 founder 可见的�
 
 ### 生成型制品的集群特权
 
-开启 `clusterPrivileges` 后，主子应用共用安装命名空间中的受限 ServiceAccount。生成的 Role 允许读取、更新和补丁修改 apps 工作负载与 Pod，禁止创建和删除它们，也不授予 Namespace 管理权。账号标签 `w7panel.com/restrict-resources=true` 配合新版面板的 Validating Webhook 保护 CPU、内存、GPU 和带宽。请先升级面板并启用 Webhook。自带 Helm Chart 继续自行管理授权。
+开启 `clusterPrivileges` 后，主子应用共用安装命名空间中的受限 ServiceAccount。生成的 Role 允许读取、更新和补丁修改 apps 工作负载与 Pod，禁止创建和删除它们，也不授予 Namespace 管理权。根 Chart 随账号创建独立的 ValidatingAdmissionPolicy 和 Binding，按命名空间与账号名生成资源名。Kubernetes 1.30+ 的原生准入插件对带 `w7panel.com/restrict-resources=true` 的账号保护 CPU、内存、GPU 和带宽。安装身份需能管理这两种集群级资源，运行时不依赖面板 Webhook。自带 Helm Chart 继续自行管理授权。

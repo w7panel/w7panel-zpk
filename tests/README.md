@@ -52,4 +52,4 @@ Helm 测试 Hook 不再包含在正式服务 Chart 的模板目录中；Go 测�
 
 历史覆盖范围与旧验证记录保存在 [覆盖历史](COVERAGE_HISTORY.md)，其中的通过记录仅适用于记录时的版本。本次整理的验证结果见 [迁移验证](MIGRATION_VALIDATION.md)；每次交付仍应报告实际运行命令及失败点。
 
-生成型制品权限回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestRuntime|TestArtifact|TestDynamicPackageLegacyAppAttributes' -count=1`，需安装 Helm。覆盖共享账号、受限角色、普通制品及自带 Chart。
+生成型制品权限回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestRuntime|TestArtifact|TestDynamicPackageLegacyAppAttributes' -count=1`，需安装 Helm。覆盖共享账号、受限角色、普通制品及自带 Chart。TestRuntimePolicyBinding 核对根 Chart 的原生策略、账号绑定及未开启特权时不生成策略。

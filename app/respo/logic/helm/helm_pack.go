@@ -357,6 +357,9 @@ func (hc *HelmPack) generateClusterPermissionTemplates(templatesDir string) erro
 	if err := hc.generateRuntimeRoleBindingYaml(templatesDir); err != nil {
 		return err
 	}
+	if err := writeHelmTemplateFile(templatesDir, "runtime-policy.yaml", "runtime-policy.yaml.tpl"); err != nil {
+		return err
+	}
 	return hc.generateSecretYaml(templatesDir)
 }
 

@@ -1,6 +1,9 @@
 package helm
 
 import (
+	"crypto/sha256"
+	"fmt"
+
 	"io"
 	"os"
 	"os/exec"
@@ -389,6 +392,43 @@ func TestRuntimeAccountRules(t *testing.T) {
 			}
 		case "ClusterRole", "ClusterRoleBinding":
 			t.Fatal(obj)
+		}
+	}
+}
+
+func TestRuntimePolicyBinding(t *testing.T) {
+	for _, privileged := range []bool{false, true} {
+		dir, _ := packArtifactSidecarFixture(t, false, privileged)
+		hash := fmt.Sprintf("%x", sha256.Sum256([]byte("review-ns/review-parent")))
+		name := "w7panel-runtime-" + hash[:32]
+		counts := map[string]int{}
+		for _, obj := range renderArtifactSidecarFixture(t, dir) {
+			kind, _ := obj["kind"].(string)
+			if kind != "ValidatingAdmissionPolicy" && kind != "ValidatingAdmissionPolicyBinding" {
+				continue
+			}
+			counts[kind]++
+			if obj["metadata"].(map[string]interface{})["name"] != name {
+				t.Fatal(obj)
+			}
+			spec := obj["spec"].(map[string]interface{})
+			if kind == "ValidatingAdmissionPolicy" {
+				if spec["failurePolicy"] != "Fail" || len(spec["validations"].([]interface{})) != 4 {
+					t.Fatal(spec)
+				}
+				continue
+			}
+			ref := spec["paramRef"].(map[string]interface{})
+			if spec["policyName"] != name || ref["namespace"] != "review-ns" || ref["name"] != "review-parent" || spec["validationActions"].([]interface{})[0] != "Deny" {
+				t.Fatal(obj)
+			}
+		}
+		want := 0
+		if privileged {
+			want = 1
+		}
+		if counts["ValidatingAdmissionPolicy"] != want || counts["ValidatingAdmissionPolicyBinding"] != want {
+			t.Fatal(counts)
 		}
 	}
 }

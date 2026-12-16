@@ -15,14 +15,16 @@ for (const legacy of [false, true]) {
             'container-v2': [{ name: 'ubuntu', volumeMounts: [{ name: 'system-rootfs', mountPath: '/system-rootfs' }] }],
         } : {};
         const snapshot = JSON.stringify(platform);
-        const result = withSystemImageRuntime(platform, {}, 'demo-ubuntu', 'ubuntu:{version}', ['/sbin/init']);
+        const result = withSystemImageRuntime(platform, 'demo-ubuntu', 'ubuntu:{version}', ['/sbin/init']);
         const container = result.platform['container-v2'][0];
         assert.equal(container.volumeMounts, undefined);
         assert.equal(container.image, 'ubuntu:{version}');
         assert.equal(container.command[0], '/sbin/init');
         assert.equal(result.platform.volumes[0].name, 'system-rootfs');
         assert.equal(result.platform.volumes[0].persistentVolumeClaim.claimName, '');
-        const persistence = JSON.parse(result.annotations['sysbox/rootfs-rw-layer'])[0];
+        assert.equal(result.annotations, undefined);
+        const persistence = result.rootfs[0];
+        assert.equal(persistence.persistentSpecialMounts, true);
         assert.equal(persistence.volumeName, 'system-rootfs');
         assert.equal(persistence.name, container.name);
         assert.equal(persistence.path, 'system-rootfs/${RELEASE_NAME}/demo-ubuntu-${IMAGE_VERSION}/system');

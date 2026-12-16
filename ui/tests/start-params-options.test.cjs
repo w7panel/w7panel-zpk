@@ -132,7 +132,7 @@ test('page save submits advanced settings in the manifest file request', async (
   option:{}, $refs:{formref:{validate:callback=>callback(null)}},
   validateSysboxContainerName(){},syncTraditionDependency(){},syncSysboxDependency(){},
   async saveFormulaTypeSetting(){},async syncFormulaCategory(){},changeForm(){},
-  invokeManifestType(){},manifestType:{capabilities:{startParams:true}},filterAnnotationsForType(value){return value;},cleanupHelmPlatformForSubmit(){},
+  invokeManifestType(){},manifestType:{capabilities:{startParams:true}},cleanupHelmPlatformForSubmit(){},
  });
  const parent={identifie:'demo',version_id:'42',async cleanupUnusedTraditionTool(){return null;},$refs:{form:{markManifestSaved(){}}}};
  context.$emit=(event,...args)=>{assert.equal(event,'complete');complete.call(parent,...args);};

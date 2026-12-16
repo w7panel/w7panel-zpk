@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -73,6 +74,7 @@ type HelmPack struct {
 	affinityTargets        []string
 	affinityError          error
 	Sidecars               []HelmSidecar
+	traditionToolChild     bool
 	sharedSidecarsDir      string
 	MicroAppPresentation   MicroAppPresentation
 }
@@ -87,7 +89,6 @@ type helmValuesOptions struct {
 }
 
 func NewHelmPack(manifest logic2.Manifest, subManifests []*logic2.Manifest, outputDir, chartVersion string, isSubFormula bool, sharedStorageTargetApp string) *HelmPack {
-	manifest.Application.Annotation = formulalogic.NormalizeArtifactAnnotations(manifest.Application.Annotation)
 	formulalogic.PopulateManifestStartParamsWithDependencyReleaseNames(&manifest)
 	subManifestMap := make(map[string]logic2.Manifest)
 	hasRoot := false
@@ -252,9 +253,10 @@ func (hc *HelmPack) PackToHelm() error {
 func withRegisterSite(manifest logic2.Manifest, enabled bool) logic2.Manifest {
 	manifest.Application.RegisterSite = enabled && manifest.Application.Type != logic2.GatewayPluginApp
 	annotations := make(map[string]interface{}, len(manifest.Application.Annotation)+1)
-	for key, value := range formulalogic.NormalizeArtifactAnnotations(manifest.Application.Annotation) {
+	for key, value := range manifest.Application.Annotation {
 		annotations[key] = value
 	}
+	delete(annotations, "w7.cc/inject-root-ca")
 	if manifest.Application.RegisterSite {
 		annotations["w7panel.com/inject-root-ca"] = "true"
 	} else {
@@ -291,6 +293,7 @@ func (hc *HelmPack) generateSubCharts(rootDir string) error {
 		child := NewHelmPack(subManifest, nil, rootDir, chartVersion, true, "")
 		child.affinityTargets = hc.affinityDependencies[subManifest.Application.Identifie]
 		child.sharedSidecarsDir = rootDir
+		child.traditionToolChild = hc.isTraditionToolChild(subManifest.Application.Identifie)
 		if subManifest.Application.Type != logic2.GatewayPluginApp {
 			child.Sidecars = append([]HelmSidecar(nil), hc.Sidecars...)
 		}
@@ -518,9 +521,6 @@ func storageValues(platform logic2.Platform) interface{} {
 
 func (hc *HelmPack) generateValuesYaml(rootDir string, options helmValuesOptions) error {
 	platform := options.platform
-	if hc.Manifest.Application.Annotation == nil {
-		hc.Manifest.Application.Annotation = make(map[string]interface{})
-	}
 	defaultPort := 0
 	for _, item := range hc.Manifest.Platform.ContainerV2s {
 		if defaultPort != 0 {
@@ -662,13 +662,42 @@ func preferredPodAffinityByGroupName(groupName string, identifies ...string) map
 }
 
 func (hc *HelmPack) getWorkloadValues(platform logic2.Platform) map[string]interface{} {
-	return map[string]interface{}{
+	values := map[string]interface{}{
 		"kind":           platform.Workload.Type,
 		"isDeployment":   platform.Workload.Type == logic2.K8sWorkloadTypeDeployment,
 		"isStatefulSet":  platform.Workload.Type == logic2.K8sWorkloadTypeStatefulSet,
 		"isDaemonSet":    platform.Workload.Type == logic2.K8sWorkloadTypeDaemonSet,
 		"updateStrategy": platform.Workload.UpdateStrategy,
 	}
+	if hc.traditionToolChild {
+		values["traditionTool"] = true
+	}
+	var rootfs []logic2.SysboxRootFS
+	switch hc.Manifest.Application.Type {
+	case logic2.TraditionApp:
+		if platform.Tradition != nil {
+			rootfs = platform.Tradition.RootFS
+		}
+	case logic2.SystemImageApp:
+		if platform.SystemImage != nil {
+			rootfs = platform.SystemImage.RootFS
+		}
+	case logic2.CloudDesktopApp:
+		if platform.CloudDesktop != nil {
+			rootfs = platform.CloudDesktop.RootFS
+		}
+	}
+	if len(rootfs) > 0 {
+		layers := slices.Clone(rootfs)
+		for i := range layers {
+			layer := &layers[i]
+			layer.Name = renderHelmValuesPlaceholders(layer.Name)
+			layer.VolumeName = renderHelmValuesPlaceholders(layer.VolumeName)
+			layer.Path = renderHelmValuesPlaceholders(layer.Path)
+		}
+		values["rootfs"] = layers
+	}
+	return values
 }
 
 func (hc *HelmPack) getVolumeClaimTemplateValues(platform logic2.Platform) []map[string]interface{} {
@@ -868,9 +897,6 @@ func renderHelmValuesPlaceholdersMap(values map[string]string) map[string]string
 // the chart generation boundary. Manifests can therefore store ${PARAM}
 // without embedding executable Helm template syntax in persisted content.
 func renderHelmValuesPlaceholdersInAnnotations(values map[string]interface{}) map[string]interface{} {
-	if len(values) == 0 {
-		return values
-	}
 	rendered := make(map[string]interface{}, len(values))
 	for key, value := range values {
 		// Application flags belong to AppGroup, not workload or Job Pods.
@@ -885,6 +911,8 @@ func renderHelmValuesPlaceholdersInAnnotations(values map[string]interface{}) ma
 	}
 	if value, ok := rendered["w7panel.com/inject-root-ca"]; ok {
 		rendered["w7.cc/inject-root-ca"] = value
+	} else if value, ok := rendered["w7.cc/inject-root-ca"]; ok {
+		rendered["w7panel.com/inject-root-ca"] = value
 	}
 	return rendered
 }

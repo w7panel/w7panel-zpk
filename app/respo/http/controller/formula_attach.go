@@ -152,13 +152,10 @@ func (c FormulaAttach) ManifestFiles(ctx *gin.Context) {
 	returnFileList := map[string]string{}
 	for index, val := range fileList {
 		if strings.HasSuffix(index, "manifest.yaml") {
-			tmpManifest := &logic2.Manifest{}
-			err = yaml.Unmarshal([]byte(val), tmpManifest)
+			tmpManifestV2, err := formulalogic.ParseFormulaManifest(val, nil)
 			if err != nil {
 				continue
 			}
-			tmpManifestV2 := logic2.ProcessManifestIdentify(*tmpManifest)
-			tmpManifestV2 = logic2.GetManifestV2(tmpManifestV2)
 			tmpContent, _ := yaml.Marshal(tmpManifestV2)
 			responseManifestMap := map[string]interface{}{}
 			_ = yaml.Unmarshal(tmpContent, &responseManifestMap)

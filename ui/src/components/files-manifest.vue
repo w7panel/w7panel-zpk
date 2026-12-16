@@ -1063,9 +1063,6 @@ export default {
             const manifest = this.savedManifestJSON || this.json || {};
             return JSON.parse(JSON.stringify(manifest));
         },
-        filterAnnotationsForType(annotation = {}, type = this.form.type) {
-            return manifestTypes.filterAnnotations(type, this, annotation);
-        },
         syncImageTypeConfig() {
             if (this.manifestType.hooks.configure) this.invokeManifestType('configure');
             else this.changeForm();
@@ -1081,8 +1078,6 @@ export default {
             if (!getManifestType(nextType).capabilities.storage) delete this.json.platform.storage;
             manifestTypes.transition(this, previousType, nextType);
             this.cleanupManifestSourceForType(previousType, nextType);
-            this.json.application.annotation = this.filterAnnotationsForType(
-                this.json.application.annotation || {}, nextType);
         },
         init(data) {
             if (!data) { return }
@@ -1160,11 +1155,6 @@ export default {
                     await this.saveFormulaTypeSetting();
                     await this.syncFormulaCategory(this.info?.tags || []);
                     this.changeForm();
-                    if (this.json.application) {
-                        this.json.application.annotation = this.filterAnnotationsForType(
-                            this.json.application.annotation || {},
-                        );
-                    }
                 } catch (error) {
                     messageError(error?.response?.data?.error || error?.message || '制品配置保存失败');
                     fail();
@@ -1172,6 +1162,7 @@ export default {
                 }
 
                 this.invokeManifestType('submit');
+                if (this.manifestType.runtimeKey) manifestTypes.saveRuntime(this);
                 if (this.manifestType.capabilities.startParams) {
                     this.json.platform.startParams = this.serializeStartParams();
                 }
@@ -1196,11 +1187,6 @@ export default {
             this.form.type = nextType;
             this.cleanupTypeSpecificManifest(previousType, nextType);
             this.syncApplicationBuiltInStartParams();
-            this.json.application = this.json.application || {};
-            this.json.application.annotation = this.filterAnnotationsForType(
-                this.json.application.annotation || {},
-                nextType,
-            );
             this.currentApplicationType = nextType;
             if (typeof this.manifestType.once === 'boolean') this.form.once = this.manifestType.once;
             if (this.manifestType.capabilities.settings) {
@@ -1235,6 +1221,7 @@ export default {
                 this.cleanupInactiveSysboxRuntime(j.platform);
             }
             this.invokeManifestType('apply');
+            manifestTypes.saveRuntime(this);
             this.syncSysboxDependency();
 
 

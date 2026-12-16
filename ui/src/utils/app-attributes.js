@@ -27,12 +27,9 @@ export function readAppAttributes(annotation = {}) {
 
 export function normalizeArtifactAnnotations(source) {
     const result = { ...source };
-    for (const name of ['inject-root-ca', 'nginx-gateway', 'nginx_vhost_template', 'tradition-tool-restart-revision',
-        'image_language', 'image_template', 'image_version', 'system_image_category']) {
-        const [key, legacy] = aliases(name);
-        if (legacy in result && !(key in result)) result[key] = result[legacy];
-        delete result[legacy];
-    }
+    const [key, legacy] = aliases('inject-root-ca');
+    if (legacy in result && !(key in result)) result[key] = result[legacy];
+    delete result[legacy];
     return result;
 }
 

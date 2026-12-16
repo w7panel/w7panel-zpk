@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/spf13/viper"
+	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 	batchv1 "k8s.io/api/batch/v1"
@@ -17,17 +18,34 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+// Feed legacy fixtures through the same loading boundary as the editor and publisher.
+func loadTraditionFixture(t *testing.T, raw commonlogic.Manifest) commonlogic.Manifest {
+	t.Helper()
+	data, err := yaml.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := formulalogic.ParseFormulaManifest(string(data), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Platform.Tradition == nil || m.Platform.Tradition.NginxVhostTemplate != raw.Application.Annotation["w7panel.com/nginx_vhost_template"] {
+		t.Fatal("legacy vhost template lost")
+	}
+	return *m
+}
+
 func TestTraditionAppAddsManagedShells(t *testing.T) {
 	manifest := commonlogic.Manifest{
 		Application: commonlogic.Application{
 			Type: commonlogic.TraditionApp,
 			Annotation: map[string]interface{}{
-				traditionNginxVhostAnnotation: "server { root {ROOT_DIR}; }",
+				"w7panel.com/nginx_vhost_template": "server { root {ROOT_DIR}; }",
 			},
 		},
 		Source: commonlogic.Source{Type: "zip", Url: "file://application.zip"},
 	}
-	options := NewHelmPack(manifest, nil, t.TempDir(), "0.1.0", false, "").traditionAppHelmValuesOptions()
+	options := NewHelmPack(loadTraditionFixture(t, manifest), nil, t.TempDir(), "0.1.0", false, "").traditionAppHelmValuesOptions()
 	if len(options.platform.Shells) != 4 {
 		t.Fatalf("managed shells = %#v, want code and NGINX install/uninstall jobs", options.platform.Shells)
 	}
@@ -173,8 +191,8 @@ func TestTraditionNginxVhostJobUsesFixedSiteManagerStorage(t *testing.T) {
 			Version:   "1.0.0",
 			Type:      commonlogic.TraditionApp,
 			Annotation: map[string]interface{}{
-				traditionNginxVhostAnnotation: nginxTemplate,
-				"w7panel.com/nginx-gateway":   "true",
+				"w7panel.com/nginx_vhost_template": nginxTemplate,
+				"w7panel.com/nginx-gateway":        "true",
 			},
 		},
 		Source: commonlogic.Source{Type: "zip", Url: "file://application.zip"},
@@ -195,13 +213,30 @@ func TestTraditionNginxVhostJobUsesFixedSiteManagerStorage(t *testing.T) {
 	}
 
 	outputDir := t.TempDir()
-	if err := PackManifestToHelm(parent, []*commonlogic.Manifest{child}, outputDir, false, ""); err != nil {
+	loaded := loadTraditionFixture(t, parent)
+	if len(loaded.Application.Annotation) != 0 || loaded.Platform.Tradition.NginxGateway == nil || !*loaded.Platform.Tradition.NginxGateway {
+		t.Fatalf("gateway settings were not moved to platform.tradition: %#v", loaded.Platform.Tradition)
+	}
+	if err := PackManifestToHelm(loaded, []*commonlogic.Manifest{child}, outputDir, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	chartDir := filepath.Join(outputDir, parent.Application.Identifie)
 	parentValues, err := os.ReadFile(filepath.Join(chartDir, "values.yaml"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	var values struct {
+		Tradition struct {
+			Site struct {
+				NginxVhostTemplate string `json:"nginxVhostTemplate"`
+			} `json:"site"`
+		} `json:"tradition"`
+	}
+	if err := yaml.Unmarshal(parentValues, &values); err != nil {
+		t.Fatal(err)
+	}
+	if values.Tradition.Site.NginxVhostTemplate != nginxTemplate || strings.Contains(string(parentValues), "nginx_vhost_template") || strings.Contains(string(parentValues), "nginx-gateway") {
+		t.Fatalf("NGINX settings must use tradition.site: %s", parentValues)
 	}
 	for _, expected := range []string{
 		"title: " + traditionCodeUninstallJobTitle,
@@ -219,6 +254,9 @@ func TestTraditionNginxVhostJobUsesFixedSiteManagerStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if strings.Contains(string(childValues), "tradition-tool-restart-revision") || len(child.Application.Annotation) != 0 {
+		t.Fatalf("tool revision must be generated only on the workload Pod: %s", childValues)
+	}
 	if strings.Contains(string(childValues), traditionNginxVhostJobTitle) {
 		t.Fatalf("NGINX configuration Job must keep the parent value context:\n%s", childValues)
 	}
@@ -230,6 +268,9 @@ func TestTraditionNginxVhostJobUsesFixedSiteManagerStorage(t *testing.T) {
 		t.Fatalf("helm template failed: %v\n%s", err, rendered)
 	}
 	renderedContent := string(rendered)
+	if strings.Count(renderedContent, "w7panel.com/tradition-tool-restart-revision:") != 1 || !strings.Contains(renderedContent, `w7panel.com/tradition-tool-restart-revision: "1"`) {
+		t.Fatalf("expected a single tool restart revision on the generated Pod: %s", renderedContent)
+	}
 	expectedConfig := "server { root /www/wwwroot; fastcgi_pass php-env-instance.default.svc.cluster.local:9000; fastcgi_param SCRIPT_FILENAME /www/wwwroot/index.php; }"
 	for _, expected := range []string{
 		`rm -rf -- \"$code_install_path\"`,

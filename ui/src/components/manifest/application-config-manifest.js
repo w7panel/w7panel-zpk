@@ -38,7 +38,7 @@ export const applicationConfigManifestWatch = {
 export const applicationConfigManifestMethods = {
     initApplicationConfig(platform = {}) {
         if (getManifestType(this.form.type).capabilities.sysbox) {
-            const command = platform?.['container-v2']?.[0]?.command;
+            const command = platform?.['container-v2']?.find(item => !item.isInitContainer)?.command;
             this.form.cmd = Array.isArray(command) && command.length
                 ? command.map(item => String(item))
                 : [''];

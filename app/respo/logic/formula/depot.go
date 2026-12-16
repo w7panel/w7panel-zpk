@@ -251,12 +251,11 @@ func (self *Depot) GetFormula(name string, version string, user *entity.Registry
 	}
 	//load all manifest
 	list, _ := self.GetManifestFileList(result)
-	rootManifest, err := self.parseFormulaManifestFile(list["manifest.yaml"])
+	rootManifest, err := ParseFormulaManifest(list["manifest.yaml"], result)
 	if err != nil {
 		return nil, err
 	}
 	rootManifest.Application.Version = result.Version
-	result.ApplyBaseInfo(rootManifest)
 	result.Manifest = rootManifest
 	result.AllManifest = append(result.AllManifest, rootManifest)
 
@@ -264,7 +263,7 @@ func (self *Depot) GetFormula(name string, version string, user *entity.Registry
 		if key == "manifest.yaml" {
 			continue
 		}
-		manifestRow, err := self.parseFormulaManifestFile(value)
+		manifestRow, err := ParseFormulaManifest(value, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -329,7 +328,7 @@ func (self *Depot) FormulaInstallOnlyOnce(row *entity.Formula) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	manifest, err := self.parseFormulaManifestFile(string(content))
+	manifest, err := ParseFormulaManifest(string(content), nil)
 	if err != nil {
 		return false, err
 	}
@@ -337,14 +336,15 @@ func (self *Depot) FormulaInstallOnlyOnce(row *entity.Formula) (bool, error) {
 	return formula.GetBaseInfo().InstallOnlyOnce, nil
 }
 
-func (self *Depot) parseFormulaManifestFile(content string) (*logic.Manifest, error) {
+// ParseFormulaManifest loads the same representation for editing and packaging.
+// Only the root manifest inherits the formula's shared settings.
+func ParseFormulaManifest(content string, root *Formula) (*logic.Manifest, error) {
 	manifest := &logic.Manifest{}
 	if err := yaml.Unmarshal([]byte(content), manifest); err != nil {
 		return nil, err
 	}
 	result := logic.ProcessManifestIdentify(*manifest)
-	result = logic.GetManifestV2(result)
-	return &result, nil
+	return loadManifest(logic.GetManifestV2(result), root)
 }
 
 func (self *Depot) applyChildManifestVersion(root, child *logic.Manifest, formulaVersion string) {

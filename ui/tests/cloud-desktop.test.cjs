@@ -11,7 +11,7 @@ for (const file of ['tradition-manifest.js', 'system-image-manifest.js', 'cloud-
     vm.runInNewContext(source.replace(/^import[\s\S]*?;\n/gm, '').replace(/export /g, ''), context);
 }
 const componentSource = fs.readFileSync(path.join(__dirname, '../src/components/files-manifest.vue'), 'utf8');
-const routingSource = componentSource.slice(componentSource.indexOf('        filterAnnotationsForType('), componentSource.indexOf('        init(data)'));
+const routingSource = componentSource.slice(componentSource.indexOf('        syncImageTypeConfig('), componentSource.indexOf('        init(data)'));
 vm.runInNewContext(`const typeRoutingMethods = { ${routingSource} };`, context);
 vm.runInNewContext('module.exports = { withCloudDesktopRuntime, cloudDesktopFormDefaults, systemImageFormDefaults, traditionFormDefaults, manifestSourceState, manifestSourceMethods, manifestMetadataMethods, cloudDesktopManifestMethods, systemImageManifestMethods, traditionManifestMethods, typeRoutingMethods, applicationConfigManifestMethods, startParamsManifestMethods };', context);
 const api = context.module.exports;
@@ -47,7 +47,7 @@ function editor() {
 test('cloud desktop retains user-defined containers, environment, ports, commands and volumes', () => {
     const source = platformFixture();
     const snapshot = JSON.stringify(source);
-    const result = api.withCloudDesktopRuntime(source, {}, 'demo-desktop', 'other:{version}');
+    const result = api.withCloudDesktopRuntime(source, 'demo-desktop', 'other:{version}');
     const main = result.platform['container-v2'][1];
     assert.deepEqual(plain(main), {
         ...source['container-v2'][1],
@@ -57,7 +57,8 @@ test('cloud desktop retains user-defined containers, environment, ports, command
     assert.deepEqual(plain(result.platform.volumes.find(v => v.name === 'custom-shm')), source.volumes[0]);
     assert.equal(result.platform.runtimeClassName, 'sysbox-runc');
     assert.equal(result.platform.hostUsers, false);
-    assert.equal(JSON.parse(result.annotations['sysbox/rootfs-rw-layer'])[0].name, 'desktop');
+    assert.equal(result.annotations, undefined);
+    assert.equal(result.rootfs[0].name, 'desktop');
     assert.equal(JSON.stringify(source), snapshot);
 });
 
@@ -97,12 +98,13 @@ test('save and reload retain authored ingress, menu, frontend and authentication
     state.json.bindings = [{ name: 'founder', load_mode: 'iframe', backend_config: { type: 'external', backend_url: 'http://custom.example/desktop' }, menu: [{ title: '用户菜单', do: 'home' }] }];
     state.json.web = { type: 'zip', url: 'file:///Storage/custom.zip' };
     state.applyCloudDesktopManifest();
-    state.json.application.annotation = state.filterCloudDesktopAnnotations(state.json.application.annotation);
+    assert.deepEqual(plain(state.json.platform.cloudDesktop.imageVersions), ['v1', 'v2']);
+    assert.equal(state.json.application.annotation?.['w7panel.com/image_version'], undefined);
     state.json.platform.startParams = state.serializeStartParams();
     const saved = plain(state.json);
     const reopened = editor();
     reopened.json = saved;
-    reopened.applyCloudDesktopAnnotationForm(saved.application.annotation);
+    reopened.form.cloudDesktopVersions = [];
     reopened.initCloudDesktopManifest(saved.platform);
     reopened.initApplicationConfig(saved.platform);
     reopened.form.startParams = saved.platform.startParams;
@@ -135,27 +137,27 @@ test('start-parameter-only submit retains imported desktop fields and attachment
     assert.equal(source.platform.startParams[0].values_text, 'old');
 });
 
-test('annotation routing preserves desktop version and rootfs without retaining other type settings', () => {
-    const state = editor();
-    Object.assign(state, api.typeRoutingMethods, {
-        filterTraditionAnnotations: api.traditionManifestMethods.filterTraditionAnnotations,
-        filterSystemImageAnnotations: api.systemImageManifestMethods.filterSystemImageAnnotations,
-        filterGatewayPluginAnnotations: value => value,
-    });
-    const source = {
-        'w7panel.com/image_version': 'v1,v2',
-        'w7panel.com/system_image_category': 'operating-system',
-        'sysbox/rootfs-rw-layer': 'desktop-rootfs',
-        'w7.cc/system-reboot-restore': 'true',
-        'custom/keep': 'yes',
-    };
-    const result = state.filterAnnotationsForType(source);
-    assert.equal(result['w7panel.com/image_version'], 'v1,v2');
-    assert.equal(result['sysbox/rootfs-rw-layer'], 'desktop-rootfs');
-    assert.equal(result['w7panel.com/system_image_category'], undefined);
-    assert.equal(result['w7.cc/system-reboot-restore'], undefined);
-    assert.equal(result['custom/keep'], 'yes');
-    assert.equal(source['w7panel.com/system_image_category'], 'operating-system');
+test('desktop version and rootfs stay on platform and shared settings survive a type switch', async () => {
+    const state = switchingEditor();
+    const annotation = { 'w7panel.com/core-app': 'true', 'custom/keep': 'yes' };
+    state.json.application.annotation = { ...annotation };
+    state.json.platform = platformFixture();
+    state.applyCloudDesktopManifest();
+    assert.deepEqual(plain(state.json.platform.cloudDesktop.imageVersions), ['v1', 'v2']);
+    assert.equal(state.json.platform.cloudDesktop.rootfs[0].name, 'desktop');
+    assert.deepEqual(state.json.application.annotation, annotation);
+    const baseInfo = { once: true, annotation: { 'custom/base': 'keep' } };
+    state.identifie = 'demo-desktop';
+    state.loadFormulaSetting = async () => baseInfo;
+    state.shouldSaveFormulaTypeSetting = api.manifestMetadataMethods.shouldSaveFormulaTypeSetting;
+    let saved;
+    context.myAxios = { post: async (url, data) => { assert.equal(url, '/respo/setting/set'); saved = plain(data.base_info); } };
+    await api.manifestMetadataMethods.saveFormulaTypeSetting.call(state);
+    assert.deepEqual(saved, { ...baseInfo, once: false });
+    assert.equal(baseInfo.once, true);
+    state.cleanupTypeSpecificManifest('cloud-desktop', 'system-image');
+    assert.equal(state.json.platform.cloudDesktop, undefined);
+    assert.deepEqual(state.json.application.annotation, annotation);
 });
 
 test('leaving desktop cleans its runtime and entering desktop clears incompatible configuration', () => {
@@ -203,7 +205,6 @@ function switchingEditor() {
     const state = editor();
     Object.assign(state, api.systemImageManifestMethods, api.traditionManifestMethods,
         api.manifestSourceMethods, api.typeRoutingMethods, api.manifestSourceState(), {
-            filterGatewayPluginAnnotations: value => value,
             cleanupAppPluginType() {}, cleanupHelmType() {}, cleanupGatewayPluginType() {},
         });
     Object.assign(state.form, api.systemImageFormDefaults(), api.traditionFormDefaults(), {

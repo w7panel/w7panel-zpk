@@ -53,22 +53,21 @@ test('a new module registered once participates in the real editor lifecycle and
         type: 'test-runtime', label: '测试运行环境', category: '测试分类', once: false,
         formDefaults: () => ({ testImage: '' }),
         configuration: { title: '测试运行配置', fields: [{ key: 'testImage', label: '镜像地址' }] },
-        annotationKeys: ['test/runtime'],
+        runtimeKey: 'testRuntime',
         capabilities: { source: false, frontend: false, domain: false },
         hooks: {
             init(c, manifest) { calls.push('init'); c.form.testImage = manifest.platform?.testRuntime?.image || ''; },
-            apply(c) { calls.push('apply'); c.json.platform.testRuntime = { image: c.form.testImage }; },
-            annotations(c, annotations) { return { ...annotations, 'test/runtime': c.form.testImage }; },
+            apply() { calls.push('apply'); },
+            runtimeConfig(c) { return { image: c.form.testImage }; },
             startParams(c) { c.form.startParams = c.form.startParams.filter(param => param.name !== 'TEST_IMAGE');
                 c.form.startParams.push({ name: 'TEST_IMAGE', type: 'text', values_text: c.form.testImage }); },
             isBuiltInParam(c, name) { return name === 'TEST_IMAGE'; },
-            cleanup(c, previous) { if (previous === 'test-runtime') delete c.json.platform.testRuntime; },
             validate(c) { return c.form.testImage ? '' : '镜像不能为空'; },
             submit() { calls.push('submit'); },
         },
     });
     const editor = loadEditor(globals);
-    editor.init('application:\n  type: test-runtime\n  identifie: demo-desktop\nplatform:\n  testRuntime:\n    image: example:v1\n');
+    editor.init('application:\n  type: test-runtime\n  annotation:\n    custom/keep: value\n  identifie: demo-desktop\nplatform:\n  testRuntime:\n    image: example:v1\n');
     assert.equal(editor.manifestTypeOptions.some(type => type.type === 'test-runtime'), true);
     assert.equal(editor.getDefaultTypeCategoryName(), '测试分类');
     assert.equal(editor.form.once, false);
@@ -78,7 +77,7 @@ test('a new module registered once participates in the real editor lifecycle and
     assert.equal(editor.json.platform.testRuntime.image, 'example:v2');
     assert.equal(editor.json.platform.startParams.find(param => param.name === 'TEST_IMAGE').values_text, 'example:v2');
     assert.equal(editor.isBuiltInStartParam({ name: 'TEST_IMAGE' }), true);
-    assert.equal(editor.filterAnnotationsForType({ 'custom/keep': 'yes' })['test/runtime'], 'example:v2');
+    assert.deepEqual(plain(editor.json.application.annotation), { 'custom/keep': 'value' });
     assert.equal(editor.invokeManifestType('validate'), '');
     editor.$refs = { formref: { validate: callback => callback() } };
     const saved = await new Promise((resolve, reject) => {
@@ -86,11 +85,11 @@ test('a new module registered once participates in the real editor lifecycle and
         editor.submit({}, () => {}, () => reject(new Error('submit failed')));
     });
     assert.equal(saved.platform.testRuntime.image, 'example:v2');
-    assert.equal(saved.application.annotation['test/runtime'], 'example:v2');
+    assert.deepEqual(saved.application.annotation, { 'custom/keep': 'value' });
     editor.applyFormTypeChange('test-runtime', 'docker');
     assert.equal(editor.json.platform.testRuntime, undefined);
     assert.equal(editor.form.testImage, '');
-    assert.equal(editor.filterAnnotationsForType({ 'test/runtime': 'old', 'custom/keep': 'yes' })['test/runtime'], undefined);
+    assert.deepEqual(plain(editor.json.application.annotation), { 'custom/keep': 'value' });
     editor.applyFormTypeChange('docker', 'test-runtime');
     assert.equal(editor.form.testImage, '');
     assert.equal(editor.invokeManifestType('validate'), '镜像不能为空');
@@ -103,22 +102,26 @@ test('registered form defaults are fresh for each editor and unknown imported an
     const second = manifestTypes.collect('formDefaults');
     first.cloudDesktopVersions.push('changed');
     assert.deepEqual(plain(second.cloudDesktopVersions), []);
-    assert.deepEqual(plain(manifestTypes.filterAnnotations('unknown', {}, { 'external/field': 'keep' })), { 'external/field': 'keep' });
+    const editor = loadEditor(registryGlobals());
+    editor.init('application:\n  type: unknown\n  annotation:\n    external/field: keep\nplatform: {}\n');
+    editor.changeForm();
+    assert.deepEqual(plain(editor.json.application.annotation), { 'external/field': 'keep' });
 });
 
 const fixtures = [
     { type: 'docker', platform: { 'container-v2': [{ name: 'web', image: 'nginx:1', ports: [{ containerPort: 8080 }] }] },
         verify: editor => assert.equal(editor.json.platform['container-v2'][0].ports[0].containerPort, 8080) },
-    { type: 'system-image', annotation: { 'w7panel.com/image_version': '24.04' },
-        platform: { 'container-v2': [{ name: 'system', image: 'ubuntu:{version}', command: ['/sbin/init'] }] },
+    { type: 'system-image',
+        platform: { systemImage: { imageVersions: ['24.04'] }, 'container-v2': [{ name: 'system', image: 'ubuntu:{version}', command: ['/sbin/init'] }] },
         verify: editor => { assert.equal(editor.json.platform.runtimeClassName, 'sysbox-runc');
             assert.equal(editor.json.platform['container-v2'][0].command[0], '/sbin/init'); } },
-    { type: 'cloud-desktop', annotation: { 'w7panel.com/image_version': 'v1' },
-        platform: { 'container-v2': [{ name: 'desktop', image: 'desktop:{version}', ports: [{ containerPort: 6901 }] }] },
+    { type: 'cloud-desktop',
+        platform: { cloudDesktop: { imageVersions: ['v1'] }, 'container-v2': [{ name: 'desktop', image: 'desktop:{version}', ports: [{ containerPort: 6901 }] }] },
         verify: editor => { assert.equal(editor.json.platform['container-v2'][0].ports[0].containerPort, 6901);
             assert.equal(editor.form.cloudDesktopVersions[0], 'v1'); assert.equal(editor.form.systemImageVersions.length, 0); } },
-    { type: 'tradition', annotation: { 'w7panel.com/image_language': 'php', 'w7panel.com/image_template': 'php:{version}', 'w7panel.com/image_version': '8.3' },
-        platform: {}, verify: editor => { assert.equal(editor.form.traditionImageVersion[0], '8.3');
+    { type: 'tradition',
+        platform: { tradition: { imageLanguage: 'php', imageVersions: ['8.3'] }, 'container-v2': [{ name: 'main', image: 'php:{version}' }] },
+        verify: editor => { assert.equal(editor.form.traditionImageVersion[0], '8.3');
             assert.equal(editor.json.platform.runtimeClassName, 'sysbox-runc-lite'); } },
     { type: 'app-plugin', platform: { plugin: { traditionName: 'demo-php', traditionVersion: '8.3' } },
         verify: editor => assert.equal(editor.json.platform.plugin.traditionName, 'demo-php') },
@@ -136,13 +139,86 @@ for (const fixture of fixtures) {
         const globals = registryGlobals();
         const editor = loadEditor(globals);
         const yaml = require('../node_modules/js-yaml');
-        editor.init(yaml.dump({ application: { type: fixture.type, identifie: 'demo-runtime', annotation: fixture.annotation || {} }, platform: fixture.platform }));
+        editor.init(yaml.dump({ application: { type: fixture.type, identifie: 'demo-runtime', annotation: { 'custom/key': 'keep' } }, platform: fixture.platform }));
         editor.changeForm();
-        editor.json.application.annotation = editor.filterAnnotationsForType(editor.json.application.annotation);
         editor.invokeManifestType('submit');
+        globals.manifestTypes.saveRuntime(editor);
+        assert.deepEqual(plain(editor.json.application.annotation), { 'custom/key': 'keep' });
         fixture.verify(editor);
         const reopened = loadEditor(globals);
         reopened.init(yaml.dump(editor.json));
         fixture.verify(reopened);
+    });
+}
+
+for (const [type, key] of [['tradition', 'tradition'], ['system-image', 'systemImage'], ['cloud-desktop', 'cloudDesktop']]) {
+    test(type + ': save normalized runtime config separately from shared annotations', async () => {
+        const yaml = require('../node_modules/js-yaml');
+        const editor = loadEditor(registryGlobals());
+        const annotation = { 'w7panel.com/core-app': 'true', 'custom/key': 'keep' };
+        const platform = { 'container-v2': [
+            { name: 'init', isInitContainer: true, image: 'prepare:v1' },
+            { name: 'main', image: 'runtime:{version}' },
+        ] };
+        platform[key] = { imageVersions: ['01', '02'] };
+        if (type === 'system-image') platform.systemImage.category = 'enterprise-app';
+        if (type === 'tradition') platform.tradition = { ...platform.tradition, imageLanguage: 'php', nginxGateway: false, plugins: [{ identifie: 'demo-plugin', name: 'Plugin', goodsId: 2 }] };
+        editor.init(yaml.dump({ application: { type, identifie: 'demo-main', annotation }, platform }));
+        editor.$refs = { formref: { validate: callback => callback() } };
+        const saved = await new Promise((resolve, reject) => {
+            editor.$emit = (event, manifest, content) => { if (event === 'complete') resolve(yaml.load(content)); };
+            editor.submit({}, () => {}, () => reject(new Error('submit failed')));
+        });
+        assert.deepEqual(saved.application.annotation, annotation);
+        assert.deepEqual(saved.platform[key].imageVersions, ['01', '02']);
+        assert.equal(saved.platform[key].rootfs[0].name, 'main');
+        assert.equal(saved.platform[key].imageTemplate, undefined);
+        assert.deepEqual(saved.platform['container-v2'].map(item => item.image), ['prepare:v1', 'runtime:{version}']);
+        if (type === 'tradition') {
+            assert.equal(saved.platform.tradition.imageLanguage, 'php');
+            assert.equal(saved.platform.tradition.nginxGateway, false);
+            assert.equal(saved.platform.tradition.plugins[0].identifie, 'demo-plugin');
+        }
+        if (type === 'system-image') assert.equal(saved.platform.systemImage.category, 'enterprise-app');
+        const reopened = loadEditor(registryGlobals());
+        reopened.init(yaml.dump(saved));
+        reopened.applyFormulaSetting({ annotation: { 'w7panel.com/image_version': 'stale', 'w7.cc/nginx-gateway': 'true' } });
+        reopened.changeForm();
+        assert.deepEqual(plain(reopened.json.platform[key]), saved.platform[key]);
+        reopened.applyFormTypeChange(type, 'docker');
+        assert.equal(reopened.json.platform[key], undefined);
+        assert.equal(reopened.json.application.annotation['custom/key'], 'keep');
+    });
+}
+
+for (const [type, key, config] of [
+    ['gateway-plugin', 'gatewayPlugin', {
+        category: 'auth', supports: { global: false, rule: true }, defaultEnabled: false,
+        runtime: { driver: 'higress-wasm/v1', config: { url: 'oci://example.org/demo', phase: 'AUTHN', priority: 10 } },
+        defaultConfig: { mode: 'local' }, configSchema: { type: 'object' },
+    }],
+    ['app-plugin', 'plugin', {
+        traditionName: 'demo-php', traditionVersion: '8.3', traditionLanguage: 'php', traditionImageTemplate: 'php:{version}',
+    }],
+]) {
+    test(type + ': platform settings stay separate from generic annotations', async () => {
+        const editor = loadEditor(registryGlobals());
+        const yaml = require('../node_modules/js-yaml');
+        const keep = { 'w7.cc/plugin-custom': 'keep', 'example.org/image_version': 'custom' };
+        editor.init(yaml.dump({ application: { type, identifie: 'demo-plugin', annotation: keep }, platform: { [key]: config } }));
+        editor.$refs = { formref: { validate: callback => callback() } };
+        const saved = await new Promise((resolve, reject) => {
+            editor.$emit = (event, manifest, content) => { if (event === 'complete') resolve(yaml.load(content)); };
+            editor.submit({}, () => {}, () => reject(new Error('submit failed')));
+        });
+        assert.deepEqual(saved.application.annotation, keep);
+        assert.deepEqual(saved.platform[key], config);
+        assert.equal(saved.platform['container-v2'], undefined);
+        const reopened = loadEditor(registryGlobals());
+        reopened.init(yaml.dump(saved));
+        reopened.changeForm();
+        assert.deepEqual(plain(reopened.json.platform[key]), config);
+        reopened.applyFormTypeChange(type, 'docker');
+        assert.equal(reopened.json.platform[key], undefined);
     });
 }

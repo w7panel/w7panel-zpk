@@ -246,6 +246,7 @@ export const appPluginManifestMethods = {
 export const appPluginManifestType = {
     type: 'app-plugin', label: '应用插件', category: '应用插件',
     formDefaults: appPluginFormDefaults, state: appPluginManifestState, methods: appPluginManifestMethods,
+    runtimeKey: 'plugin',
     sharedFormFields: ['traditionImageTemplate'],
     capabilities: { frontend: false, domain: false, applicationConfig: false },
     hooks: {

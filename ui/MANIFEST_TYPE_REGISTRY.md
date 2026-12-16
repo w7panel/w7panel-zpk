@@ -53,7 +53,7 @@ export const exampleManifestType = {
 | `formDefaults`、`state` | 每个编辑器实例的表单默认值、组件状态工厂；数组和对象须重新创建 |
 | `rules` | 接收编辑器实例并返回 Arco 表单规则；仅校验本类型的字段 |
 | `methods`、`computed`、`watch` | 既有 Vue Options API 扩展；命名使用类型前缀，watch 内自行判断当前类型 |
-| `annotationKeys`、`annotationPrefixes` | 本类型拥有的注解；过滤时保留当前类型字段及未知自定义字段，删除其他已注册类型的字段 |
+| `runtimeKey` | 当前版本在 `platform` 下的配置键。切换类型时清理该段。`runtimeConfig(c)` 可返回待合并字段，已有的 `apply` 也可直接写入配置 |
 | `configuration` | 通用表单声明：title、noticeTitle、notice、fields |
 | `configurationComponent` | 复杂表单组件，接收 `editor`，通过 `change` 事件同步 manifest |
 | `hooks` | 本类型生命周期，所有钩子首参均为编辑器实例 |
@@ -70,10 +70,10 @@ export const exampleManifestType = {
 
 ## 生命周期
 
-1. 加载：解析 YAML → 公共元数据 → 当前类型 `init(c, manifest)` → 附件、容器、脚本、参数及依赖初始化。参数初始化调用 `initStartParams`，内置参数同步调用 `startParams`。组件初次创建或 data 重新加载后调用 `ready`，按能力加载设置并调用 `settings(c, annotations)`。
-2. 编辑：当前类型 `configure`（如有）负责界面联动；`changeForm` 调用当前类型 `apply`，再同步公共参数、依赖与脚本。`annotations` 可更新本类型注解，`sourceChanged` 处理源码附件变化，`containerConfigured` 处理容器配置回填。
-3. 切换：用户确认后，旧类型 `dispose` → 旧类型与新类型各自 `cleanup(c, previous, next)` → 重置双方表单默认值 → 清理声明的运行状态、附件及其他类型注解 → 新类型 `enter`、`configure` → 公共同步。cleanup 只能清理自身拥有的配置，不能枚举其他类型。
-4. 提交：表单规则 → `validate` → 依赖同步、设置及分类保存 → changeForm、注解过滤 → `submit` → 参数序列化 → complete 事件。validate 返回错误字符串，成功返回空字符串。validate/apply/configure/submit 等序列化钩子同步执行；ready/enter 可发起异步加载，必须防止过期响应写回。
+1. 加载：解析 YAML → 公共元数据 → 当前类型 `init(c, manifest)` → 附件、容器、脚本、参数及依赖初始化。参数初始化调用 `initStartParams`，内置参数同步调用 `startParams`。组件初次创建或 data 重新加载后调用 `ready`，按能力加载设置。旧注解由 ZPK 后端加载 manifest 时统一转换，编辑器只从 platform 初始化类型配置，BaseInfo 不再回填运行参数。
+2. 编辑：当前类型 `configure`（如有）负责界面联动；`changeForm` 调用当前类型 `apply`，再同步公共参数、依赖与脚本。声明 `runtimeKey` 的类型在 apply 和 submit 后将运行配置写入 `platform`。类型模块不读取、生成或过滤 `application.annotation`，通用属性与自定义注解由基础信息编辑器维护。主容器镜像保存在 container-v2 的首个非初始化容器，`sourceChanged` 处理源码附件变化，`containerConfigured` 处理容器配置回填。
+3. 切换：用户确认后，清理旧类型的 `platform[runtimeKey]` → 旧类型 `dispose` → 旧类型与新类型各自 `cleanup(c, previous, next)` → 重置双方表单默认值 → 清理声明的运行状态及附件 → 新类型 `enter`、`configure` → 公共同步。cleanup 只能清理自身拥有的配置，不能枚举其他类型。
+4. 提交：表单规则 → `validate` → 依赖同步、设置及分类保存 → `changeForm` → `submit` → 合并类型配置 → 参数序列化 → complete 事件。validate 返回错误字符串，成功返回空字符串。validate/apply/configure/submit 等序列化钩子同步执行；ready/enter 可发起异步加载，必须防止过期响应写回。
 5. 卸载：调用注册类型的 `dispose`，释放该模块持有的定时器或请求状态，dispose 应可重复调用。
 
 其他钩子包括 `isBuiltInParam(c, name)`、`requiresSysbox(c)`、`validateContainer(c)`。未知类型沿用通用能力，不调用某个已注册类型的专属钩子。`startParamsOnly` 始终克隆原 manifest，仅替换参数；`pureManifest` 不保存制品级设置。
@@ -82,7 +82,7 @@ export const exampleManifestType = {
 
 ## 验证
 
-`tests/ui/manifest-type-registry.test.cjs` 通过真实编辑器模块验证新增类型只注册一次即可加载、编辑、同步参数、切换和清理，并覆盖内置类型保存重开及注册冲突。新增类型应补充本类型保存重开、切换清理、异步响应和局部参数编辑的相关用例。
+`tests/manifest-type-registry.test.cjs` 通过真实编辑器模块验证新增类型只注册一次即可加载、编辑、同步参数、切换和清理，并覆盖内置类型保存重开及注册冲突。新增类型应补充本类型保存重开、切换清理、异步响应和局部参数编辑的相关用例。
 
 在 `ui/` 目录执行：
 

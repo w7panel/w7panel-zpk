@@ -41,6 +41,34 @@ func (self *Depot) Copy(src *Formula, dest *Formula) error {
 	return err
 }
 
+// Prepare the archive copy without applying response-only menu/index normalization.
+// Preserve the original YAML when no BaseInfo or type conversion is needed.
+func prepareOCIManifests(files map[string]string, formula *Formula) error {
+	for name, content := range files {
+		var root *Formula
+		if name == "manifest.yaml" && formula.Setting != nil && formula.Setting.BaseInfo != nil {
+			root = formula
+		}
+		var raw logic.Manifest
+		if err := yaml.Unmarshal([]byte(content), &raw); err != nil {
+			return err
+		}
+		manifest, err := loadManifest(logic.GetManifestV2(raw), root)
+		if err != nil {
+			return err
+		}
+		if root == nil && len(raw.Application.Annotation) == len(manifest.Application.Annotation) {
+			continue
+		}
+		data, err := yaml.Marshal(manifest)
+		if err != nil {
+			return err
+		}
+		files[name] = string(data)
+	}
+	return nil
+}
+
 func (self *Depot) packToOci(formula *Formula) error {
 	slog.Info("开始打包项目:", "info", formula)
 	remoteOci, err := logic.GetDefaultRemoteOci(logic.GetFormulaOciName(formula.Name))
@@ -62,19 +90,8 @@ func (self *Depot) packToOci(formula *Formula) error {
 	if err != nil {
 		return err
 	}
-	if formula.Setting != nil && formula.Setting.BaseInfo != nil {
-		if manifestContent, exists := fileList["manifest.yaml"]; exists {
-			manifest := &logic.Manifest{}
-			if err = yaml.Unmarshal([]byte(manifestContent), manifest); err != nil {
-				return err
-			}
-			formula.ApplyBaseInfo(manifest)
-			content, marshalErr := yaml.Marshal(manifest)
-			if marshalErr != nil {
-				return marshalErr
-			}
-			fileList["manifest.yaml"] = string(content)
-		}
+	if err := prepareOCIManifests(fileList, formula); err != nil {
+		return err
 	}
 	slog.Info("打包 filelist 文件", "name", formula.Name, "filelist", fileList, "err", err)
 	fileListDescriptors, err := logic.PackFileListToOci(fileList)

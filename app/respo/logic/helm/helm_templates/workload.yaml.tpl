@@ -2,7 +2,7 @@
 {{- $resourceLimits := include "common.installResourceLimits" . | fromJson -}}
 {{- $rootCtx := dict "Values" (deepCopy .Values) "Chart" .Chart "Release" .Release "Capabilities" .Capabilities "Template" .Template "Files" .Files "Subcharts" .Subcharts -}}
 
-{{/* 传统应用和系统镜像的镜像版本切换处理：升级时保留运行中的 IMAGE_VERSION，
+{{/* 传统应用、系统镜像和轻云桌面的镜像版本切换处理：升级时保留运行中的 IMAGE_VERSION，
 让镜像、环境变量及 rootfs 路径使用同一版本；仅修改当前 Workload 的 Values 副本。 */}}
 {{- $runtimeImageVersion := include "common.resolveRuntimeImageVersion" . | trim -}}
 {{- if and (.Values.preserveRuntimeConfig | default false) $runtimeImageVersion -}}
@@ -44,6 +44,19 @@ spec:
   template:
     metadata:
       {{- $podAnnotations := include "w7panel.podAnnotations" $rootCtx | fromYaml | default dict }}
+      {{- if .Values.workload.traditionTool }}
+        {{- $_ := set $podAnnotations "w7panel.com/tradition-tool-restart-revision" (toString .Release.Revision) }}
+      {{- end }}
+      {{- with $rootCtx.Values.workload.rootfs }}
+        {{- range $layer := . }}
+          {{- range $key, $value := $layer }}
+            {{- if kindIs "string" $value }}
+              {{- $_ := set $layer $key (tpl $value $rootCtx) }}
+            {{- end }}
+          {{- end }}
+        {{- end }}
+        {{- $_ := merge $podAnnotations (dict "sysbox/rootfs-rw-layer" (mustToJson .)) }}
+      {{- end }}
       {{- if $resourceLimits.bandwidth }}
         {{- $_ := set $podAnnotations "kubernetes.io/ingress-bandwidth" $resourceLimits.bandwidth }}
         {{- $_ := set $podAnnotations "kubernetes.io/egress-bandwidth" $resourceLimits.bandwidth }}

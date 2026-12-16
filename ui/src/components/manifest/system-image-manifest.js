@@ -1,11 +1,4 @@
-import { normalizeArtifactAnnotations } from '@/utils/app-attributes';
 export const systemImageRootfsVolumeName = 'system-rootfs';
-
-export const systemImageAnnotationKeys = Object.freeze({
-    category: 'w7panel.com/system_image_category',
-    versions: 'w7panel.com/image_version',
-    rootfs: 'sysbox/rootfs-rw-layer',
-});
 
 const systemImageBuiltInStartParamNames = Object.freeze([
     'IMAGE_VERSION',
@@ -28,7 +21,7 @@ export function withSystemImageStartParams(startParams = [], versions = []) {
     ];
 }
 
-export function systemImageRootfsAnnotation(
+export function systemImageRootfs(
     applicationIdentifie = '',
     containerName = '',
 ) {
@@ -36,33 +29,31 @@ export function systemImageRootfsAnnotation(
     const identifie = String(applicationIdentifie || '').trim()
         .replace(/[^A-Za-z0-9._-]+/g, '-')
         .replace(/^-+|-+$/g, '');
-    if (!name || !identifie) return '';
+    if (!name || !identifie) return [];
     const imageVersion = '${IMAGE_VERSION}';
     const releaseName = '${RELEASE_NAME}';
     const rootfsPathName = `${identifie}-${imageVersion}`;
-    return JSON.stringify([{
+    return [{
         name,
         volumeName: systemImageRootfsVolumeName,
         path: `${systemImageRootfsVolumeName}/${releaseName}/${rootfsPathName}/system`,
         persistentSpecialMounts: true,
-    }]);
+    }];
 }
 
 export function withSystemImageRuntime(
     platform = {},
-    sourceAnnotations = {},
     applicationIdentifie = '',
     imageTemplate = '',
     command = [],
 ) {
     const nextPlatform = { ...(platform || {}) };
-    const annotations = { ...(sourceAnnotations || {}) };
     delete nextPlatform.container;
 
     const containers = Array.isArray(nextPlatform['container-v2'])
         ? nextPlatform['container-v2'].map(container => ({ ...container }))
         : [];
-    if (!containers.length) {
+    if (!containers.some(item => !item.isInitContainer)) {
         containers.push({
             name: applicationIdentifie || 'system-image',
             image: '',
@@ -70,7 +61,7 @@ export function withSystemImageRuntime(
         });
     }
 
-    const mainContainer = containers[0];
+    const mainContainer = containers.find(item => !item.isInitContainer);
     mainContainer.image = String(imageTemplate || '').trim();
     const normalizedCommand = (command || [])
         .map(item => String(item || '').trim())
@@ -92,12 +83,8 @@ export function withSystemImageRuntime(
         persistentVolumeClaim: { claimName: '' },
     }];
 
-    delete annotations[systemImageAnnotationKeys.rootfs];
-    const rootfs = systemImageRootfsAnnotation(applicationIdentifie, mainContainer?.name);
-    if (rootfs) {
-        annotations[systemImageAnnotationKeys.rootfs] = rootfs;
-    }
-    return { platform: nextPlatform, annotations };
+    const rootfs = systemImageRootfs(applicationIdentifie, mainContainer?.name);
+    return { platform: nextPlatform, rootfs };
 }
 
 export function systemImageFormDefaults() {
@@ -128,26 +115,15 @@ export function systemImageValidationRules(component) {
 
 export const systemImageManifestMethods = {
     initSystemImageManifest(platform = {}) {
-        this.form.systemImageTemplate = platform?.['container-v2']?.[0]?.image || '';
+        this.form.systemImageCategory = platform.systemImage?.category || 'operating-system';
+        this.form.systemImageVersions = this.normalizeApplicationVersions(platform.systemImage?.imageVersions);
+        this.form.systemImageTemplate = platform?.['container-v2']?.find(item => !item.isInitContainer)?.image || '';
     },
     applySystemImageManifest() {
         if (this.form.type != 'system-image') return;
         this.form.systemImageVersions = this.normalizeApplicationVersions(this.form.systemImageVersions);
         this.form.startParams = this.systemImageStartParams();
         this.ensureSystemImageContainer();
-    },
-    filterSystemImageAnnotations(annotation = {}, type = this.form.type) {
-        const filtered = normalizeArtifactAnnotations(annotation);
-        if (type != 'system-image') {
-            Object.values(systemImageAnnotationKeys).forEach(key => delete filtered[key]);
-            return filtered;
-        }
-        const versions = this.normalizeApplicationVersions(this.form.systemImageVersions);
-        Object.assign(filtered, {
-            [systemImageAnnotationKeys.category]: this.form.systemImageCategory || 'operating-system',
-            [systemImageAnnotationKeys.versions]: versions.join(','),
-        });
-        return filtered;
     },
     cleanupSystemImageType(previousType, nextType) {
         if (previousType == 'system-image' && nextType != 'system-image') {
@@ -226,7 +202,6 @@ export const systemImageManifestMethods = {
             : 'system-image';
         const result = withSystemImageRuntime(
             this.json.platform,
-            this.json.application?.annotation || {},
             applicationIdentifie,
             this.form.systemImageTemplate,
             this.form.cmd,
@@ -234,24 +209,15 @@ export const systemImageManifestMethods = {
         this.json.platform = result.platform;
         this.form.containers = this.json.platform['container-v2'];
         this.containerPluginData.kind = 'Deployment';
-        this.json.application = this.json.application || {};
-        this.json.application.annotation = result.annotations;
+        this.json.platform.systemImage = { ...this.json.platform.systemImage, rootfs: result.rootfs };
     },
-    applySystemImageAnnotationForm(annotation = {}) {
-        annotation = normalizeArtifactAnnotations(annotation);
-        this.form.systemImageCategory = String(
-            annotation[systemImageAnnotationKeys.category] || 'operating-system',
-        );
-        this.form.systemImageVersions = this.normalizeApplicationVersions(
-            annotation[systemImageAnnotationKeys.versions],
-        );
-    },
+
 };
 
 export const systemImageManifestType = {
     type: 'system-image', label: '系统镜像', category: '系统镜像', once: false,
     formDefaults: systemImageFormDefaults, rules: systemImageValidationRules, methods: systemImageManifestMethods,
-    annotationKeys: Object.values(systemImageAnnotationKeys),
+    runtimeKey: 'systemImage',
     capabilities: { source: false, frontend: false, domain: false, storage: true,
         applicationConfig: false, commandEditor: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
     configuration: {
@@ -269,9 +235,11 @@ export const systemImageManifestType = {
         ],
     },
     hooks: {
-        init: (c, m) => { c.applySystemImageAnnotationForm(m.application?.annotation); c.initSystemImageManifest(m.platform); },
-        settings: (c, annotation) => c.applySystemImageAnnotationForm(annotation),
-        annotations: (c, annotation) => c.filterSystemImageAnnotations(annotation),
+        init: (c, m) => c.initSystemImageManifest(m.platform),
+        runtimeConfig: c => ({
+            category: c.form.systemImageCategory || 'operating-system',
+            imageVersions: c.normalizeApplicationVersions(c.form.systemImageVersions),
+        }),
         apply: c => c.applySystemImageManifest(),
         configure: c => c.syncSystemImageConfig(),
         cleanup: (c, previous, next) => c.cleanupSystemImageType(previous, next),
@@ -280,6 +248,6 @@ export const systemImageManifestType = {
         submit: c => c.ensureSystemImageContainer(),
         isBuiltInParam: (c, name) => isSystemImageBuiltInStartParamName(name),
         validate: c => c.validateSysboxContainerName(),
-        validateContainer: c => String(c.json.platform?.['container-v2']?.[0]?.name || '').trim() ? '' : '系统镜像主容器名称不能为空',
+        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '系统镜像主容器名称不能为空',
     },
 };

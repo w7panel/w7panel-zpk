@@ -43,6 +43,9 @@ func (f *Formula) GetBaseInfo() *accessor.FormulaBaseInfoOption {
 	if f.Setting != nil && f.Setting.BaseInfo != nil {
 		baseInfo := *f.Setting.BaseInfo
 		baseInfo.Annotation = filterFormulaAnnotations(baseInfo.Annotation)
+		if f.Manifest != nil {
+			baseInfo.Annotation = sharedAnnotations(f.Manifest.Application.Type, baseInfo.Annotation)
+		}
 		baseInfo.Annotation = syncRegisterSiteAnnotation(baseInfo.Annotation, baseInfo.RegisterSite)
 		return &baseInfo
 	}
@@ -64,7 +67,7 @@ func (f *Formula) GetBaseInfo() *accessor.FormulaBaseInfoOption {
 	if baseInfo.Description == "" {
 		baseInfo.Description = f.Manifest.Platform.BaseInfo.Description
 	}
-	baseInfo.Annotation = filterFormulaAnnotations(f.Manifest.Application.Annotation)
+	baseInfo.Annotation = sharedAnnotations(f.Manifest.Application.Type, filterFormulaAnnotations(f.Manifest.Application.Annotation))
 	baseInfo.InstallOnlyOnce = f.Manifest.Application.InstallOnlyOnce
 	baseInfo.ClusterPrivileged = f.Manifest.Application.ClusterPrivileged
 	baseInfo.RegisterSite = f.Manifest.Application.RegisterSite
@@ -78,12 +81,11 @@ func (f *Formula) ApplyBaseInfo(manifest *logic2.Manifest) {
 	if manifest == nil || f.Setting == nil || f.Setting.BaseInfo == nil {
 		return
 	}
-
 	baseInfo := f.Setting.BaseInfo
 	manifest.Application.Name = baseInfo.Name
 	manifest.Application.Description = baseInfo.Description
 	manifest.Application.Annotation = syncRegisterSiteAnnotation(
-		filterFormulaAnnotations(baseInfo.Annotation),
+		sharedAnnotations(manifest.Application.Type, filterFormulaAnnotations(baseInfo.Annotation)),
 		baseInfo.RegisterSite,
 	)
 	manifest.Application.InstallOnlyOnce = baseInfo.InstallOnlyOnce

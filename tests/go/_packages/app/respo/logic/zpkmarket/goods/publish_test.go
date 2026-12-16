@@ -4,7 +4,9 @@ import (
 	"reflect"
 	"testing"
 
+	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
+	"sigs.k8s.io/yaml"
 )
 
 func TestBuildApplicationTypeExtra(t *testing.T) {
@@ -99,7 +101,15 @@ func TestBuildApplicationTypeExtra(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := buildApplicationTypeExtra(tt.manifest); !reflect.DeepEqual(got, tt.want) {
+			data, err := yaml.Marshal(tt.manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := formulalogic.ParseFormulaManifest(string(data), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := buildApplicationTypeExtra(*m); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("buildApplicationTypeExtra() = %#v, want %#v", got, tt.want)
 			}
 		})

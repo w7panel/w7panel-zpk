@@ -1,4 +1,3 @@
-import { normalizeArtifactAnnotations } from '@/utils/app-attributes';
 // No type imports here: the registry can also be constructed with isolated types in tests.
 export function createManifestTypeRegistry(definitions = []) {
     const entries = new Map();
@@ -48,22 +47,18 @@ export function createManifestTypeRegistry(definitions = []) {
                 return typeof value === 'function' ? value(...args) : value || {};
             }));
         },
-        filterAnnotations(type, component, source = {}) {
-            const selected = registry.get(type);
-            const keys = new Set(selected.annotationKeys || []);
-            const prefixes = selected.annotationPrefixes || [];
-            const result = normalizeArtifactAnnotations(source);
-            for (const entry of registry.list()) {
-                for (const key of Object.keys(result)) {
-                    const owned = entry.annotationKeys?.includes(key)
-                        || entry.annotationPrefixes?.some(prefix => key.startsWith(prefix));
-                    if (owned && !keys.has(key) && !prefixes.some(prefix => key.startsWith(prefix))) delete result[key];
-                }
-            }
-            return registry.invoke(type, 'annotations', component, result) || result;
+        saveRuntime(component) {
+            const { type } = component.form;
+            const { runtimeKey } = registry.get(type);
+            if (!runtimeKey) return;
+            const { platform } = component.json;
+            const config = registry.invoke(type, 'runtimeConfig', component);
+            if (config) platform[runtimeKey] = { ...platform[runtimeKey], ...config };
         },
         transition(component, previousType, nextType) {
             if (previousType === nextType) return;
+            const { runtimeKey } = registry.get(previousType);
+            if (runtimeKey) delete component.json.platform[runtimeKey];
             registry.invoke(previousType, 'dispose', component);
             registry.invoke(previousType, 'cleanup', component, previousType, nextType);
             registry.invoke(nextType, 'cleanup', component, previousType, nextType);

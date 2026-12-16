@@ -1,7 +1,5 @@
 import { messageWarning } from '@/utils/ui-feedback';
 
-export const gatewayPluginAnnotationPrefix = 'w7.cc/plugin-';
-
 export const gatewayPluginCategoryOptions = Object.freeze([
     { label: '路由', value: 'route' },
     { label: 'AI', value: 'ai' },
@@ -120,13 +118,6 @@ export const gatewayPluginManifestMethods = {
             delete this.json.platform.gatewayPlugin;
         }
     },
-    filterGatewayPluginAnnotations(annotation = {}, type = this.form.type) {
-        const filtered = { ...(annotation || {}) };
-        Object.keys(filtered)
-            .filter(key => type != 'gateway-plugin' && key.startsWith(gatewayPluginAnnotationPrefix))
-            .forEach(key => delete filtered[key]);
-        return filtered;
-    },
     cleanupGatewayPluginType(previousType, nextType) {
         if (previousType == 'gateway-plugin' && nextType != 'gateway-plugin') {
             delete this.json.platform.gatewayPlugin;
@@ -150,7 +141,7 @@ export const gatewayPluginManifestType = {
     type: 'gateway-plugin', label: '网关插件', category: '网关插件', once: true,
     formDefaults: gatewayPluginFormDefaults, state: gatewayPluginManifestState,
     rules: gatewayPluginValidationRules, methods: gatewayPluginManifestMethods,
-    annotationPrefixes: [gatewayPluginAnnotationPrefix],
+    runtimeKey: 'gatewayPlugin',
     capabilities: { source: false, domain: false, applicationConfig: false, startParams: false,
         resources: false, shells: false, settings: true, registerSite: false },
     hooks: {

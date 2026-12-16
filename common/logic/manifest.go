@@ -106,6 +106,8 @@ type Storage struct {
 }
 
 type Platform struct {
+	SystemImage          *SystemImage               `yaml:"systemImage,omitempty" json:"systemImage,omitempty"`
+	CloudDesktop         *CloudDesktop              `yaml:"cloudDesktop,omitempty" json:"cloudDesktop,omitempty"`
 	Storage              *Storage                   `yaml:"storage,omitempty" json:"storage,omitempty"`
 	BaseInfo             BaseInfo                   `yaml:"baseInfo" json:"baseInfo"`
 	GatewayPlugin        GatewayPlugin              `yaml:"gatewayPlugin" json:"gatewayPlugin"`
@@ -167,8 +169,31 @@ type Plugin struct {
 	CodeAttachUrl          string `yaml:"-" json:"-"`
 }
 
+type SysboxRootFS struct {
+	Name                    string `yaml:"name" json:"name"`
+	VolumeName              string `yaml:"volumeName" json:"volumeName"`
+	Path                    string `yaml:"path" json:"path"`
+	PersistentSpecialMounts bool   `yaml:"persistentSpecialMounts" json:"persistentSpecialMounts"`
+}
+
+type SystemImage struct {
+	Category      string         `yaml:"category,omitempty" json:"category,omitempty"`
+	ImageVersions []string       `yaml:"imageVersions,omitempty" json:"imageVersions,omitempty"`
+	RootFS        []SysboxRootFS `yaml:"rootfs,omitempty" json:"rootfs,omitempty"`
+}
+
+type CloudDesktop struct {
+	ImageVersions []string       `yaml:"imageVersions,omitempty" json:"imageVersions,omitempty"`
+	RootFS        []SysboxRootFS `yaml:"rootfs,omitempty" json:"rootfs,omitempty"`
+}
+
 type Tradition struct {
-	Plugins []TraditionPlugin `yaml:"plugins,omitempty" json:"plugins,omitempty"`
+	ImageLanguage      string            `yaml:"imageLanguage,omitempty" json:"imageLanguage,omitempty"`
+	ImageVersions      []string          `yaml:"imageVersions,omitempty" json:"imageVersions,omitempty"`
+	NginxGateway       *bool             `yaml:"nginxGateway,omitempty" json:"nginxGateway,omitempty"`
+	NginxVhostTemplate string            `yaml:"nginxVhostTemplate,omitempty" json:"nginxVhostTemplate,omitempty"`
+	RootFS             []SysboxRootFS    `yaml:"rootfs,omitempty" json:"rootfs,omitempty"`
+	Plugins            []TraditionPlugin `yaml:"plugins,omitempty" json:"plugins,omitempty"`
 }
 
 type TraditionPlugin struct {

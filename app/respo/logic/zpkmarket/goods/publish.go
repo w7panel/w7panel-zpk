@@ -231,10 +231,21 @@ func buildApplicationTypeExtra(manifest commonlogic.Manifest) map[string]interfa
 		extra["plugin_type"] = manifest.Platform.GatewayPlugin.Category
 	}
 	if manifest.Application.Type == commonlogic.TraditionApp {
-		annotations := formulalogic.NormalizeArtifactAnnotations(manifest.Application.Annotation)
-		extra["support_version"] = annotations["w7panel.com/image_version"]
-		extra["env_language"] = annotations["w7panel.com/image_language"]
-		extra["image"] = annotations["w7panel.com/image_template"]
+		platform := manifest.Platform
+		config := platform.Tradition
+		if config == nil {
+			config = &commonlogic.Tradition{}
+		}
+		image := ""
+		for _, c := range platform.ContainerV2s {
+			if !c.IsInitContainer {
+				image = strings.TrimSpace(c.Image)
+				break
+			}
+		}
+		extra["support_version"] = strings.Join(config.ImageVersions, ",")
+		extra["env_language"] = config.ImageLanguage
+		extra["image"] = image
 	}
 	return extra
 }

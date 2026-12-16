@@ -20,9 +20,15 @@ func cloudDesktopFixture(mode string) commonlogic.Manifest {
 	hostUsers, required := false, true
 	shmSize := resource.MustParse("384Mi")
 	return commonlogic.Manifest{
-		Application: commonlogic.Application{Name: "自定义桌面", Identifie: "demo-desktop", Type: commonlogic.CloudDesktopApp,
-			Annotation: map[string]interface{}{"sysbox/rootfs-rw-layer": `[{"name":"custom","volumeName":"system-rootfs","path":"system-rootfs/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system","persistentSpecialMounts":true}]`}},
+		Application: commonlogic.Application{Name: "自定义桌面", Identifie: "demo-desktop", Type: commonlogic.CloudDesktopApp},
 		Platform: commonlogic.Platform{
+			CloudDesktop: &commonlogic.CloudDesktop{
+				ImageVersions: []string{"v1", "v2"},
+				RootFS: []commonlogic.SysboxRootFS{{
+					Name: "custom", VolumeName: "system-rootfs",
+					Path: "system-rootfs/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system", PersistentSpecialMounts: true,
+				}},
+			},
 			Storage: &commonlogic.Storage{Mode: mode}, RuntimeClassName: "sysbox-runc", HostUsers: &hostUsers,
 			Workload: commonlogic.Workload{Type: "Deployment", UpdateStrategy: map[string]interface{}{"type": "Recreate"}},
 			ContainerV2s: []commonlogic.ContainerV2{{Name: "custom", Image: "example.test/desktop:{version}", Command: []string{"/custom/start"}, Args: []string{"--serve"},

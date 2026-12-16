@@ -1,4 +1,4 @@
-import { manifestTypes, getManifestType } from './manifest-types';
+import { getManifestType } from './manifest-types';
 import myAxios from '@/utils/index';
 
 export function manifestMetadataFormDefaults() {
@@ -150,7 +150,6 @@ export const manifestMetadataMethods = {
     },
     applyFormulaSetting(baseInfo) {
         if (!baseInfo) return null;
-        manifestTypes.invoke(this.form.type, 'settings', this, baseInfo.annotation || {});
         const once = getManifestType(this.form.type).once;
         if (typeof once === 'boolean') this.form.once = once;
         return baseInfo;
@@ -172,9 +171,6 @@ export const manifestMetadataMethods = {
         if (!baseInfo) throw new Error('制品基础信息加载失败');
         const nextBaseInfo = {
             ...baseInfo,
-            annotation: this.filterAnnotationsForType(
-                this.json.application?.annotation || baseInfo.annotation || {},
-            ),
             once: getManifestType(this.form.type).once ?? Boolean(baseInfo.once),
         };
         await myAxios.post('/respo/setting/set', {

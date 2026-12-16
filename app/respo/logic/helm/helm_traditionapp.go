@@ -1,7 +1,6 @@
 package helm
 
 import (
-	"fmt"
 	"strings"
 
 	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
@@ -10,16 +9,13 @@ import (
 )
 
 const (
-	traditionStorageVolumeName             = "site-storage"
-	managedCodeInstallShellImage           = "busybox:stable-uclibc"
-	traditionImageLanguageAnnotation       = "w7panel.com/image_language"
-	traditionNginxVhostAnnotation          = "w7panel.com/nginx_vhost_template"
-	traditionToolRestartRevisionAnnotation = "w7panel.com/tradition-tool-restart-revision"
-	traditionCodeInstallJobTitle           = "安装传统应用代码"
-	traditionCodeUninstallJobTitle         = "卸载传统应用代码"
-	traditionNginxVhostJobTitle            = "安装传统应用 NGINX 配置"
-	traditionNginxVhostUninstallJobTitle   = "卸载传统应用 NGINX 配置"
-	traditionApplicationWorkingDir         = "/www/wwwroot"
+	traditionStorageVolumeName           = "site-storage"
+	managedCodeInstallShellImage         = "busybox:stable-uclibc"
+	traditionCodeInstallJobTitle         = "安装传统应用代码"
+	traditionCodeUninstallJobTitle       = "卸载传统应用代码"
+	traditionNginxVhostJobTitle          = "安装传统应用 NGINX 配置"
+	traditionNginxVhostUninstallJobTitle = "卸载传统应用 NGINX 配置"
+	traditionApplicationWorkingDir       = "/www/wwwroot"
 )
 
 // traditionCodeInstallShell is added to the generated chart as an internal
@@ -156,29 +152,21 @@ func withTraditionAppImages(platform logic2.Platform) logic2.Platform {
 
 func (hc *HelmPack) addTraditionAppValues(values map[string]interface{}) error {
 	values["preserveRuntimeConfig"] = true
-	annotation := hc.Manifest.Application.Annotation
-	if annotation == nil {
-		annotation = map[string]interface{}{}
-	}
-	language := ""
-	if value, ok := annotation[traditionImageLanguageAnnotation]; ok {
-		language = strings.TrimSpace(traditionAnnotationString(value))
-	}
-	nginxVhostTemplate := ""
-	if value, ok := annotation[traditionNginxVhostAnnotation]; ok {
-		nginxVhostTemplate = strings.TrimSpace(traditionAnnotationString(value))
+	config := hc.Manifest.Platform.Tradition
+	if config == nil {
+		config = &logic2.Tradition{}
 	}
 	values["tradition"] = map[string]interface{}{
 		"code": map[string]interface{}{
 			"packageUrl": traditionAppCodePackageURL(hc.Manifest),
 		},
 		"site": map[string]interface{}{
-			"language":           language,
-			"nginxVhostTemplate": nginxVhostTemplate,
+			"language":           strings.TrimSpace(config.ImageLanguage),
+			"nginxVhostTemplate": strings.TrimSpace(config.NginxVhostTemplate),
 		},
 	}
 	applyTraditionPluginStateVolumeMount(values)
-	if traditionGatewayEnabled(hc.Manifest) {
+	if config.NginxGateway != nil && *config.NginxGateway {
 		applyTraditionToolJobVolumeMounts(values)
 	}
 	return nil
@@ -206,15 +194,6 @@ func applyTraditionPluginStateVolumeMount(values map[string]interface{}) {
 			SubPath:   "www/{{ .Release.Name }}/server/tradition-plugin",
 		})
 	}
-}
-
-func traditionGatewayEnabled(manifest logic2.Manifest) bool {
-	if manifest.Application.Annotation == nil {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(traditionAnnotationString(
-		manifest.Application.Annotation["w7panel.com/nginx-gateway"],
-	)), "true")
 }
 
 // applyTraditionToolJobVolumeMounts mounts the site-manager PVC location used
@@ -268,11 +247,7 @@ func (hc *HelmPack) traditionAppHelmValuesOptions() helmValuesOptions {
 			},
 		)
 	}
-	nginxVhostTemplate := ""
-	if value, ok := hc.Manifest.Application.Annotation[traditionNginxVhostAnnotation]; ok {
-		nginxVhostTemplate = strings.TrimSpace(traditionAnnotationString(value))
-	}
-	if nginxVhostTemplate != "" {
+	if config := hc.Manifest.Platform.Tradition; config != nil && strings.TrimSpace(config.NginxVhostTemplate) != "" {
 		options.platform.Shells = append(options.platform.Shells,
 			logic2.Shell{
 				Title: traditionNginxVhostJobTitle,
@@ -293,7 +268,6 @@ func (hc *HelmPack) traditionAppHelmValuesOptions() helmValuesOptions {
 }
 
 func (hc *HelmPack) packTraditionApp(rootDir, templatesDir string) error {
-	hc.prepareTraditionAppSubManifests()
 	return hc.packWorkloadApplication(
 		rootDir,
 		templatesDir,
@@ -303,41 +277,9 @@ func (hc *HelmPack) packTraditionApp(rootDir, templatesDir string) error {
 	)
 }
 
-func (hc *HelmPack) prepareTraditionAppSubManifests() {
-	for identify, child := range hc.SubManifest {
-		hc.SubManifest[identify] = withTraditionToolRestartAnnotation(hc.Manifest, child)
-	}
-}
-
-func withTraditionToolRestartAnnotation(parent, child logic2.Manifest) logic2.Manifest {
-	if parent.Application.Type != logic2.TraditionApp {
-		return child
-	}
-	identify := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(child.Application.Identifie), "_", "-"))
-	if identify != "w7-traditiontool" {
-		return child
-	}
-	annotations := make(map[string]interface{}, len(child.Application.Annotation)+1)
-	for key, value := range child.Application.Annotation {
-		annotations[key] = value
-	}
-	annotations[traditionToolRestartRevisionAnnotation] = "{{ .Release.Revision }}"
-	child.Application.Annotation = annotations
-	return child
-}
-
-func traditionAnnotationString(value interface{}) string {
-	switch item := value.(type) {
-	case string:
-		return item
-	case bool:
-		if item {
-			return "true"
-		}
-		return "false"
-	default:
-		return fmt.Sprint(item)
-	}
+func (hc *HelmPack) isTraditionToolChild(identifie string) bool {
+	return hc.Manifest.Application.Type == logic2.TraditionApp && !hc.isHelmPackage() &&
+		strings.EqualFold(strings.ReplaceAll(strings.TrimSpace(identifie), "_", "-"), "w7-traditiontool")
 }
 
 func traditionAppCodePackageURL(manifest logic2.Manifest) string {

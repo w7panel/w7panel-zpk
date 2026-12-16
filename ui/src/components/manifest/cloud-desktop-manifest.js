@@ -2,7 +2,6 @@ import {
     withSystemImageRuntime,
     withSystemImageStartParams,
     isSystemImageBuiltInStartParamName,
-    systemImageAnnotationKeys,
     systemImageRootfsVolumeName,
     systemImageValidationRules,
 } from '@/components/manifest/system-image-manifest';
@@ -21,13 +20,13 @@ export function cloudDesktopValidationRules(component) {
 
 // Reuse the system-image runtime while retaining the desktop configuration
 // entered through the container and volume editors.
-export function withCloudDesktopRuntime(platform = {}, annotation = {}, identifie = '', image = '') {
+export function withCloudDesktopRuntime(platform = {}, identifie = '', image = '') {
     const containers = (platform['container-v2'] || []).map(container => ({ ...container }));
     const mainIndex = containers.findIndex(container => !container.isInitContainer);
     const original = containers[mainIndex] || {};
     const result = withSystemImageRuntime(
         { ...platform, 'container-v2': mainIndex < 0 ? [] : [original] },
-        annotation, identifie, image, original.command,
+        identifie, image, original.command,
     );
     const main = result.platform['container-v2'][0];
     main.securityContext = {
@@ -61,20 +60,6 @@ export const cloudDesktopManifestMethods = {
         this.applyCloudDesktopManifest();
         this.changeForm();
     },
-    applyCloudDesktopAnnotationForm(annotation = {}) {
-        this.form.cloudDesktopVersions = this.normalizeApplicationVersions(
-            annotation[systemImageAnnotationKeys.versions]);
-    },
-    filterCloudDesktopAnnotations(annotation = {}, sourceAnnotations = annotation) {
-        const filtered = { ...annotation };
-        delete filtered[systemImageAnnotationKeys.category];
-        if (sourceAnnotations[systemImageAnnotationKeys.rootfs] !== undefined) {
-            filtered[systemImageAnnotationKeys.rootfs] = sourceAnnotations[systemImageAnnotationKeys.rootfs];
-        }
-        filtered[systemImageAnnotationKeys.versions] = this.normalizeApplicationVersions(
-            this.form.cloudDesktopVersions).join(',');
-        return filtered;
-    },
     cleanupCloudDesktopType(previousType, nextType) {
         if (previousType === 'cloud-desktop' && nextType !== previousType) {
             this.form.startParams = (this.form.startParams || [])
@@ -102,15 +87,19 @@ export const cloudDesktopManifestMethods = {
         }
     },
     initCloudDesktopManifest(platform = {}) {
+        this.form.cloudDesktopVersions = this.normalizeApplicationVersions(platform.cloudDesktop?.imageVersions);
         const main = platform['container-v2']?.find(container => !container.isInitContainer);
         this.form.cloudDesktopTemplate = main?.image || '';
     },
     ensureCloudDesktopContainer() {
         const identifie = this.json.application?.identifie || `${this.form.author}-${this.form.identifie}`;
-        const result = withCloudDesktopRuntime(this.json.platform, this.json.application?.annotation || {},
-            identifie, this.form.cloudDesktopTemplate);
+        const result = withCloudDesktopRuntime(this.json.platform, identifie, this.form.cloudDesktopTemplate);
         this.json.platform = result.platform;
-        this.json.application.annotation = result.annotations;
+        this.json.platform.cloudDesktop = {
+            ...this.json.platform.cloudDesktop,
+            rootfs: result.rootfs,
+            imageVersions: this.normalizeApplicationVersions(this.form.cloudDesktopVersions),
+        };
         this.form.containers = result.platform['container-v2'];
         this.containerPluginData.kind = 'Deployment';
         this.containerPluginData.runtimeClassName = 'sysbox-runc';
@@ -123,7 +112,7 @@ export const cloudDesktopManifestMethods = {
 export const cloudDesktopManifestType = {
     type: 'cloud-desktop', label: '轻云桌面', category: '轻云桌面', fixedCategory: true, once: false,
     formDefaults: cloudDesktopFormDefaults, rules: cloudDesktopValidationRules, methods: cloudDesktopManifestMethods,
-    annotationKeys: [systemImageAnnotationKeys.versions, systemImageAnnotationKeys.rootfs],
+    runtimeKey: 'cloudDesktop',
     capabilities: { source: false, storage: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
     configuration: {
         title: '桌面镜像配置',
@@ -135,16 +124,14 @@ export const cloudDesktopManifestType = {
         ],
     },
     hooks: {
-        init: (c, m) => { c.applyCloudDesktopAnnotationForm(m.application?.annotation); c.initCloudDesktopManifest(m.platform); },
-        settings: (c, annotation) => c.applyCloudDesktopAnnotationForm(annotation),
-        annotations: (c, annotation) => c.filterCloudDesktopAnnotations(annotation),
+        init: (c, m) => c.initCloudDesktopManifest(m.platform),
         apply: c => c.applyCloudDesktopManifest(),
         configure: c => c.syncCloudDesktopConfig(),
         cleanup: (c, previous, next) => c.cleanupCloudDesktopType(previous, next),
         startParams: c => { c.form.startParams = c.cloudDesktopStartParams(); },
         initStartParams: c => { c.form.storage = false; c.ensureCloudDesktopContainer(); },
         submit: c => c.ensureCloudDesktopContainer(),
-        containerConfigured: c => c.changeForm(),
+        containerConfigured: c => { c.initCloudDesktopManifest(c.json.platform); c.changeForm(); },
         isBuiltInParam: (c, name) => isSystemImageBuiltInStartParamName(name),
         validate: c => c.validateSysboxContainerName(),
         validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '轻云桌面主容器名称不能为空',

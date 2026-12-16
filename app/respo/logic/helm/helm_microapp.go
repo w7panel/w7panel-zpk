@@ -69,7 +69,7 @@ func WithPresentedMicroAppSubchart(chartName string, application logic2.Applicat
 		Bindings       []logic2.Bindings      `json:"bindings"`
 		Presentation   MicroAppPresentation   `json:"presentation"`
 	}{
-		Kind:           "microapp-subchart",
+		Kind:           "microapp-subchart-v3",
 		ChartName:      chartName,
 		TemplateConfig: templateConfig,
 		Bindings:       bindingsCopy,
@@ -83,6 +83,10 @@ func WithPresentedMicroAppSubchart(chartName string, application logic2.Applicat
 			return err
 		}
 		return options.addTransform(cacheValue, func(chartDir string) error {
+			// library 仅向宿主提供模板，附加的应用子 Chart 会在宿主中独立渲染。
+			if options.chartType == "library" {
+				return nil
+			}
 			return writeMicroAppSubchart(chartDir, chartName, application, bindingsCopy, presentation)
 		})
 	}
@@ -163,20 +167,21 @@ func buildMicroAppValues(bindings []logic2.Bindings) ([]map[string]interface{}, 
 	return menuConfigs, backendConfigs
 }
 
-func readHelmChartName(chartDir string) (string, error) {
+func readHelmChartMetadata(chartDir string) (name, chartType string, err error) {
 	chartContent, err := os.ReadFile(filepath.Join(chartDir, "Chart.yaml"))
 	if err != nil {
-		return "", fmt.Errorf("读取 Helm Chart.yaml 失败: %w", err)
+		return "", "", fmt.Errorf("读取 Helm Chart.yaml 失败: %w", err)
 	}
 	chart := struct {
 		Name string `json:"name"`
+		Type string `json:"type"`
 	}{}
 	if err = yaml.Unmarshal(chartContent, &chart); err != nil {
-		return "", fmt.Errorf("解析 Helm Chart.yaml 失败: %w", err)
+		return "", "", fmt.Errorf("解析 Helm Chart.yaml 失败: %w", err)
 	}
 	chart.Name = strings.TrimSpace(chart.Name)
 	if chart.Name == "" || filepath.Base(chart.Name) != chart.Name || chart.Name == "." {
-		return "", fmt.Errorf("Helm Chart 名称无效: %q", chart.Name)
+		return "", "", fmt.Errorf("Helm Chart 名称无效: %q", chart.Name)
 	}
-	return chart.Name, nil
+	return chart.Name, chart.Type, nil
 }

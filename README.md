@@ -38,7 +38,9 @@ openssl req -new -x509 -key registry-key.pem -out registry-cert.pem -days 365 -s
 
 ## 制品市场菜单
 
-制品存在商品订单菜单时，仓库 `info` 接口会基于当前 Helm 包状态和 Bindings 内容生成缓存键，覆盖包内 MicroApp 的 `name: market` 菜单及独立的外部 iframe `backend_config`。没有市场 Binding 时跳过市场菜单。资源售卖菜单、旧版主子 Chart 元数据转换和市场菜单共用动态打包流程。未注册动态选项时直接使用原包。注册选项后，即使内容未改变，首次也会生成动态包，后续相同基础包和配置复用缓存。动态包与 `PackFormulaToHelmAndPack` 产物位于同一目录，文件名格式为 `{原文件名去扩展名}-{hash}.tgz`，空闲 24 小时后清理。
+当商品 ID 大于 0 且订单号非空时，仓库 `info` 接口会在根 Chart 下追加独立的 `charts/zpk-market`，保留主应用原有菜单。根 `Chart.yaml` 声明 `type: library` 时，动态打包跳过市场和资源售卖菜单，避免宿主引入模板库时重复渲染同名 MicroApp。`type: application` 或省略 `type` 时沿用原有菜单规则。
+
+资源售卖菜单、旧版主子 Chart 元数据转换和市场菜单共用动态打包流程。未注册动态选项时直接使用原包。注册选项后，即使内容未改变，首次也会生成动态包，后续相同基础包和配置复用缓存。动态包与 `PackFormulaToHelmAndPack` 产物位于同一目录，文件名格式为 `{原文件名去扩展名}-{hash}.tgz`，空闲 24 小时后清理。
 
 过渡期工作负载 Pod 同时提供新旧分组、应用标识和 CA 注入开关，新亲和条件只匹配新键。升级前用面板迁移命令补齐存量 Pod 标签并迁移 PVC 归属。详见[打包约定](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
 

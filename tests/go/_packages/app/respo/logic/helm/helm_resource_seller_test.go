@@ -112,3 +112,55 @@ func TestResourceSellerMenuSupportsAppsWithoutFrontendAndSkipsSeller(t *testing.
 		}
 	}
 }
+
+func TestLibraryChartSkipsDynamicMenusWhenEmbedded(t *testing.T) {
+	work := t.TempDir()
+	lib := filepath.Join(work, "helper")
+	if err := os.MkdirAll(filepath.Join(lib, "templates"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeYAMLFile(filepath.Join(lib, "Chart.yaml"), ChartYAML{
+		APIVersion: "v2", Name: "helper", Version: "1.0.0", Type: "library",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const helper = `{{ define "helper.name" }}demo{{ end }}`
+	if err := os.WriteFile(filepath.Join(lib, "templates", "_helper.tpl"), []byte(helper), 0644); err != nil {
+		t.Fatal(err)
+	}
+	build := func(dir, name string) string {
+		t.Helper()
+		app := commonlogic.Application{Identifie: name, Type: commonlogic.HelmApp, Version: "1.0.0"}
+		options := BuildResourceSellerHelmOptions(app, "https://repo.example/"+name)
+		options = append(options, WithPresentedMicroAppSubchart("zpk-market", app, nil,
+			MicroAppPresentation{Key: "zpk-market", Mode: MicroAppPresentationModeSingleton}))
+		archive := filepath.Join(work, name+".tgz")
+		if err := function.ZipHelmChart(dir, archive); err != nil {
+			t.Fatal(err)
+		}
+		pkg, err := BuildDynamicHelmPackage(archive, options...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pkg
+	}
+	host := packContractChart(t, contractManifest())
+	dep := filepath.Join(host, "charts", "helper")
+	if err := function.UnzipHelmPackage(build(lib, "helper"), dep); err != nil {
+		t.Fatal(err)
+	}
+	assertFileContent(t, filepath.Join(dep, "templates", "_helper.tpl"), []byte(helper))
+	for _, name := range []string{resourceSellerChartName, "zpk-market"} {
+		if _, err := os.Stat(filepath.Join(dep, "charts", name)); !os.IsNotExist(err) {
+			t.Errorf("library contains unexpected menu %s: %v", name, err)
+		}
+	}
+	apps := contractObjectsOfKind(renderContractChart(t, build(host, "contract-app"), nil), "MicroApp")
+	counts := map[string]int{}
+	for _, app := range apps {
+		counts[app.GetLabels()["w7panel.com/presentation-key"]]++
+	}
+	if len(apps) != 2 || counts[resourceSellerChartName] != 1 || counts["zpk-market"] != 1 {
+		t.Fatalf("expected one of each menu on the host, got %v", counts)
+	}
+}

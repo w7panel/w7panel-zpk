@@ -56,19 +56,6 @@ func GetFormulaByName(formulaName string) *entity.Formula {
 	return row
 }
 
-func DeleteFormulaByName(formulaName string) {
-	formulaName = strings.ReplaceAll(formulaName, "_", "-")
-
-	formula, _ := dao.Q.Formula.Where(dao.Formula.Name.Eq(formulaName)).First()
-	if formula == nil {
-		return
-	}
-
-	_ = dao.Q.Transaction(func(tx *dao.Query) error {
-		return deleteFormulaData(tx, formula.ID)
-	})
-}
-
 func deleteFormulaData(tx *dao.Query, formulaID int32) error {
 	if _, err := tx.TagFormula.Where(tx.TagFormula.FormulaID.Eq(formulaID)).Delete(); err != nil {
 		return err

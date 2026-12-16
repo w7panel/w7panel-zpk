@@ -10,17 +10,14 @@ import (
 
 	"github.com/spf13/viper"
 	opencloud "github.com/w7corp/sdk-open-cloud-go"
-	w7 "github.com/w7corp/sdk-open-cloud-go"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/base"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/cloudapi"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/document"
-	"github.com/w7panel/w7panel-zpk/common/service/w7/ip"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/permission"
 	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 )
 
 var W7CloudAttach *cloudapi.Attach
-var IpGoodsSdk *ip.GoodsService
 var ZpkMarketSdk *zpk_market.ZpkMarketService
 var OpenCloudSdk *opencloud.Client
 var DocumentSdk *document.Client
@@ -42,20 +39,12 @@ func InitW7Sdk(config *viper.Viper) error {
 		return err
 	}
 
-	IpGoodsSdk = &ip.GoodsService{
-		Base: base.Base{
-			BaseUrl: "http://ip.w7.cc",
-			Appid:   credential.Appid,
-			Secret:  credential.Secret,
-		},
-	}
-
 	attachBaseUrl := "http://ds.api.w7.cc"
 	if base.DefaultUserAgent == "we7test-develop" {
 		attachBaseUrl = "http://api.w7.cc"
 	}
 	W7CloudAttach = &cloudapi.Attach{
-		HttpClient: w7.NewClient(credential.Appid, credential.Secret, w7.Option{
+		HttpClient: opencloud.NewClient(credential.Appid, credential.Secret, opencloud.Option{
 			ApiUrl: "http://api.w7.cc",
 		}).GetHttpClient(),
 		BaseUrl: attachBaseUrl,
@@ -69,7 +58,7 @@ func InitW7Sdk(config *viper.Viper) error {
 		},
 	}
 
-	OpenCloudSdk = opencloud.NewClient(credential.Appid, credential.Secret, w7.Option{
+	OpenCloudSdk = opencloud.NewClient(credential.Appid, credential.Secret, opencloud.Option{
 		ApiUrl: "http://api.w7.cc",
 	})
 	AppSdk = &base.Base{Appid: credential.Appid, Secret: credential.Secret}

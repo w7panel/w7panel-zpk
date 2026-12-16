@@ -63,63 +63,6 @@ func (s Attach) GetJsTicketByHost(host string) (*Ticket, *service.ErrApiResult) 
 	return apiResult, service.NewErrApiResult(nil)
 }
 
-func (s Attach) GetAttachDownloadUrl(attachMd5 string) (string, *service.ErrApiResult) {
-	type AttachResp struct {
-		Url string `json:"data"`
-	}
-	apiResult := &AttachResp{}
-	errResult := &service.ErrApiResult{}
-
-	_, err := s.HttpClient.R().
-		SetFormData(map[string]string{
-			"md5": attachMd5,
-		}).
-		SetHeader("x-requested-with", "XMLHttpRequest").
-		SetResult(apiResult).
-		SetError(errResult).
-		Post("/attach/zip/download")
-
-	if err != nil {
-		return "", service.NewErrApiResult(err)
-	}
-	if errResult.IsError() {
-		return "", errResult
-	}
-
-	return apiResult.Url, service.NewErrApiResult(nil)
-}
-
-func (s Attach) GetAttachContent(attachMd5 string, path string) (string, *service.ErrApiResult) {
-	type ContentResp struct {
-		Content  string `json:"content"`
-		FileName string `json:"file_name"`
-	}
-	contentResult := &ContentResp{}
-	errResult := &service.ErrApiResult{}
-
-	resp, err := s.HttpClient.R().
-		SetFormData(map[string]string{
-			"md5":       attachMd5,
-			"file_name": path,
-		}).
-		SetError(errResult).
-		Post("/attach/zip/get-content")
-
-	if err != nil {
-		return "", service.NewErrApiResult(err)
-	}
-	if errResult.IsError() {
-		return "", errResult
-	}
-
-	err = json.Unmarshal(resp.Body(), &contentResult)
-	if err != nil {
-		return "", service.NewErrApiResult(err)
-	}
-
-	return contentResult.Content, service.NewErrApiResult(nil)
-}
-
 func (s Attach) UploadImg(ticket *Ticket, img *os.File, filename string) (*UploadAttachResp, error) {
 	mime, err := mimetype.DetectReader(img)
 	if err != nil {

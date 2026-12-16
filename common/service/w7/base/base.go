@@ -38,10 +38,6 @@ type Base struct {
 	Secret  string
 }
 
-func (s Base) ConvertRequestSign(params map[string]string, targetServerUrl string) ([]byte, error) {
-	return s.ConvertRequestSignWithContext(context.Background(), params, targetServerUrl)
-}
-
 func (s Base) ConvertRequestSignWithContext(ctx context.Context, params map[string]string, targetServerUrl string) ([]byte, error) {
 	slog.Info("ConvertRequestSign", "params", params, "targetServerUrl", targetServerUrl)
 

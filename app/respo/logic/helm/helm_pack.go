@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -68,7 +69,12 @@ type HelmPack struct {
 	ChartVersion           string
 	IsSubFormula           bool
 	SharedStorageTargetApp string
+	allManifest            []*logic2.Manifest
+	affinityDependencies   map[string][]string
+	affinityTargets        []string
+	affinityError          error
 	Sidecars               []HelmSidecar
+	traditionToolChild     bool
 	sharedSidecarsDir      string
 	MicroAppPresentation   MicroAppPresentation
 }
@@ -85,17 +91,30 @@ type helmValuesOptions struct {
 func NewHelmPack(manifest logic2.Manifest, subManifests []*logic2.Manifest, outputDir, chartVersion string, isSubFormula bool, sharedStorageTargetApp string) *HelmPack {
 	formulalogic.PopulateManifestStartParamsWithDependencyReleaseNames(&manifest)
 	subManifestMap := make(map[string]logic2.Manifest)
+	hasRoot := false
 	if subManifests != nil {
 		for _, item := range subManifests {
+			if item == nil {
+				continue
+			}
 			if item.Application.Identifie != manifest.Application.Identifie {
 				subManifestMap[item.Application.Identifie] = *item
+			} else {
+				hasRoot = true
 			}
 		}
 	}
 
-	return &HelmPack{
+	// Production passes the already sorted Formula.AllManifest. Keep that
+	// exact list for app[n] references rather than reconstructing it from a map.
+	allManifest := subManifests
+	if !hasRoot {
+		allManifest = append([]*logic2.Manifest{&manifest}, subManifests...)
+	}
+	packer := &HelmPack{
 		Manifest:               manifest,
 		SubManifest:            subManifestMap,
+		allManifest:            allManifest,
 		OutputDir:              outputDir,
 		ChartVersion:           chartVersion,
 		IngressNames:           make(map[string]string),
@@ -103,6 +122,11 @@ func NewHelmPack(manifest logic2.Manifest, subManifests []*logic2.Manifest, outp
 		IsSubFormula:           isSubFormula,
 		SharedStorageTargetApp: sharedStorageTargetApp,
 	}
+	if !isSubFormula {
+		packer.affinityDependencies, packer.affinityError = packer.detectAffinityDependencies()
+		packer.affinityTargets = packer.affinityDependencies[manifest.Application.Identifie]
+	}
+	return packer
 }
 
 func PackManifestToHelm(manifest logic2.Manifest, subManifest []*logic2.Manifest, outputDir string, isSubFormula bool, sharedStorageTargetApp string) error {
@@ -150,6 +174,9 @@ func PackFormulaToHelmAndPack(formula formulalogic.Formula, rePack bool) (string
 }
 
 func (hc *HelmPack) PackToHelm() error {
+	if hc.affinityError != nil {
+		return hc.affinityError
+	}
 	// 2. 创建主 Chart 目录结构
 	helmDir := filepath.Join(hc.OutputDir, hc.Manifest.Application.Identifie)
 	templatesDir := filepath.Join(helmDir, "templates")
@@ -179,7 +206,7 @@ func (hc *HelmPack) PackToHelm() error {
 		if err := hc.packTraditionApp(helmDir, templatesDir); err != nil {
 			return err
 		}
-	} else if hc.Manifest.Application.Type == logic2.SystemImageApp {
+	} else if hc.Manifest.Application.Type == logic2.SystemImageApp || hc.Manifest.Application.Type == logic2.CloudDesktopApp {
 		if err := hc.packSystemImageApp(helmDir, templatesDir); err != nil {
 			return err
 		}
@@ -229,10 +256,11 @@ func withRegisterSite(manifest logic2.Manifest, enabled bool) logic2.Manifest {
 	for key, value := range manifest.Application.Annotation {
 		annotations[key] = value
 	}
+	delete(annotations, "w7.cc/inject-root-ca")
 	if manifest.Application.RegisterSite {
-		annotations["w7.cc/inject-root-ca"] = "true"
+		annotations["w7panel.com/inject-root-ca"] = "true"
 	} else {
-		delete(annotations, "w7.cc/inject-root-ca")
+		delete(annotations, "w7panel.com/inject-root-ca")
 	}
 	manifest.Application.Annotation = annotations
 	return manifest
@@ -249,7 +277,6 @@ func (hc *HelmPack) generateSubCharts(rootDir string) error {
 	if len(hc.SubManifest) == 0 {
 		return nil
 	}
-	mainChartName := hc.Manifest.Application.Identifie
 	for _, subManifest := range hc.SubManifest {
 		for _, sidecar := range hc.Sidecars {
 			if subManifest.Application.Identifie == sidecar.Chart {
@@ -263,8 +290,10 @@ func (hc *HelmPack) generateSubCharts(rootDir string) error {
 		if subManifest.Platform.Helm.Version != "" {
 			chartVersion = subManifest.Platform.Helm.Version
 		}
-		child := NewHelmPack(subManifest, nil, rootDir, chartVersion, true, mainChartName)
+		child := NewHelmPack(subManifest, nil, rootDir, chartVersion, true, "")
+		child.affinityTargets = hc.affinityDependencies[subManifest.Application.Identifie]
 		child.sharedSidecarsDir = rootDir
+		child.traditionToolChild = hc.isTraditionToolChild(subManifest.Application.Identifie)
 		if subManifest.Application.Type != logic2.GatewayPluginApp {
 			child.Sidecars = append([]HelmSidecar(nil), hc.Sidecars...)
 		}
@@ -277,6 +306,11 @@ func (hc *HelmPack) generateSubCharts(rootDir string) error {
 }
 
 func (hc *HelmPack) packWorkloadApplication(rootDir, templatesDir string, valuesOptions helmValuesOptions, generateIngress bool, generateTypeTemplates func(string) error) error {
+	if hc.Manifest.Platform.Storage != nil && hc.Manifest.Platform.Storage.Mode == logic2.StorageDevice {
+		if err := writeHelmTemplateFile(templatesDir, "storage.yaml", "storage.yaml.tpl"); err != nil {
+			return err
+		}
+	}
 	if err := hc.generateValuesYaml(rootDir, valuesOptions); err != nil {
 		return err
 	}
@@ -311,7 +345,7 @@ func (hc *HelmPack) packWorkloadApplication(rootDir, templatesDir string, values
 	return nil
 }
 
-// The generated root owns the existing account and cluster permission resources.
+// The generated root owns the shared account and namespace-scoped permissions.
 // Child workloads use the root artifact name through global.name.
 func (hc *HelmPack) generateClusterPermissionTemplates(templatesDir string) error {
 	if hc.IsSubFormula || hc.isHelmPackage() || hc.Manifest.Application.Type == logic2.GatewayPluginApp || !hc.Manifest.Application.ClusterPrivileged {
@@ -320,10 +354,13 @@ func (hc *HelmPack) generateClusterPermissionTemplates(templatesDir string) erro
 	if err := hc.generateServiceAccountYaml(templatesDir); err != nil {
 		return err
 	}
-	if err := hc.generateClusterRoleYaml(templatesDir); err != nil {
+	if err := hc.generateRuntimeRoleYaml(templatesDir); err != nil {
 		return err
 	}
-	if err := hc.generateClusterRoleBindingYaml(templatesDir); err != nil {
+	if err := hc.generateRuntimeRoleBindingYaml(templatesDir); err != nil {
+		return err
+	}
+	if err := writeHelmTemplateFile(templatesDir, "runtime-policy.yaml", "runtime-policy.yaml.tpl"); err != nil {
 		return err
 	}
 	return hc.generateSecretYaml(templatesDir)
@@ -449,6 +486,11 @@ func (hc *HelmPack) generateHelpersTpl(rootDir string, identify string) error {
 	helpersTemplate = renderHelmTemplatePlaceholders(helpersTemplate, map[string]string{
 		"__IDENTIFY__": identify,
 	})
+	resourceTemplate, err := loadHelmTemplate("_resource-params.tpl")
+	if err != nil {
+		return err
+	}
+	helpersTemplate += "\n" + resourceTemplate
 	return writeFile(filepath.Join(rootDir, "_helpers.tpl"), helpersTemplate)
 }
 
@@ -463,11 +505,22 @@ func (hc *HelmPack) defaultHelmValuesOptions() helmValuesOptions {
 	}
 }
 
+func storageValues(platform logic2.Platform) interface{} {
+	if platform.Storage == nil {
+		return nil
+	}
+	switch platform.Storage.Mode {
+	case logic2.StorageDevice:
+		return map[string]interface{}{"mode": logic2.StorageDevice, "size": "1Gi", "className": "", "accessMode": "ReadWriteOnce"}
+	case logic2.StoragePartition:
+		return map[string]interface{}{"mode": logic2.StoragePartition}
+	default:
+		return nil
+	}
+}
+
 func (hc *HelmPack) generateValuesYaml(rootDir string, options helmValuesOptions) error {
 	platform := options.platform
-	if hc.Manifest.Application.Annotation == nil {
-		hc.Manifest.Application.Annotation = make(map[string]interface{})
-	}
 	defaultPort := 0
 	for _, item := range hc.Manifest.Platform.ContainerV2s {
 		if defaultPort != 0 {
@@ -484,6 +537,7 @@ func (hc *HelmPack) generateValuesYaml(rootDir string, options helmValuesOptions
 	}
 	values := map[string]interface{}{
 		"PVC_NAME":   "",
+		"storage":    storageValues(platform),
 		"DOMAIN_URL": "",
 		"app": map[string]interface{}{
 			"title":    appName,
@@ -527,8 +581,13 @@ func (hc *HelmPack) generateValuesYaml(rootDir string, options helmValuesOptions
 		helmContainers = append(helmContainers, hc.generateContainerV2Values(container, hc.Manifest.Application))
 	}
 	values["containers"] = helmContainers
+	values["resourceConfig"] = installResourceConfig(hc.Manifest.Platform)
 
 	for _, item := range hc.Manifest.Platform.StartParams {
+		if strings.HasPrefix(item.Type, "resource-") {
+			values[item.Name] = ""
+			continue
+		}
 		if len(strings.Split(item.Name, ".")) > 1 {
 			continue
 		}
@@ -539,14 +598,24 @@ func (hc *HelmPack) generateValuesYaml(rootDir string, options helmValuesOptions
 	return writeYAMLFile(filePath, values)
 }
 
+func (hc *HelmPack) sharedStorageAffinityTerms() []interface{} {
+	targets := hc.affinityTargets
+	if len(targets) == 0 && hc.SharedStorageTargetApp != "" {
+		targets = []string{hc.SharedStorageTargetApp}
+	}
+	var terms []interface{}
+	for _, target := range targets {
+		terms = append(terms, podAffinityTermByGroupName("{{ .Release.Name }}", target))
+	}
+	return terms
+}
+
 func (hc *HelmPack) getSharedStorageWorkloadAffinityValues() map[string]interface{} {
-	if hc.SharedStorageTargetApp == "" {
+	terms := hc.sharedStorageAffinityTerms()
+	if len(terms) == 0 {
 		return nil
 	}
-	// SharedStorageTargetApp remains the parent artifact identifier. Add the
-	// current release group as an additional selector expression so repeated
-	// installations cannot satisfy each other's RWO PVC affinity.
-	return podAffinityByGroupName("{{ .Release.Name }}", hc.SharedStorageTargetApp)
+	return map[string]interface{}{"podAffinity": map[string]interface{}{"requiredDuringSchedulingIgnoredDuringExecution": terms}}
 }
 
 func (hc *HelmPack) getDefaultJobAffinityValues() map[string]interface{} {
@@ -562,11 +631,11 @@ func (hc *HelmPack) getDefaultJobPreferredAffinityValues() map[string]interface{
 
 func podAffinityTermByGroupName(groupName string, identifies ...string) map[string]interface{} {
 	matchExpressions := []interface{}{map[string]interface{}{
-		"key": "w7.cc/group-name", "operator": "In", "values": []string{groupName},
+		"key": "w7panel.com/group-name", "operator": "In", "values": []string{groupName},
 	}}
 	if len(identifies) > 0 && strings.TrimSpace(identifies[0]) != "" {
 		matchExpressions = append(matchExpressions, map[string]interface{}{
-			"key": "w7.cc/identifie", "operator": "In", "values": []string{identifies[0]},
+			"key": "w7panel.com/identifie", "operator": "In", "values": []string{identifies[0]},
 		})
 	}
 	return map[string]interface{}{
@@ -593,13 +662,42 @@ func preferredPodAffinityByGroupName(groupName string, identifies ...string) map
 }
 
 func (hc *HelmPack) getWorkloadValues(platform logic2.Platform) map[string]interface{} {
-	return map[string]interface{}{
+	values := map[string]interface{}{
 		"kind":           platform.Workload.Type,
 		"isDeployment":   platform.Workload.Type == logic2.K8sWorkloadTypeDeployment,
 		"isStatefulSet":  platform.Workload.Type == logic2.K8sWorkloadTypeStatefulSet,
 		"isDaemonSet":    platform.Workload.Type == logic2.K8sWorkloadTypeDaemonSet,
 		"updateStrategy": platform.Workload.UpdateStrategy,
 	}
+	if hc.traditionToolChild {
+		values["traditionTool"] = true
+	}
+	var rootfs []logic2.SysboxRootFS
+	switch hc.Manifest.Application.Type {
+	case logic2.TraditionApp:
+		if platform.Tradition != nil {
+			rootfs = platform.Tradition.RootFS
+		}
+	case logic2.SystemImageApp:
+		if platform.SystemImage != nil {
+			rootfs = platform.SystemImage.RootFS
+		}
+	case logic2.CloudDesktopApp:
+		if platform.CloudDesktop != nil {
+			rootfs = platform.CloudDesktop.RootFS
+		}
+	}
+	if len(rootfs) > 0 {
+		layers := slices.Clone(rootfs)
+		for i := range layers {
+			layer := &layers[i]
+			layer.Name = renderHelmValuesPlaceholders(layer.Name)
+			layer.VolumeName = renderHelmValuesPlaceholders(layer.VolumeName)
+			layer.Path = renderHelmValuesPlaceholders(layer.Path)
+		}
+		values["rootfs"] = layers
+	}
+	return values
 }
 
 func (hc *HelmPack) getVolumeClaimTemplateValues(platform logic2.Platform) []map[string]interface{} {
@@ -647,28 +745,6 @@ func (hc *HelmPack) getVolumeClaimTemplateValues(platform logic2.Platform) []map
 		templates = append(templates, templateItem)
 	}
 	return templates
-}
-
-func hasSharedPersistentStorage(mainVolumes []v1.Volume, subVolumes []v1.Volume) bool {
-	mainExistsClaim := false
-	for _, volume := range mainVolumes {
-		if volume.PersistentVolumeClaim != nil {
-			mainExistsClaim = true
-			break
-		}
-	}
-
-	if !mainExistsClaim {
-		return false
-	}
-
-	for _, volume := range subVolumes {
-		if volume.PersistentVolumeClaim != nil {
-			return true
-		}
-	}
-
-	return false
 }
 
 func buildStableSubPathTemplate(containerName string, volumeMount v1.VolumeMount) string {
@@ -735,12 +811,12 @@ func (hc *HelmPack) generateServiceAccountYaml(rootDir string) error {
 	return writeHelmTemplateFile(rootDir, "serviceaccount.yaml", "serviceaccount.yaml.tpl")
 }
 
-func (hc *HelmPack) generateClusterRoleYaml(rootDir string) error {
-	return writeHelmTemplateFile(rootDir, "clusterrole.yaml", "clusterrole.yaml.tpl")
+func (hc *HelmPack) generateRuntimeRoleYaml(rootDir string) error {
+	return writeHelmTemplateFile(rootDir, "role.yaml", "clusterrole.yaml.tpl")
 }
 
-func (hc *HelmPack) generateClusterRoleBindingYaml(rootDir string) error {
-	return writeHelmTemplateFile(rootDir, "clusterrolebinding.yaml", "clusterrolebinding.yaml.tpl")
+func (hc *HelmPack) generateRuntimeRoleBindingYaml(rootDir string) error {
+	return writeHelmTemplateFile(rootDir, "rolebinding.yaml", "clusterrolebinding.yaml.tpl")
 }
 
 func (hc *HelmPack) generateSecretYaml(rootDir string) error {
@@ -821,16 +897,22 @@ func renderHelmValuesPlaceholdersMap(values map[string]string) map[string]string
 // the chart generation boundary. Manifests can therefore store ${PARAM}
 // without embedding executable Helm template syntax in persisted content.
 func renderHelmValuesPlaceholdersInAnnotations(values map[string]interface{}) map[string]interface{} {
-	if len(values) == 0 {
-		return values
-	}
 	rendered := make(map[string]interface{}, len(values))
 	for key, value := range values {
+		// Application flags belong to AppGroup, not workload or Job Pods.
+		if appGroupOnlyAnnotation(key) {
+			continue
+		}
 		if stringValue, ok := value.(string); ok {
 			rendered[key] = renderHelmValuesPlaceholders(stringValue)
 			continue
 		}
 		rendered[key] = value
+	}
+	if value, ok := rendered["w7panel.com/inject-root-ca"]; ok {
+		rendered["w7.cc/inject-root-ca"] = value
+	} else if value, ok := rendered["w7.cc/inject-root-ca"]; ok {
+		rendered["w7panel.com/inject-root-ca"] = value
 	}
 	return rendered
 }
@@ -927,8 +1009,8 @@ func writeMicroAppTemplate(rootDir string, application logic2.Application, isSub
 	presentationLabel := ""
 	presentationAnnotation := ""
 	if presentation.Key != "" {
-		presentationLabel = fmt.Sprintf("    w7.cc/presentation-key: %s", strconv.Quote(presentation.Key))
-		presentationAnnotation = fmt.Sprintf("    w7.cc/presentation-mode: %s", strconv.Quote(presentation.Mode))
+		presentationLabel = fmt.Sprintf("    w7panel.com/presentation-key: %s", strconv.Quote(presentation.Key))
+		presentationAnnotation = fmt.Sprintf("    w7panel.com/presentation-mode: %s", strconv.Quote(presentation.Mode))
 	}
 	microAppTemplate = renderHelmTemplatePlaceholders(microAppTemplate, map[string]string{
 		"__APPLICATION_TYPE__":        application.Type,
@@ -984,6 +1066,9 @@ func (hc *HelmPack) getSecurityContext(container logic2.ContainerV2) map[string]
 	}
 	if container.SecurityContext != nil && container.SecurityContext.Privileged != nil && *container.SecurityContext.Privileged {
 		conf["privileged"] = true
+	}
+	if container.SecurityContext != nil && container.SecurityContext.AppArmorProfile != nil {
+		conf["appArmorProfile"] = container.SecurityContext.AppArmorProfile
 	}
 
 	return conf
@@ -1219,7 +1304,7 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 	}
 
 	ingressMap := make(map[string]interface{})
-	for _, ingress := range platform.Ingress {
+	for ingressIndex, ingress := range platform.Ingress {
 		parent := ""
 		for _, route := range ingress.Routes {
 			serviceKey := function.ConvertDigitsToLetters(function.GetMd5(ingress.Name + "-" + route.Path))
@@ -1247,7 +1332,16 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 				},
 			}
 
-			var ingressAnnotations = make(map[string]interface{})
+			ingressAnnotations := make(map[string]interface{})
+			autoSSL := ingress.AutoSSL
+			if ingress.DomainParam == "" {
+				for _, param := range platform.StartParams {
+					if param.ValuesText == "%DOMAIN_SSL_URL%" {
+						autoSSL = true
+						break
+					}
+				}
+			}
 			// 添加更多匹配条件（header、method、query）
 			hc.addIngressMatchAnnotations(ingressAnnotations, route)
 			// 添加重写规则
@@ -1257,6 +1351,43 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 				for key, val := range route.Backend.Strategy {
 					ingressAnnotations[key] = val
 				}
+				for _, name := range []string{"deny-delete", "require-https", "ssl-redirect"} {
+					if v, ok := ingressAnnotations["w7.cc/"+name]; ok {
+						if _, exists := ingressAnnotations["w7panel.com/"+name]; !exists {
+							ingressAnnotations["w7panel.com/"+name] = v
+						}
+						delete(ingressAnnotations, "w7.cc/"+name)
+					}
+				}
+			}
+			if ingress.DomainParam != "" {
+				required := ingressIndex == 0
+				if ingress.Required != nil {
+					required = *ingress.Required
+				}
+				ingressAnnotations["w7panel.com/deny-delete"] = strconv.FormatBool(required)
+				ingressAnnotations["w7panel.com/require-https"] = strconv.FormatBool(ingress.AutoSSL)
+			}
+			if autoSSL && !ingress.SSLPassthrough {
+				redirect := ingressAnnotations["w7panel.com/ssl-redirect"]
+				if redirect == nil {
+					redirect = ingressAnnotations["higress.io/ssl-redirect"]
+				}
+				if redirect == nil || ingress.AutoSSL {
+					redirect = "true"
+				}
+				ingressAnnotations["w7panel.com/ssl-redirect"] = fmt.Sprint(redirect)
+				ingressAnnotations["higress.io/ssl-redirect"] = fmt.Sprint(redirect)
+			}
+
+			if ingress.SSLPassthrough {
+				ingressAnnotations["w7panel.com/tls-route"] = "passthrough"
+				ingressAnnotations["w7panel.com/require-https"] = "false"
+				for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7panel.com/ssl-redirect", "higress.io/ssl-redirect"} {
+					delete(ingressAnnotations, key)
+				}
+			} else {
+				ingressAnnotations["w7panel.com/tls-route"] = "termination"
 			}
 
 			hc.IngressNames[serviceKey] = parent
@@ -1264,6 +1395,7 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 				parent = serviceKey
 			}
 			ingressMap[serviceKey] = map[string]interface{}{
+				"domainParam":       ingress.DomainParam,
 				"enabled":           true,
 				"annotations":       ingressAnnotations,
 				"ingressClassName":  "higress",
@@ -1282,14 +1414,22 @@ func (hc *HelmPack) addIngressMatchAnnotations(annotations map[string]interface{
 	// Header 匹配
 	if backend.MoreMatch != nil && backend.MoreMatch.Header != nil {
 		for _, header := range backend.MoreMatch.Header {
-			annotations[fmt.Sprintf("higress.io/%s-match-header-%s", header.Type, header.Key)] = header.Value
+			key := strings.TrimSpace(header.Key)
+			if key == "" {
+				continue
+			}
+			annotations[fmt.Sprintf("higress.io/%s-match-header-%s", header.Type, key)] = header.Value
 		}
 	}
 
 	// Query 匹配
 	if backend.MoreMatch != nil && backend.MoreMatch.Query != nil {
 		for _, query := range backend.MoreMatch.Query {
-			annotations[fmt.Sprintf("higress.io/%s-match-query-%s", query.Type, query.Key)] = query.Value
+			key := strings.TrimSpace(query.Key)
+			if key == "" {
+				continue
+			}
+			annotations[fmt.Sprintf("higress.io/%s-match-query-%s", query.Type, key)] = query.Value
 		}
 	}
 
@@ -1332,6 +1472,9 @@ func (hc *HelmPack) getRuntimeClassValues(platform logic2.Platform) map[string]i
 func (hc *HelmPack) getStartParamsEnvValues(platform logic2.Platform) map[string]interface{} {
 	values := make(map[string]interface{})
 	for _, item := range platform.StartParams {
+		if strings.HasPrefix(item.Type, "resource-") {
+			continue
+		}
 		values[item.Name] = "{{ " + ".Values." + item.Name + " }}"
 	}
 

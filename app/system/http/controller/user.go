@@ -19,10 +19,12 @@ func (c User) CurUserInfo(ctx *gin.Context) {
 	username := ""
 	userRole := ""
 	userId := int32(0)
+	admin := false
 	if user != nil {
 		username = user.Username
 		userRole = user.Role
 		userId = user.ID
+		admin = (logic2.User{}).IsAdminUser(user)
 	}
 
 	c.JsonResponseWithoutError(ctx, map[string]interface{}{
@@ -30,6 +32,7 @@ func (c User) CurUserInfo(ctx *gin.Context) {
 			"username": username,
 			"role":     userRole,
 			"id":       userId,
+			"admin":    admin,
 		},
 	})
 }

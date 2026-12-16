@@ -43,9 +43,15 @@ export const helmManifestComputed = {
 
 export const helmManifestMethods = {
     cleanupHelmType(previousType, nextType) {
-        if (previousType == 'helm' && nextType != 'helm') {
+        if (['helm', 'metrics-plugin'].includes(previousType) && !['helm', 'metrics-plugin'].includes(nextType)) {
             delete this.json.platform.helm;
         }
+    },
+    validateMetricsChart() {
+        const helm = this.form.helm;
+        return helm.helmtype == '1'
+            ? Boolean(helm.repository.trim() && helm.chartName.trim())
+            : Boolean(helm.chartName2.trim());
     },
     getChartInfo() {
         this.getChartInfoLoading = true;
@@ -112,7 +118,7 @@ export const helmManifestMethods = {
         if (helm.repository) this.getChartInfo();
     },
     applyHelmPlatform() {
-        if (this.form.type != 'helm') {
+        if (!['helm', 'metrics-plugin'].includes(this.form.type)) {
             delete this.json.platform.helm;
             return;
         }
@@ -129,7 +135,9 @@ export const helmManifestMethods = {
         const kv = (this.form.helm?.kv || [])
             .filter(item => item.name && item.value)
             .map(item => ({ name: item.name, value: item.value }));
-        this.json.platform.helm = this.form.helm.helmtype == '1'
+        this.json.platform.helm = !this.form.helm.useHelm
+            ? { depend_yamls: dependYamls }
+            : this.form.helm.helmtype == '1'
             ? {
                 repository: this.form.helm.repository,
                 chartName: this.form.helm.chartName,
@@ -145,11 +153,31 @@ export const helmManifestMethods = {
         delete this.json.platform.shells;
     },
     cleanupHelmPlatformForSubmit() {
-        if (this.form.type != 'helm') return;
+        if (!['helm', 'metrics-plugin'].includes(this.form.type)) return;
         delete this.json.platform['container-v2'];
         delete this.json.platform.volumes;
         delete this.json.platform.volumeClaimTemplates;
         delete this.json.platform.ingress;
         delete this.json.platform.runtimeClassName;
+    },
+};
+
+export const helmManifestType = {
+    type: 'helm', label: 'K8sYaml',
+    formDefaults: () => ({ helm: helmFormDefaults() }), state: helmManifestState,
+    methods: helmManifestMethods, computed: helmManifestComputed,
+    capabilities: { codePackage: false, domain: false, applicationConfig: false, shells: false, helmInput: true },
+    hooks: {
+        init: (c, m) => c.applyHelmManifestForm(m.platform),
+        apply: c => c.applyHelmPlatform(),
+        cleanup: (c, previous, next) => c.cleanupHelmType(previous, next),
+        submit: c => c.cleanupHelmPlatformForSubmit(),
+    },
+};
+
+export const metricsPluginManifestType = {
+    ...helmManifestType, type: 'metrics-plugin', label: '监控插件', category: '监控插件', fixedCategory: true,
+    hooks: { ...helmManifestType.hooks,
+        validate: c => c.form.helm.useHelm && !c.validateMetricsChart() ? '请配置监控插件的 Helm Chart 包' : '',
     },
 };

@@ -8,7 +8,10 @@
                     <div class="ingress-name-form-item">
                         <span class="ingress-name-label">名称</span>
                         <a-input v-model="item.name" :spellcheck="false" placeholder="请输入名称"
-                            style="width:400px;" @change="emitUpdate"></a-input>
+                            class="ingress-name-input" @change="emitUpdate"></a-input>
+                        <a-checkbox v-model="item.sslPassthrough" @change="emitUpdate">SSL透传</a-checkbox>
+                        <a-checkbox v-model="item.autoSSL" :disabled="item.sslPassthrough" @change="emitUpdate">自动 SSL</a-checkbox>
+                        <a-checkbox v-model="item.required" :disabled="index === 0" @change="emitUpdate">必填</a-checkbox>
                     </div>
                     <div @click.stop>
                         <manifest-config-table :rows="item.routes" table-class="ingress-table"
@@ -22,12 +25,7 @@
                                 <manifest-config-table-column data-index="path" title="目录" width="22%" />
                                 <manifest-config-table-column data-index="backend.name" title="应用" width="22%">
                                     <template #cell="{ record }">
-                                        <div v-if="record.backend && mainapp">
-                                            {{ appNames.find(v => v.id == record.backend.name)?.title }}
-                                        </div>
-                                        <div v-else-if="record.backend && !mainapp">
-                                            {{ appNamesFilter.find(v => v.id == record.backend.name)?.title }}
-                                        </div>
+                                        {{ appNames.find(v => v.id == record.backend?.name)?.title || record.backend?.name || '-' }}
                                     </template>
                                 </manifest-config-table-column>
                                 <manifest-config-table-column data-index="backend.port" title="端口" width="16%">
@@ -89,26 +87,13 @@ export default {
     data() {
         return {
             activeTab: 0,
-            ingressRewrite: {
-                show: false,
-                ingressIndex: 0,
-                routesIndex: 0,
-                path: '',
-                host: '',
-            },
-            ingressMoreMatch: {
-                show: false,
-                ingressIndex: 0,
-                routesIndex: 0,
-                method: [],
-                query: [],
-                header: [],
-            },
         }
     },
     watch: {
         modelValue: {
             handler(newVal) {
+                newVal?.forEach(item => { if (item.sslPassthrough) item.autoSSL = false; });
+                if (newVal?.[0]) newVal[0].required = true;
                 if (!newVal?.length) {
                     this.activeTab = undefined;
                 } else if (this.activeTab === undefined || Number(this.activeTab) >= newVal.length) {
@@ -127,9 +112,6 @@ export default {
         }
     },
     computed: {
-        appNamesFilter() {
-            return this.appNames?.filter?.(v => v.id == this.identifie) || [];
-        },
     },
     mounted() {
         if (!this.modelValue.length) {
@@ -221,6 +203,9 @@ export default {
             this.emitUpdate();
         },
         emitUpdate() {
+            this.modelValue.forEach(item => { if (item.sslPassthrough) item.autoSSL = false; });
+            const firstGroup = this.modelValue[0];
+            if (firstGroup) firstGroup.required = true;
             this.$emit('update:modelValue', this.modelValue);
         },
         addIngressEnd(name = '') {
@@ -230,6 +215,9 @@ export default {
             }
             this.modelValue.push({
                 name: name || (wasEmpty ? 'default' : 'web_' + Math.random().toString(36).slice(2, 8)),
+                autoSSL: false,
+                sslPassthrough: false,
+                required: wasEmpty,
                 routes: [this.createRoute()],
             });
             this.activeTab = this.modelValue.length - 1;
@@ -259,7 +247,14 @@ export default {
 .ingress-name-form-item {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
     margin-bottom: 20px;
+}
+
+.ingress-name-input {
+    width: 400px;
+    max-width: 100%;
 }
 
 .ingress-name-label {
@@ -272,26 +267,6 @@ export default {
 
 .ingress-table {
     table-layout: fixed;
-}
-
-.ingress-match-col {
-    width: 18%;
-}
-
-.ingress-path-col {
-    width: 28%;
-}
-
-.ingress-app-col {
-    width: 26%;
-}
-
-.ingress-port-col {
-    width: 16%;
-}
-
-.ingress-action-col {
-    width: 12%;
 }
 
 .table td {

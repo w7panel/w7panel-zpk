@@ -15,7 +15,6 @@ import (
 	"github.com/w7panel/w7panel-zpk/common/function"
 	logic2 "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
-	"github.com/w7panel/w7panel-zpk/common/service/w7/devcenter"
 	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 )
@@ -70,13 +69,13 @@ func (c FormulaGoods) GetCanFeeUpgradeVersions(ctx *gin.Context) {
 
 func (c FormulaGoods) SetServiceFee(ctx *gin.Context) {
 	type ParamsValidate struct {
-		Identifie         string                                   `form:"identifie" json:"identifie" binding:"required"`
-		InstallServiceFee float64                                  `form:"service_fee" json:"service_fee"`
-		EnableServiceFee  bool                                     `form:"enable_service_package_fee" json:"enable_service_package_fee"`
-		TrialEnabled      bool                                     `form:"trial_enabled" json:"trial_enabled"`
-		TrialDays         int                                      `form:"trial_days" json:"trial_days"`
-		ServicePackages   []devcenter.NotAppServicePackage         `form:"service_packages" json:"service_packages"`
-		VersionPrices     []devcenter.NotAppBranchVersionPriceInfo `form:"version_prices" json:"version_prices"`
+		Identifie         string                      `form:"identifie" json:"identifie" binding:"required"`
+		InstallServiceFee float64                     `form:"service_fee" json:"service_fee"`
+		EnableServiceFee  bool                        `form:"enable_service_package_fee" json:"enable_service_package_fee"`
+		TrialEnabled      bool                        `form:"trial_enabled" json:"trial_enabled"`
+		TrialDays         int                         `form:"trial_days" json:"trial_days"`
+		ServicePackages   []accessor.ServicePackage   `form:"service_packages" json:"service_packages"`
+		VersionPrices     []accessor.VersionPriceInfo `form:"version_prices" json:"version_prices"`
 	}
 	params := ParamsValidate{}
 	if !c.Validate(ctx, &params) {
@@ -117,19 +116,21 @@ func (c FormulaGoods) SetServiceFee(ctx *gin.Context) {
 		formula.Setting.TrialDays = 0
 	}
 	if !formula.Setting.EnableServicePackageFee {
-		params.ServicePackages = make([]devcenter.NotAppServicePackage, 0)
+		params.ServicePackages = make([]accessor.ServicePackage, 0)
 	}
 
-	_, err = dao.Q.Formula.Where(dao.Formula.ID.Eq(formula.ID)).Updates(entity.Formula{
-		InstallServiceFee: params.InstallServiceFee,
-		ServicePackages: &accessor.ServicePackagesOption{
-			List: params.ServicePackages,
-		},
-		VersionPrices: &accessor.VersionPricesOption{
-			List: params.VersionPrices,
-		},
-		Setting: formula.Setting,
-	})
+	_, err = dao.Q.Formula.Where(dao.Formula.ID.Eq(formula.ID)).
+		Select(dao.Formula.InstallServiceFee, dao.Formula.ServicePackages, dao.Formula.VersionPrices, dao.Formula.Setting).
+		Updates(entity.Formula{
+			InstallServiceFee: params.InstallServiceFee,
+			ServicePackages: &accessor.ServicePackagesOption{
+				List: params.ServicePackages,
+			},
+			VersionPrices: &accessor.VersionPricesOption{
+				List: params.VersionPrices,
+			},
+			Setting: formula.Setting,
+		})
 	if err != nil {
 		c.JsonResponseWithError(ctx, err, 500)
 		return

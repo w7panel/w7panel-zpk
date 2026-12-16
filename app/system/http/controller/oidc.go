@@ -63,7 +63,7 @@ func (c OIDC) LoginFromW7panel(ctx *gin.Context) {
 		return
 	}
 
-	token, err := (commonlogic.Session{}).SaveUserInfo(ctx, commonlogic.UserSession{
+	token, err := (commonlogic.Login{}).SaveUserInfo(ctx, commonlogic.LoginUser{
 		UserID:     user.ID,
 		ConsoleUid: info.ConsoleUID,
 		Username:   user.Username,

@@ -325,6 +325,8 @@ export async function removeImportedChildren(client, {
     list = {},
     identifies = [],
     orderedIdentifies = [],
+    manifestJSON,
+    removeUnreferencedTree = false,
 }) {
     if (!rootRef?.json) {
         throw new Error('主应用 manifest 尚未加载完成');
@@ -343,6 +345,20 @@ export async function removeImportedChildren(client, {
         throw new Error('读取子应用文件列表失败，请重试');
     }
     list = currentFiles;
+    if (removeUnreferencedTree) {
+        const retained = new Set();
+        (manifestJSON?.platform?.depends || [])
+            .filter(item => item?.type !== 'out')
+            .forEach(item => getImportedChildIdentifies(item.identifie, list)
+                .forEach(identifie => retained.add(identifie)));
+        [...importedIdentifies].forEach(identifie => {
+            getImportedChildIdentifies(identifie, list)
+                .forEach(child => importedIdentifies.add(child));
+        });
+        retained.forEach(identifie => importedIdentifies.delete(identifie));
+        if (![...importedIdentifies].some(identifie =>
+            list[importedChildFilePath(identifie)] !== undefined)) return null;
+    }
     const existingFiles = [...importedIdentifies]
         .map(identifie => importedChildFilePath(identifie));
     const writeFile = async (params) => {
@@ -354,15 +370,18 @@ export async function removeImportedChildren(client, {
     };
     const previousJSON = clonePersistedRootManifest(rootRef);
 
-    if (rootRef.removeChildDependencies) {
-        rootRef.removeChildDependencies([...importedIdentifies]);
-    } else {
-        rootRef.removeImportedDependencies([...importedIdentifies]);
+    // A type-switch save supplies the fully serialized draft, including its dependency cleanup.
+    if (!manifestJSON) {
+        if (rootRef.removeChildDependencies) {
+            rootRef.removeChildDependencies([...importedIdentifies]);
+        } else {
+            rootRef.removeImportedDependencies([...importedIdentifies]);
+        }
     }
     const childOrder = new Map((orderedIdentifies || [])
         .filter(identifie => identifie && !importedIdentifies.has(identifie))
         .map((identifie, index) => [identifie, index]));
-    const dependencies = rootRef.json?.platform?.depends || [];
+    const dependencies = (manifestJSON || rootRef.json)?.platform?.depends || [];
     const childDependencies = dependencies
         .map((dependency, index) => ({ dependency, index }))
         .filter(item => item.dependency?.type !== 'out')
@@ -377,8 +396,8 @@ export async function removeImportedChildren(client, {
     const orderedDependencies = childDependencies.concat(
         dependencies.filter(item => item?.type === 'out'),
     );
-    rootRef.json.platform.depends = orderedDependencies;
-    const rootJSON = JSON.parse(JSON.stringify(previousJSON));
+    if (!manifestJSON) rootRef.json.platform.depends = orderedDependencies;
+    const rootJSON = JSON.parse(JSON.stringify(manifestJSON || previousJSON));
     rootJSON.platform = rootJSON.platform || {};
     rootJSON.platform.depends = JSON.parse(JSON.stringify(orderedDependencies));
 
@@ -444,7 +463,7 @@ export async function removeImportedChildren(client, {
                 version: versionId,
             })),
         ]);
-        rootRef.replaceZpk(previousJSON);
+        if (!manifestJSON) rootRef.replaceZpk(previousJSON);
         throw error;
     }
     return {

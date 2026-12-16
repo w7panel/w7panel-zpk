@@ -7,12 +7,11 @@
             <div class="zpk-toolbar-left">
               <a-button type="primary" @click="add.show = true;">
                 <template #icon><icon-plus /></template>
-                添加制品
+                添加应用
               </a-button>
-              <a-button v-if="is_register" @click="openCloudApps">云端找回</a-button>
             </div>
             <div class="zpk-toolbar-right">
-              <a-input v-model="search.keyword" style="width:256px;" placeholder="输入制品名称搜索" @keydown.enter="getData(1)">
+              <a-input v-model="search.keyword" style="width:256px;" placeholder="输入应用名称搜索" @keydown.enter="getData(1)">
                 <template #suffix>
                   <span class="respo-search-action" @click="getData(1)">
                     <icon-search :size="16" />
@@ -24,7 +23,7 @@
           <a-table :loading="loading" class="mt-20 table-header table-respo-list" :data="list" :pagination="false"
             row-key="identifie">
             <template #columns>
-              <a-table-column data-index="name" title="制品名称">
+              <a-table-column data-index="name" title="应用名称">
                 <template #cell="{ record }">
                   <div class="respo-name-cell">
                     <img :src="getLogo(record.icon)" class="respo-name-icon"
@@ -97,7 +96,7 @@
         </div>
       </div>
     </div>
-    <a-modal v-model:visible="add.show" title="添加制品" :width="540" :footer="false">
+    <a-modal v-model:visible="add.show" title="添加应用" :width="540" :footer="false">
       <a-spin :loading="add.loading">
       <a-form ref="form" :model="add" label-align="left" :label-col-props="{ span: 4, flex: '0 0 60px' }"
         :wrapper-col-props="{ span: 20, flex: '1' }" class="respo-form respo-add-form">
@@ -112,35 +111,6 @@
       </a-spin>
     </a-modal>
 
-    <a-modal v-model:visible="cloudApp.show" title="选择云端应用" :width="640" :footer="false">
-      <a-table :loading="cloudApp.loading" :data="cloudApp.list" :pagination="false" row-key="id"
-        class="respo-cloudapp-table" @row-click="v => cloudApp.selectId = [v.id]">
-        <template #columns>
-          <a-table-column title="选择应用" :width="100" align="center">
-            <template #cell="{ record }">
-              <a-checkbox :model-value="cloudApp.selectId[0] === record.id"
-                @change="() => cloudApp.selectId = [record.id]" />
-            </template>
-          </a-table-column>
-          <a-table-column title="应用">
-            <template #cell="{ record }">
-              <div class="df ai-c">
-                <img :src="record.cdn_logo" style="width:20px;height:20px;border-radius:4px;" class="icon" />
-                <span class="ml-10 fs-14 one-hide">{{ record.title || record.name }}</span>
-              </div>
-            </template>
-          </a-table-column>
-        </template>
-      </a-table>
-      <div class="mt-10 df jc-e">
-        <a-pagination v-model:current="cloudApp.page" :page-size="10" :total="cloudApp.last_page * 10"
-          @change='openCloudApps' />
-      </div>
-      <div class="dialog-footer">
-        <a-button @click="cloudApp.show = false">取消</a-button>
-        <a-button :loading="cloudApp.loading" type="primary" @click="cloudAppUnpack">确定</a-button>
-      </div>
-    </a-modal>
   </div>
 
 </template>
@@ -149,7 +119,7 @@
 import myAxios from '@/utils';
 import dfimg from '@/assets/img/dfimg.png';
 import w7Identifie from "@/components/w7-identifie.vue";
-import { alert as modalAlert, confirm as modalConfirm, messageError, messageSuccess, messageWarning } from '@/utils/ui-feedback';
+import { alert as modalAlert, confirm as modalConfirm, messageSuccess, messageWarning } from '@/utils/ui-feedback';
 import emitWujieEvent from '@/utils/wujie-event';
 import { IconPlus, IconSearch, IconCopy, IconExclamationCircleFill } from '@arco-design/web-vue/es/icon';
 
@@ -158,15 +128,12 @@ export default {
   data() {
     return {
       listRequestId: 0,
-      starShowIndex: -1,
       paginate: 10,
       dfimg: dfimg,
-      nozpk: false,
       page: 1,
       limit: 9,
       total: 1,
       list: [],
-      tags: [],
       loading: false,
       add: {
         loading: false,
@@ -177,69 +144,14 @@ export default {
         keyword: '',
         tag: '',
       },
-      allTag: false,
-      is_register: false,
-
-      cloudApp: {
-        show: false,
-        list: [],
-        page: 1,
-        selectId: [],
-        last_page: 1,
-      },
       webUrl: '',
     }
   },
   created() {
-    this.is_register = window?.$wujie?.props?.isRegister;
     this.getData(1);
   },
   components: { w7Identifie, IconCopy, IconExclamationCircleFill, IconPlus, IconSearch },
   methods: {
-    cloudAppUnpack() {
-      if (!this.cloudApp?.selectId?.[0]) {
-        messageWarning('请选择应用');
-        return;
-      }
-      this.cloudApp.loading = true;
-      myAxios.post('/respo/cloud-app/notapp/unpack', {
-        id: this.cloudApp.selectId[0]
-      }).then(res => {
-        messageSuccess('操作成功');
-        this.cloudApp.show = false;
-      }).catch((error) => {
-        if (!error?.config?.dontalert) {
-          if (error.response && !error.config.headers.cancelerror && error.response?.data?.error) {
-            messageError(error.response.data.error);
-          }
-        }
-      }).finally(() => {
-        this.cloudApp.loading = false;
-        this.getData();
-      })
-    },
-    openCloudApps() {
-      this.cloudApp.list = [];
-      this.cloudApp.show = true;
-      this.cloudApp.loading = true;
-
-      myAxios.post('/respo/cloud-app/notapp/list', {
-        page: this.cloudApp.page,
-        per_page: 10,
-      }).then(res => {
-        let list = res?.data?.data?.data || [];
-        this.cloudApp = {
-          ...this.cloudApp,
-          show: true,
-          loading: false,
-          last_page: res?.data?.data?.last_page || 1,
-          list: list,
-          selectId: [],
-        }
-      }).catch(() => {
-        this.cloudApp.loading = false;
-      })
-    },
     installEvent(data) {
       if (Number(data.goods_id) > 0) {
         const approved = this.getAuditStatus(data) === 4;
@@ -376,7 +288,7 @@ export default {
           return;
         }
         this.add.loading = true;
-        myAxios.post('/respo/add', { identifie: this.add.title }).then(res => {
+        myAxios.post('/respo/add', { identifie: this.add.title }).then(() => {
           let id = this.add.title;
           this.getInfo(id, () => {
             this.add = { show: false, title: '', loading: false };
@@ -389,7 +301,7 @@ export default {
     },
     getInfo(id, callback, n) {
       n = n || 0;
-      myAxios.get('/respo/v2/info/' + id + '/1.0.0').then(res => {
+      myAxios.get('/respo/v2/info/' + id + '/1.0.0').then(() => {
         callback && callback();
       }).catch(() => {
         if (n > 10) { return }
@@ -403,45 +315,9 @@ export default {
 </script>
 
 <style scoped>
-.w-100 {
-  width: 100%;
-}
 
 .content {
   padding: 20px;
-}
-
-.labelbox {
-  border: 1px solid #E7E7E7;
-  border-radius: 8px;
-  padding: 15px 15px 5px;
-}
-
-.labelbox .label {
-  display: inline-flex;
-  cursor: pointer;
-  height: 30px;
-  line-height: 30px;
-  padding: 0 10px;
-  margin: 0 16px 10px 0;
-  border-radius: 2px;
-  white-space: nowrap;
-}
-
-.labelbox .label:hover {
-  background: #DCDCDC;
-}
-
-.labelbox .label.active {
-  background: #2D62FF;
-  color: #ffffff;
-}
-
-.alltag {
-  display: inline-block;
-  height: 30px;
-  line-height: 30px;
-  white-space: nowrap;
 }
 
 .respo-search-action {
@@ -535,10 +411,6 @@ export default {
 
 .table-respo-list :deep(.arco-table-tr:hover) .respo-star-icon {
   visibility: visible;
-}
-
-.respo-cloudapp-table :deep(.arco-table-tr) {
-  cursor: pointer;
 }
 
 .respo-form :deep(.arco-form-item-label) {

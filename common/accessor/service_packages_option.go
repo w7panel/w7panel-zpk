@@ -1,7 +1,14 @@
 package accessor
 
-import "github.com/w7panel/w7panel-zpk/common/service/w7/devcenter"
+type ServicePackage struct {
+	Id           int  `json:"id"`
+	Month        int  `json:"month"`
+	Price        int  `json:"price"`
+	IsEnable     int  `json:"enabled"`
+	IsGift       bool `json:"is_gift"`
+	DisplayOrder int  `json:"displayorder"`
+}
 
 type ServicePackagesOption struct {
-	List []devcenter.NotAppServicePackage `json:"list"`
+	List []ServicePackage `json:"list"`
 }

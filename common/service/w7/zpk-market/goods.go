@@ -3,29 +3,22 @@ package zpk_market
 import (
 	"encoding/json"
 	"errors"
+	"math"
 )
 
-const W7ZpkGoodsCategoryId = 13
-
 type PublishGoodsReq struct {
-	ConsoleUid  int                      `json:"console_uid"`
-	Id          int                      `json:"id"`
-	Title       string                   `json:"title"`
-	Description string                   `json:"description"`
-	Summary     string                   `json:"summary"`
-	GoodsType   int                      `json:"category_id"`
-	Logo        string                   `json:"logo"`
-	WindowLogo  string                   `json:"window_logo"`
-	GoodsImgs   []map[string]string      `json:"window_slides"`
-	RespoUrl    string                   `json:"respo_url"`
-	UnitPrice   float64                  `json:"unit_price"`
-	Water       int                      `json:"water"`
-	Products    []map[string]interface{} `json:"products"`
-	LabelIds    []int                    `json:"label_ids"`
-	Enable      int                      `json:"enable"`
-	AuditStatus int                      `json:"audit_status"`
-	OnShelf     int                      `json:"on_shelf"`
-	Extra       interface{}              `json:"extra"`
+	ConsoleUid  int                 `json:"user_id"`
+	Id          int                 `json:"goods_id,omitempty"`
+	Title       string              `json:"title"`
+	Description string              `json:"description"`
+	Summary     string              `json:"summary"`
+	Logo        string              `json:"logo"`
+	WindowLogo  string              `json:"window_logo"`
+	GoodsImgs   []map[string]string `json:"window_slides"`
+	Watermark   bool                `json:"watermark"`
+	Products    []GoodsProduct      `json:"products"`
+	LabelIds    []int               `json:"label_ids"`
+	Ext         map[string]any      `json:"ext"`
 }
 
 type PublishGoodsResp struct {
@@ -39,28 +32,15 @@ type PublishGoodsInfoReq struct {
 }
 
 type GoodsProduct struct {
-	Id    int     `json:"id"`
+	Id    int     `json:"id,omitempty"`
+	Title string  `json:"title"`
 	Price float64 `json:"unit_price"`
 }
 
 type PublishGoodsInfo struct {
-	Id            int                      `json:"id"`
-	Title         string                   `json:"title"`
-	Description   string                   `json:"description"`
-	GoodsType     int                      `json:"category_id"`
-	Logo          string                   `json:"logo"`
-	WindowLogo    string                   `json:"window_logo"`
-	GoodsImgs     []map[string]string      `json:"slides_arr"`
-	Water         int                      `json:"water"`
-	Products      []map[string]interface{} `json:"products"`
-	ProductsInfo  []GoodsProduct
-	Labels        []Label     `json:"labels"`
-	Ext           interface{} `json:"ext"`
-	AuditStatus   int         `json:"audit_status"`
-	ServiceConfig struct {
-		GiveMonth int `json:"give_month"`
-	} `json:"service_config"`
-	OnShelf int `json:"on_shelf"`
+	Id          int            `json:"id"`
+	Products    []GoodsProduct `json:"products"`
+	AuditStatus int            `json:"audit_status"`
 }
 
 type GoodsLabelsReq struct {
@@ -83,10 +63,6 @@ type GoodsLabelsResp struct {
 	Total       int     `json:"total"`
 }
 
-type AddLabelReq struct {
-	Title string `json:"title"`
-}
-
 type ChangeGoodsStatusReq struct {
 	ConsoleUid int `json:"console_uid"`
 	GoodsId    int `json:"goods_id"`
@@ -99,11 +75,15 @@ func (s ZpkMarketService) PublishGoods(p PublishGoodsReq) (*PublishGoodsResp, er
 	if err != nil {
 		return nil, err
 	}
-	if result.Id <= 0 {
+	if result.Id <= 0 || result.Id > math.MaxInt32 || (p.Id > 0 && result.Id != p.Id) {
 		return nil, errors.New("市场未返回有效商品 ID")
+	}
+	if len(result.Products) == 0 || result.Products[0].Id <= 0 || result.Products[0].Id > math.MaxInt32 {
+		return nil, errors.New("市场未返回有效支付规格 ID")
 	}
 	return &result, nil
 }
+
 func (s ZpkMarketService) PublishGoodsInfo(p PublishGoodsInfoReq) (*PublishGoodsInfo, error) {
 	var result PublishGoodsInfo
 	err := postGoods(s, "/zpk-market/goods/publish-detail", p, &result)
@@ -115,14 +95,17 @@ func (s ZpkMarketService) PublishGoodsInfo(p PublishGoodsInfoReq) (*PublishGoods
 	}
 	return &result, nil
 }
+
 func (s ZpkMarketService) GoodsLabels(p GoodsLabelsReq) (*GoodsLabelsResp, error) {
 	var result GoodsLabelsResp
 	err := postGoods(s, "/zpk-market/goods/labels", p, &result)
 	return &result, err
 }
+
 func (s ZpkMarketService) ChangeGoodsStatus(p ChangeGoodsStatusReq) error {
 	return postGoods[any](s, "/zpk-market/goods/publish-shelf", p, nil)
 }
+
 func postGoods[T any](s ZpkMarketService, path string, p any, result *T) error {
 	payload, err := json.Marshal(p)
 	if err != nil {

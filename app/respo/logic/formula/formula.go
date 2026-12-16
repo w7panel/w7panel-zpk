@@ -19,8 +19,6 @@ const (
 	FORMULA_RECOMMEND = 99
 )
 
-const FORMULA_FREE_UPGRADE = 0
-
 const (
 	FormulaPublishStatusPending = int32(1)
 	FormulaPublishStatusSuccess = int32(2)
@@ -88,6 +86,7 @@ type Formula struct {
 	UserId               int32
 	Name                 string
 	Title                string
+	Readme               *string
 	VersionId            int32
 	LatestVersionId      int32
 	Version              string

@@ -19,7 +19,6 @@ import (
 	"github.com/w7panel/w7panel-zpk/common/function"
 	logic2 "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
-	"github.com/w7panel/w7panel-zpk/common/service/w7/devcenter"
 	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 	"github.com/we7coreteam/w7-rangine-go/v2/src/core/err_handler"
@@ -62,7 +61,12 @@ func (c Formula) Add(ctx *gin.Context) {
 		return
 	}
 
-	c.JsonSuccessResponse(ctx)
+	reference, err := (logic.FormulaDocument{}).Ensure(ctx.Request.Context(), params.Identifie, (logic2.User{}).GetUser(ctx))
+	if err != nil {
+		c.JsonResponseWithError(ctx, fmt.Errorf("制品已创建，默认文档初始化未完成，请重试：%w", err), 503)
+		return
+	}
+	c.JsonResponseWithoutError(ctx, gin.H{"document_ref": reference})
 }
 
 func (c Formula) BaseInfo(ctx *gin.Context) {
@@ -127,23 +131,7 @@ func (c Formula) ImportRemoteChildApplications(ctx *gin.Context) {
 }
 
 func (c Formula) Info(ctx *gin.Context) {
-	type ParamsValidate struct {
-		Identifie      string `uri:"id" json:"identifie" binding:"required"`
-		Version        string `uri:"version" json:"version"`
-		CName          string `uri:"cid" json:"cname"`
-		IsUpgrade      int32  `form:"is_upgrade" json:"is_upgrade"`
-		CheckUpgrade   int32  `form:"check_upgrade" json:"check_upgrade"`
-		CurVersion     string `form:"cur_version" json:"cur_version"`
-		Token          string `form:"token" json:"token"`
-		OrderSn        string `form:"order_sn" json:"order_sn"`
-		ConsoleUid     int32  `form:"console_uid" json:"console_uid"`
-		Domain         string `form:"domain" json:"domain"`
-		AppIdentify    string `form:"app_identify" json:"app_identify"`
-		Reinstall      bool   `form:"reinstall" json:"reinstall"`
-		FullManifest   bool   `form:"full_manifest" json:"full_manifest"`
-		RuntimeContext bool   `form:"runtime_context" json:"runtime_context"`
-	}
-	params := ParamsValidate{}
+	params := formulaInstallDetailParams{}
 	if !c.Validate(ctx, &params) {
 		return
 	}
@@ -154,107 +142,27 @@ func (c Formula) Info(ctx *gin.Context) {
 		return
 	}
 
+	if params.ConfigurationOnly {
+		c.respondFormulaConfiguration(ctx, formula)
+		return
+	}
+
 	consoleUid := logic2.User{}.GetConsoleUid(ctx)
 	if consoleUid == 0 && ctx.GetString("appid") != "" {
 		consoleUid = params.ConsoleUid
 	}
-	canUpgradeVersion := ""
-	formulaExpire := false
-	targetFormulaIdentify := ""
-	dynamicValues := map[string]interface{}{
-		"order_status": "none",
-		"license_type": "paid",
-		"validate": map[string]interface{}{
-			"valid":   true,
-			"reason":  "not_required",
-			"message": "当前制品无需订单授权",
-		},
-	}
-
-	user := logic2.User{}.GetUser(ctx)
-	isAdminUser := false
-	userId := int32(0)
-	if user != nil {
-		isAdminUser = logic2.User{}.IsAdminUser(user)
-		userId = user.ID
-	}
-	//临时处理， 后续通过 apppid 查创始人 console_uid 来判断
-	if userId != formula.UserId && !isAdminUser {
-		if params.Token != "" {
-			if err := w7.ZpkMarketSdk.CheckToken(params.Token, formula.Name); err != nil {
-				c.JsonResponseWithServerError(ctx, err)
-				return
-			}
-		} else {
-			if params.RuntimeContext {
-				dynamicValues, err = zpkmarket.GetFormulaRuntimeDynamicValues(*formula, consoleUid, params.OrderSn)
-				if err != nil {
-					c.JsonResponseWithServerError(ctx, err)
-					return
-				}
-				c.JsonResponseWithoutError(ctx, formulaRuntimeContextResponse(formula.Title, dynamicValues))
-				return
-			}
-			checkResult, checkErr := zpkmarket.CheckFormulaCanInstallOrUpgrade(*formula, consoleUid, params.OrderSn, params.IsUpgrade > 0, params.Reinstall, params.Domain, params.AppIdentify)
-			if checkErr != nil {
-				if writeFormulaAccessError(ctx, formula.GoodsId, params.OrderSn, checkErr) {
-					return
-				}
-				c.JsonResponseWithError(ctx, checkErr, 500)
-				return
-			}
-			if checkResult.EntitlementStatus == zpk_market.EntitlementStatusTrialExpired {
-				writeFormulaAccessNotice(ctx, formula.GoodsId, checkResult, zpk_market.EntitlementStatusTrialExpired, "免费试用已到期，请购买或续费后继续使用")
-				return
-			}
-			if !checkResult.CanInstallOrUpgrade {
-				switch checkResult.ConflictReason {
-				case zpk_market.InstallConflictDomainMismatch, zpk_market.InstallConflictAppIdentifyExists:
-					writeFormulaInstallConflict(ctx, checkResult, params.IsUpgrade <= 0, formulaConflictNoticeContext{AppTitle: formula.Title, OrderSN: params.OrderSn, Domain: params.Domain})
-				case zpk_market.InstallConflictRefundPending:
-					writeFormulaAccessNotice(ctx, formula.GoodsId, checkResult, zpk_market.InstallConflictRefundPending, "订单退款处理中，暂不能安装或升级，请前往制品市场查看订单")
-				default:
-					writeFormulaAccessNotice(ctx, formula.GoodsId, checkResult, zpk_market.AccessReasonPurchaseRequired, "请先购买后再安装")
-				}
-				return
-			}
-			if checkResult.OrderSn != "" {
-				params.OrderSn = checkResult.OrderSn
-			}
-			upgradeResult, checkErr := zpkmarket.GetFormulaCanUpgradeVersion(*formula, consoleUid, params.OrderSn)
-			slog.Info("formula upgrade result resolved",
-				"upgrade_result", upgradeResult,
-				"err", checkErr,
-			)
-			if checkErr != nil {
-				if writeFormulaAccessError(ctx, formula.GoodsId, params.OrderSn, checkErr) {
-					return
-				}
-				c.JsonResponseWithError(ctx, checkErr, 500)
-				return
-			}
-			canUpgradeVersion = upgradeResult.Version
-			formulaExpire = upgradeResult.FormulaExpire
-			if upgradeResult.OrderSn != "" {
-				params.OrderSn = upgradeResult.OrderSn
-			}
-			if upgradeResult.FormulaIdentify != "" && upgradeResult.FormulaIdentify != formula.Name {
-				targetFormulaIdentify = upgradeResult.FormulaIdentify
-			}
-		}
-	}
-	if params.RuntimeContext {
-		c.JsonResponseWithoutError(ctx, formulaRuntimeContextResponse(formula.Title, dynamicValues))
+	marketInfo, ok := c.authorizeFormulaInstallDetail(ctx, &params, formula, consoleUid)
+	if !ok {
 		return
 	}
 
-	if targetFormulaIdentify != "" {
+	if marketInfo.FormulaIdentify != "" && marketInfo.FormulaIdentify != formula.Name {
 		slog.Info("switch formula by order binding",
 			"requested_formula_identify", formula.Name,
-			"target_formula_identify", targetFormulaIdentify,
+			"target_formula_identify", marketInfo.FormulaIdentify,
 			"order_sn", params.OrderSn,
 		)
-		formula, err = depotLogin.GetFormula(targetFormulaIdentify, params.Version, nil)
+		formula, err = depotLogin.GetFormula(marketInfo.FormulaIdentify, params.Version, nil)
 		if err != nil {
 			c.JsonResponseWithError(ctx, err, 500)
 			return
@@ -265,7 +173,7 @@ func (c Formula) Info(ctx *gin.Context) {
 	var version *entity.Version
 	if params.CurVersion != "" {
 		if params.IsUpgrade > 0 {
-			version, _ = logic.Version{}.FindNextUpgrade(formula, params.CurVersion, canUpgradeVersion)
+			version, _ = logic.Version{}.FindNextUpgrade(formula, params.CurVersion, marketInfo.Version)
 		} else {
 			version, _ = dao.Version.
 				Where(dao.Version.FormulaID.Eq(formula.ID)).
@@ -274,8 +182,8 @@ func (c Formula) Info(ctx *gin.Context) {
 				First()
 		}
 	}
-	if version == nil && canUpgradeVersion != "" {
-		version, _ = dao.Version.Where(dao.Version.Name.Eq(canUpgradeVersion)).First()
+	if version == nil && marketInfo.Version != "" {
+		version, _ = dao.Version.Where(dao.Version.Name.Eq(marketInfo.Version)).First()
 	}
 	if version == nil {
 		version, _ = dao.Version.Where(dao.Version.ID.Eq(formula.LatestVersionId)).First()
@@ -336,50 +244,18 @@ func (c Formula) Info(ctx *gin.Context) {
 	formula.AllManifest[responseManifestIndex] = &responseManifest
 	formula.Manifest = formula.AllManifest[0]
 
-	type FormulaInstallInfo struct {
-		Name        string               `json:"name"`
-		Title       string               `json:"title"`
-		Required    bool                 `json:"required"`
-		StartParams []logic2.StartParams `json:"start_params"`
-		Volumes     []v1.Volume          `json:"volumes"`
+	configuration, err := buildFormulaConfiguration(formula, params.CName)
+	if err != nil {
+		c.JsonResponseWithServerError(ctx, err)
+		return
 	}
-	installFormulas := make([]FormulaInstallInfo, 0)
-	if params.CName == "" {
-		formulaRequiredMap := make(map[string]bool)
-		for _, item := range formula.Manifest.Platform.Depends {
-			formulaRequiredMap[item.Identifie] = item.Required
-		}
-		for index, item := range formula.AllManifest {
-			if item == nil {
-				continue
-			}
-			startParams := formulalogic.ResolveStartParamAppReferencesCopy(
-				item.Platform.StartParams,
-				formula.AllManifest,
-			)
-			startParams = ensurePVCNameStartParam(startParams, item.Platform.Volumes)
-			if startParams == nil {
-				startParams = make([]logic2.StartParams, 0)
-			}
-			volumes := item.Platform.Volumes
-			if volumes == nil {
-				volumes = make([]v1.Volume, 0)
-			}
-			installFormulas = append(installFormulas, FormulaInstallInfo{
-				Name:        item.Application.Identifie,
-				Title:       item.Application.Name,
-				Required:    index == 0 || formulaRequiredMap[item.Application.Identifie],
-				StartParams: startParams,
-				Volumes:     volumes,
-			})
-		}
-	}
+	installFormulas := buildFormulaInstallInfos(formula, configuration.InstallFormulas)
 
-	servicePackages := make([]devcenter.NotAppServicePackage, 0)
+	servicePackages := make([]accessor.ServicePackage, 0)
 	if formula.ServicePackages != nil && formula.ServicePackages.List != nil {
 		servicePackages = formula.ServicePackages.List
 	}
-	versionPrices := make([]devcenter.NotAppBranchVersionPriceInfo, 0)
+	versionPrices := make([]accessor.VersionPriceInfo, 0)
 	if formula.VersionPrices != nil && formula.VersionPrices.List != nil {
 		versionPrices = formula.VersionPrices.List
 	}
@@ -413,12 +289,18 @@ func (c Formula) Info(ctx *gin.Context) {
 		infoURL += "?" + query.Encode()
 	}
 
-	zpkMarketHelmOptions := zpkmarket.BuildHelmOptions(
+	helmOptions := zpkmarket.BuildHelmOptions(
 		formula.Manifest.Application,
 		facade.GetConfig().GetString("setting.depot_market.frontend_url"),
 		formula.GoodsId,
 		params.OrderSn,
 	)
+
+	if attributes := helm.WithAppGroupAttributes(*formula.Manifest, formula.AllManifest); attributes != nil {
+		helmOptions = append(helmOptions, attributes)
+	}
+	artifactURL := fmt.Sprintf("%s%s%s", schemaHttp, domain, infoPath)
+	helmOptions = append(helmOptions, helm.BuildResourceSellerHelmOptions(formula.Manifest.Application, artifactURL)...)
 
 	response := gin.H{
 		"info_url":               infoURL,
@@ -427,14 +309,14 @@ func (c Formula) Info(ctx *gin.Context) {
 		"version":                version,
 		"webzip_url":             webzipUrl,
 		"icon_url":               fmt.Sprintf("%s%s%s", schemaHttp, domain, formula.Icon),
-		"install_service_fee":    formula.InstallServiceFee,
+		"install_service_fee":    configuration.InstallServiceFee,
 		"service_packages":       servicePackages,
 		"version_prices":         versionPrices,
 		"cross_upgrade_formulas": crossUpgradeFormulas,
 		"ticket":                 ticket,
-		"service_expire":         formulaExpire,
-		"goods_id":               formula.GoodsId,
-		"helm_url":               helm.GetFormulaDynamicHelmDownloadURL(depotLogin, formula, zpkMarketHelmOptions...),
+		"service_expire":         marketInfo.FormulaExpire,
+		"goods_id":               configuration.GoodsID,
+		"helm_url":               helm.GetFormulaDynamicHelmDownloadURL(depotLogin, formula, helmOptions...),
 		"tags":                   formula.Tags,
 		"install_formulas":       installFormulas,
 		"formula_type":           formula.Manifest.Application.Type,
@@ -449,6 +331,7 @@ func (c Formula) Info(ctx *gin.Context) {
 		response["helm_urls"] = helmURLs
 		response["zip_urls"] = zipURLs
 	}
+	ctx.Header("Cache-Control", "no-store")
 	c.JsonResponseWithoutError(ctx, response)
 }
 
@@ -469,16 +352,6 @@ func (c Formula) Detail(ctx *gin.Context) {
 		return
 	}
 
-	fileList, err := depotLogin.GetAssetFiles(formula)
-	if err != nil {
-		c.JsonResponseWithError(ctx, err, 500)
-		return
-	}
-	detailMds := map[string]string{}
-	for key, val := range fileList {
-		detailMds[key] = val
-	}
-
 	var versionList []map[string]interface{}
 	err = dao.Version.
 		Where(dao.Version.FormulaID.Eq(formula.ID)).
@@ -491,11 +364,15 @@ func (c Formula) Detail(ctx *gin.Context) {
 		return
 	}
 
+	readme := ""
+	if formula.Readme != nil {
+		readme = *formula.Readme
+	}
 	c.JsonResponseWithoutError(ctx, gin.H{
 		"title":        formula.Manifest.Application.Name,
 		"description":  formula.Manifest.Application.Description,
 		"icon":         formula.Icon,
-		"mds":          detailMds,
+		"mds":          gin.H{"readme.md": readme},
 		"version_list": versionList,
 	})
 	return
@@ -846,6 +723,9 @@ func ensurePVCNameStartParam(params []logic2.StartParams, volumes []v1.Volume) [
 }
 
 func marshalFormulaInfoManifest(manifest logic2.Manifest, complete bool) string {
+	if !complete {
+		manifest.Application.Annotation = formulalogic.InstallAnnotations(manifest.Application.Annotation)
+	}
 	manifest.Version = 3
 	manifest.VersionV2 = 3
 	content, err := yaml.Marshal(manifest)
@@ -942,4 +822,25 @@ func selectableListPageBounds(page, limit, total int) (int, int) {
 		end = total
 	}
 	return start, end
+}
+
+// installFormulaPorts keeps each application's service ports in manifest order.
+func installFormulaPorts(platform logic2.Platform) []v1.ContainerPort {
+	ports := make([]v1.ContainerPort, 0)
+	for _, container := range platform.ContainerV2s {
+		if container.IsInitContainer {
+			continue
+		}
+		ports = append(ports, container.Ports...)
+	}
+	return ports
+}
+
+// installFormulaIngress returns each application's own routes. An empty array
+// explicitly tells installation clients not to inherit the parent routes.
+func installFormulaIngress(platform logic2.Platform) []logic2.Ingress {
+	if platform.Ingress == nil {
+		return []logic2.Ingress{}
+	}
+	return platform.Ingress
 }

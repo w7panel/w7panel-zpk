@@ -1,0 +1,338 @@
+package helm
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/w7panel/w7panel-zpk/common/logic"
+	"go.yaml.in/yaml/v3"
+)
+
+func appGroupOnlyAnnotation(key string) bool {
+	switch key {
+	case "w7panel.com/app-attribute", "w7.cc/core-app", "w7.cc/deny-delete", "w7.cc/official-app",
+		"w7panel.com/core-app", "w7panel.com/deny-delete", "w7panel.com/official-app",
+		"w7.cc/parent", "w7panel.com/parent":
+		return true
+	}
+	return false
+}
+
+type annotationTarget struct {
+	Identify    string
+	Custom      bool
+	SidecarHost bool
+}
+
+// WithAppGroupAttributes updates generated resource metadata on the download copy.
+// Custom Helm inputs may still have a ZPK-generated MicroApp beside their templates.
+func WithAppGroupAttributes(root logic.Manifest, manifests []*logic.Manifest) DynamicHelmPackageOption {
+	targets := map[string]annotationTarget{}
+	for _, manifest := range append([]*logic.Manifest{&root}, manifests...) {
+		if manifest == nil {
+			continue
+		}
+		custom := manifest.Application.Type != logic.GatewayPluginApp && (&HelmPack{Manifest: *manifest}).isHelmPackage()
+		host := shouldGenerateRegisterSite(root) && manifest.Application.Type != logic.GatewayPluginApp
+		if custom && !host && !shouldPackageMicroApp(*manifest) {
+			continue
+		}
+		id := manifest.Application.Identifie
+		if id == "" || id == "." || id == ".." || filepath.Base(id) != id {
+			return func(*dynamicHelmPackageOptions) error { return fmt.Errorf("无效的制品 Chart 标识 %q", id) }
+		}
+		path := "values.yaml"
+		if id != root.Application.Identifie {
+			path = "charts/" + id + "/values.yaml"
+		}
+		targets[path] = annotationTarget{id, custom, host}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	return func(options *dynamicHelmPackageOptions) error {
+		cacheValue := struct {
+			Kind    string
+			Targets map[string]annotationTarget
+		}{"resource-metadata-v10", targets}
+		return options.addTransform(cacheValue, func(chartDir string) error {
+			for path, target := range targets {
+				values := filepath.Join(chartDir, path)
+				if err := migrateChartAnnotations(values, target); err != nil {
+					return fmt.Errorf("处理 %s 的应用属性失败: %w", path, err)
+				}
+			}
+			return nil
+		})
+	}
+}
+
+// Edit generated templates, application flags and affinity keys on the download copy.
+// Keep scalar types from values.yaml, including numeric-looking strings.
+func migrateChartAnnotations(path string, target annotationTarget) error {
+	templates := filepath.Join(filepath.Dir(path), "templates")
+	if target.Custom && !target.SidecarHost {
+		return migrateResourceTemplate(templates, "microapp.yaml", target.Identify)
+	}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err = yaml.Unmarshal(raw, &doc); err != nil {
+		return err
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil
+	}
+	root := doc.Content[0]
+	if !target.Custom {
+		id := mappingField(mappingField(root, "app"), "identify")
+		if id == nil || id.Value != target.Identify {
+			return nil
+		}
+	}
+	files, err := os.ReadDir(templates)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, entry := range files {
+		file := entry.Name()
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		if target.Custom && file != "microapp.yaml" && file != "_w7panel-sidecars.tpl" {
+			continue
+		}
+		switch file {
+		case "storage.yaml", "_w7panel-sidecars.tpl", "workload.yaml", "microapp.yaml", "shell-job.yaml", "_helpers.tpl", "container-build-image.yaml", "higress-gateway-plugin.yaml":
+		default:
+			if !strings.HasSuffix(file, "-ingress.yaml") {
+				continue
+			}
+		}
+		if err := migrateResourceTemplate(templates, file, target.Identify); err != nil {
+			return err
+		}
+	}
+	if refs := mappingField(root, "w7panelSidecars"); refs != nil {
+		for _, ref := range refs.Content {
+			chart := mappingField(ref, "chart")
+			if chart == nil || !filepath.IsLocal(chart.Value) || chart.Value == "." || filepath.Base(chart.Value) != chart.Value {
+				return errors.New("无效的 Sidecar Chart 标识")
+			}
+			if err := migrateSidecarChart(filepath.Join(filepath.Dir(path), "charts", chart.Value)); err != nil {
+				return err
+			}
+		}
+	}
+	changed := false
+	for _, key := range []string{"annotations", "podAnnotations"} {
+		annotations := mappingField(root, key)
+		changed = syncRootCAKeys(annotations) || changed
+		if target.Custom {
+			continue
+		}
+		changed = moveKeys(annotations, "nginx-gateway", "nginx_vhost_template", "tradition-tool-restart-revision", "image_language", "image_version", "image_template", "system_image_category") || changed
+		if annotations == nil || annotations.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := len(annotations.Content) - 2; j >= 0; j -= 2 {
+			name := annotations.Content[j].Value
+			if appGroupOnlyAnnotation(name) {
+				annotations.Content = slices.Delete(annotations.Content, j, j+2)
+				changed = true
+			}
+		}
+	}
+	if !target.Custom {
+		changed = migrateAffinity(mappingField(mappingField(root, "affinity"), "podAffinity")) || changed
+		job := mappingField(root, "job")
+		for _, key := range []string{"affinity", "preferredAffinity"} {
+			changed = migrateAffinity(mappingField(mappingField(job, key), "podAffinity")) || changed
+		}
+		if ingress := mappingField(root, "ingress"); ingress != nil && ingress.Kind == yaml.MappingNode {
+			for j := 1; j < len(ingress.Content); j += 2 {
+				changed = moveKeys(mappingField(ingress.Content[j], "annotations"), "deny-delete", "require-https", "ssl-redirect") || changed
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return writeMetadataYAML(path, &doc)
+}
+
+func mappingField(node *yaml.Node, key string) *yaml.Node {
+	if node != nil && node.Kind == yaml.MappingNode {
+		for i := 0; i < len(node.Content); i += 2 {
+			if node.Content[i].Value == key {
+				return node.Content[i+1]
+			}
+		}
+	}
+	return nil
+}
+
+// Keep old and new panels in agreement, including explicit false values.
+func syncRootCAKeys(node *yaml.Node) bool {
+	const current, legacy = "w7panel.com/inject-root-ca", "w7.cc/inject-root-ca"
+	value, other := mappingField(node, current), mappingField(node, legacy)
+	missing := legacy
+	if value == nil {
+		value, other, missing = other, nil, current
+	}
+	if value == nil {
+		return false
+	}
+	if other != nil {
+		if other.Value == value.Value && other.Tag == value.Tag {
+			return false
+		}
+		*other = *value
+	} else {
+		copyValue := *value
+		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: missing}, &copyValue)
+	}
+	return true
+}
+
+// Rename mapping keys without converting scalar values or rewriting unrelated fields.
+func moveKeys(node *yaml.Node, names ...string) bool {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return false
+	}
+	changed := false
+	for i := len(node.Content) - 2; i >= 0; i -= 2 {
+		name, old := strings.CutPrefix(node.Content[i].Value, "w7.cc/")
+		if !old || !slices.Contains(names, name) {
+			continue
+		}
+		next := "w7panel.com/" + name
+		if mappingField(node, next) != nil {
+			node.Content = slices.Delete(node.Content, i, i+2)
+		} else {
+			node.Content[i].Value = next
+		}
+		changed = true
+	}
+	return changed
+}
+
+func migrateSidecarChart(dir string) error {
+	path := filepath.Join(dir, "Chart.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err = yaml.Unmarshal(raw, &doc); err != nil {
+		return err
+	}
+	if len(doc.Content) == 0 {
+		return errors.New("empty Sidecar Chart.yaml")
+	}
+	if !moveKeys(mappingField(doc.Content[0], "annotations"), "sidecar-pod-annotations-template", "sidecar-job-container-template", "sidecar-host-aliases-template", "sidecar-volumes-template", "sidecar-init-template", "sidecar-container-template", "sidecar-resources-template") {
+		return nil
+	}
+	return writeMetadataYAML(path, &doc)
+}
+
+func writeMetadataYAML(path string, doc *yaml.Node) error {
+	data, err := yaml.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0600)
+}
+
+// Call only on generated affinity and job affinity values.
+func migrateAffinity(node *yaml.Node) bool {
+	if node == nil {
+		return false
+	}
+	changed := false
+	if key := mappingField(node, "key"); key != nil && (key.Value == "w7.cc/group-name" || key.Value == "w7.cc/identifie") {
+		key.Value = strings.Replace(key.Value, "w7.cc/", "w7panel.com/", 1)
+		changed = true
+	}
+	for _, child := range node.Content {
+		changed = migrateAffinity(child) || changed
+	}
+	return changed
+}
+
+// Only ZPK templates reach this function. Replace literal keys, never values
+// supplied by users (titles, script bodies and arbitrary annotations).
+func migrateResourceTemplate(dir, file, id string) error {
+	path := filepath.Join(dir, file)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	text := string(data)
+	if file == "microapp.yaml" && (!strings.Contains(text, "frontendUrl: /ui/microapp/"+id+"/") ||
+		!strings.Contains(text, `$applicationIdentify := "`+id+`"`) || !strings.Contains(text, "kind: MicroApp\nmetadata:")) {
+		return nil
+	}
+	if strings.HasSuffix(file, "-ingress.yaml") && !strings.HasPrefix(text, "{{- $config := .Values.ingress.") {
+		return nil
+	}
+
+	pod := file == "workload.yaml" || file == "shell-job.yaml" || file == "container-build-image.yaml"
+	seen := map[string]bool{}
+	var workloadGroup string
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "{{-") {
+			line = generatedLookups.Replace(line)
+		} else if m := generatedKey.FindStringSubmatch(line); m != nil {
+			indent, suffix, value := m[1], m[2], line[len(m[0]):]
+			current := indent + "w7panel.com/" + suffix + ":"
+			// Prefer the new key even when a stale legacy value appears first.
+			if seen[current] || (m[0] != current && strings.Contains("\n"+text, "\n"+current)) {
+				continue
+			}
+			seen[current] = true
+			line = current + value
+			if suffix == "group-name" || suffix == "manifest-type" || (pod && indent == "        " && suffix == "identifie") {
+				out = append(out, line)
+				line = indent + "w7.cc/" + suffix + ":" + value
+				if file == "workload.yaml" && indent == "    " && suffix == "group-name" {
+					workloadGroup = line
+				}
+			}
+		}
+		out = append(out, line)
+		// Older panels also read the Workload annotation. Mirror the group label.
+		if line == "  annotations:" && workloadGroup != "" {
+			out = append(out, workloadGroup)
+		}
+	}
+	updated := strings.Join(out, "\n")
+	if updated == text {
+		return nil
+	}
+	return os.WriteFile(path, []byte(updated), 0600)
+}
+
+var generatedKey = regexp.MustCompile(`^((?:    ){0,2})(?:w7[.]cc(?:[.]app)?|w7panel[.]com)/(group-name|identifie|title|version|order|presentation-key|manifest-type|presentation-mode|custom-hook|plugin-support-global|plugin-support-rule|tradition-runtime-config|storage-owner):`)
+
+var generatedLookups = strings.NewReplacer(
+	`"w7.cc/ingress-backends`, `"w7panel.com/ingress-backends`,
+	`"w7.cc/tradition-runtime-config"`, `"w7panel.com/tradition-runtime-config"`,
+	`"w7.cc/require-https"`, `"w7panel.com/require-https"`,
+	`"w7.cc/storage-owner"`, `"w7panel.com/storage-owner"`,
+	`"w7.cc/sidecar-`, `"w7panel.com/sidecar-`,
+)

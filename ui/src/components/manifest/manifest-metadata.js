@@ -1,3 +1,4 @@
+import { getManifestType } from './manifest-types';
 import myAxios from '@/utils/index';
 
 export function manifestMetadataFormDefaults() {
@@ -106,14 +107,9 @@ export const manifestMetadataMethods = {
         application.author = this.form.author;
         application.theme = this.form.theme;
         application.type = this.form.type;
-        if (this.form.type == 'gateway-plugin') {
-            this.form.once = true;
-        } else if (['tradition', 'system-image'].includes(this.form.type)) {
-            this.form.once = false;
-        }
-        application.once = ['tradition', 'system-image'].includes(this.form.type)
-            ? false
-            : Boolean(this.form.once);
+        const once = getManifestType(this.form.type).once;
+        if (typeof once === 'boolean') this.form.once = once;
+        application.once = Boolean(this.form.once);
     },
     applyPlatformBaseInfo(platform) {
         if (this.option?.pureManifest) return;
@@ -126,6 +122,7 @@ export const manifestMetadataMethods = {
     },
     loadFormulaSetting({ applyToForm = true } = {}) {
         if (this.option?.pureManifest || !this.identifie) return Promise.resolve(null);
+        const typeRevision = this._manifestTypeRevision;
         if (this.formulaSettingLoaded) {
             return Promise.resolve(applyToForm
                 ? this.applyFormulaSetting(this.formulaBaseInfo)
@@ -147,14 +144,14 @@ export const manifestMetadataMethods = {
             });
         }
         return this._formulaSettingPromise.then(baseInfo => (
-            applyToForm ? this.applyFormulaSetting(baseInfo) : baseInfo
+            applyToForm && typeRevision === this._manifestTypeRevision
+                ? this.applyFormulaSetting(baseInfo) : baseInfo
         ));
     },
     applyFormulaSetting(baseInfo) {
         if (!baseInfo) return null;
-        this.applyTraditionAnnotationForm(baseInfo.annotation || {});
-        this.applySystemImageAnnotationForm(baseInfo.annotation || {});
-        if (this.form.type == 'gateway-plugin') this.form.once = true;
+        const once = getManifestType(this.form.type).once;
+        if (typeof once === 'boolean') this.form.once = once;
         return baseInfo;
     },
     normalizeApplicationVersions(value) {
@@ -174,46 +171,35 @@ export const manifestMetadataMethods = {
         if (!baseInfo) throw new Error('制品基础信息加载失败');
         const nextBaseInfo = {
             ...baseInfo,
-            annotation: this.filterAnnotationsForType(
-                this.json.application?.annotation || baseInfo.annotation || {},
-            ),
-            once: this.form.type == 'gateway-plugin'
-                ? true
-                : (['tradition', 'system-image'].includes(this.form.type)
-                    ? false
-                    : Boolean(baseInfo.once)),
+            once: getManifestType(this.form.type).once ?? Boolean(baseInfo.once),
         };
         await myAxios.post('/respo/setting/set', {
             identifie: this.identifie,
             base_info: nextBaseInfo,
         });
-        if (this.form.type == 'gateway-plugin') {
-            this.form.once = true;
-        } else if (['tradition', 'system-image'].includes(this.form.type)) {
-            this.form.once = false;
-        }
+        const once = getManifestType(this.form.type).once;
+        if (typeof once === 'boolean') this.form.once = once;
         this.formulaBaseInfo = JSON.parse(JSON.stringify(nextBaseInfo));
     },
     getDefaultTypeCategoryName(type = this.form.type) {
-        if (type == 'app-plugin') return '应用插件';
-        if (type == 'tradition') return '传统应用';
-        if (type == 'system-image') return '系统镜像';
-        if (type == 'gateway-plugin') return '网关插件';
-        return '';
+        return getManifestType(type).category || '';
     },
     async syncFormulaCategory(currentCategories = []) {
         if (this.option?.pureManifest || !this.identifie) return;
 
-        const categoriesResponse = await myAxios.post('/respo/category/list', { limit: 999 });
-        const categories = categoriesResponse?.data?.data?.list || [];
-        const categoryNames = new Set(categories.map(category => category.name));
         const defaultCategoryName = this.getDefaultTypeCategoryName(this.form.type);
-        const validDefaultCategoryName = categoryNames.has(defaultCategoryName)
-            ? defaultCategoryName
-            : '';
-        const currentCategoryName = currentCategories
-            .find(category => categoryNames.has(category.name))?.name || '';
-        const name = validDefaultCategoryName || currentCategoryName;
+        let name = defaultCategoryName;
+        if (!getManifestType(this.form.type).fixedCategory) {
+            const categoriesResponse = await myAxios.post('/respo/category/list', { limit: 999 });
+            const categories = categoriesResponse?.data?.data?.list || [];
+            const categoryNames = new Set(categories.map(category => category.name));
+            const validDefaultCategoryName = categoryNames.has(defaultCategoryName)
+                ? defaultCategoryName
+                : '';
+            const currentCategoryName = currentCategories
+                .find(category => categoryNames.has(category.name))?.name || '';
+            name = validDefaultCategoryName || currentCategoryName;
+        }
         const categoryUnchanged = currentCategories.length == (name ? 1 : 0)
             && (!name || currentCategories[0]?.name == name);
         if (categoryUnchanged) return;

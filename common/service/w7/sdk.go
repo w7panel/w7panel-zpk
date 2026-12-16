@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -14,17 +13,19 @@ import (
 	w7 "github.com/w7corp/sdk-open-cloud-go"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/base"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/cloudapi"
-	"github.com/w7panel/w7panel-zpk/common/service/w7/devcenter"
+	"github.com/w7panel/w7panel-zpk/common/service/w7/document"
 	"github.com/w7panel/w7panel-zpk/common/service/w7/ip"
+	"github.com/w7panel/w7panel-zpk/common/service/w7/permission"
 	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 )
 
-var DevCenterNotAppSdk *devcenter.NotAppService
-var DevCenterGoodsSdk *devcenter.GoodsService
 var W7CloudAttach *cloudapi.Attach
 var IpGoodsSdk *ip.GoodsService
 var ZpkMarketSdk *zpk_market.ZpkMarketService
 var OpenCloudSdk *opencloud.Client
+var DocumentSdk *document.Client
+var PermissionSdk *permission.Client
+var AppSdk *base.Base
 
 type appCredential struct {
 	Appid  string
@@ -41,20 +42,6 @@ func InitW7Sdk(config *viper.Viper) error {
 		return err
 	}
 
-	DevCenterGoodsSdk = &devcenter.GoodsService{
-		Base: base.Base{
-			BaseUrl: "http://dev.w7.cc",
-			Appid:   credential.Appid,
-			Secret:  credential.Secret,
-		},
-	}
-	DevCenterNotAppSdk = &devcenter.NotAppService{
-		Base: base.Base{
-			BaseUrl: "http://dev.w7.cc",
-			Appid:   credential.Appid,
-			Secret:  credential.Secret,
-		},
-	}
 	IpGoodsSdk = &ip.GoodsService{
 		Base: base.Base{
 			BaseUrl: "http://ip.w7.cc",
@@ -85,24 +72,20 @@ func InitW7Sdk(config *viper.Viper) error {
 	OpenCloudSdk = opencloud.NewClient(credential.Appid, credential.Secret, w7.Option{
 		ApiUrl: "http://api.w7.cc",
 	})
+	AppSdk = &base.Base{Appid: credential.Appid, Secret: credential.Secret}
+	DocumentSdk = document.New(config.GetString("setting.document.base_url"), credential.Appid, credential.Secret)
+	PermissionSdk = permission.New(config.GetString("setting.permission.server_url"), credential.Appid, credential.Secret)
 
 	return nil
 }
 
 func resolveAppCredential(config *viper.Viper) (appCredential, error) {
 	credential, err := fetchAppCredential("http://api.w7.cc/api/app/info")
-	slog.Info("resolveAppCredential", "credential", credential, "err", err)
-	if err != nil && strings.Contains(err.Error(), "Route not found") {
+	if err != nil || credential.Appid == "" || credential.Secret == "" {
 		return appCredential{
 			Appid:  config.GetString("zpk.appid"),
 			Secret: config.GetString("zpk.secret"),
 		}, nil
-	}
-	if err != nil {
-		return appCredential{}, fmt.Errorf("fetch w7 app info: %w", err)
-	}
-	if credential.Appid == "" || credential.Secret == "" {
-		return appCredential{}, fmt.Errorf("fetch w7 app info: empty appid or appsecret")
 	}
 
 	config.Set("zpk.appid", credential.Appid)

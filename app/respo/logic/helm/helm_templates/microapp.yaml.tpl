@@ -27,16 +27,17 @@ kind: MicroApp
 metadata:
   name: __MICROAPP_RESOURCE_NAME__
   labels:
-    w7.cc/identifie: "__APPLICATION_IDENTIFY__"
-    w7.cc/version: "__APPLICATION_VERSION__"
-    w7.cc/order: "__MICROAPP_ORDER__"
+    w7panel.com/identifie: "__APPLICATION_IDENTIFY__"
+    w7panel.com/version: "__APPLICATION_VERSION__"
+    w7panel.com/order: "__MICROAPP_ORDER__"
+    w7panel.com/group-name: {{ $releaseName }}
     w7.cc/group-name: {{ $releaseName }}
     {{- range .Values.backend_config }}
     role.w7.cc/{{ .role }}: "true"
     {{- end }}
 __PRESENTATION_LABEL__
   annotations:
-    w7.cc/version: "__APPLICATION_VERSION__"
+    w7panel.com/manifest-type: "__MANIFEST_TYPE__"
     w7.cc/manifest-type: "__MANIFEST_TYPE__"
 __PRESENTATION_ANNOTATION__
 spec:

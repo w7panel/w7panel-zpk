@@ -40,7 +40,7 @@ helm.sh/chart: {{ include "common.chart" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
-w7.cc/identifie: __IDENTIFY__
+w7panel.com/identifie: __IDENTIFY__
 {{- end }}
 
 {{/*
@@ -179,9 +179,13 @@ Usage:
     {{ $claimName := dig "persistentVolumeClaim" "claimName" "" $vol }}
     {{ $claim := toString $claimName }}
     {{ if eq $claim "" }}
-      {{ $claim = toString (get $root.Values "PVC_NAME") }}
+      {{- if eq (dig "mode" "" ($root.Values.storage | default dict)) "device" -}}
+        {{ $claim = include "common.storageClaimName" $root }}
+      {{- else -}}
+        {{ $claim = toString (get $root.Values "PVC_NAME") }}
+      {{- end -}}
     {{ end }}
-    claimName: {{ tpl $claim $root | quote }}
+    claimName: {{ include "common.resolveStorageClaim" (dict "root" $root "name" $vol.name "claim" (tpl $claim $root)) | quote }}
   {{- else }}
     {{- /* Reconstruct the volume spec without 'name' and 'persistentVolumeClaim' */}}
     {{- $spec := dict }}
@@ -233,7 +237,7 @@ The helper returns data as JSON so preserved commands never pass through tpl.
   {{- $existing := lookup "apps/v1" (.Values.workload.kind | default "Deployment") .Release.Namespace (include "common.fullname" .) -}}
   {{- if $existing -}}
     {{- $annotations := dig "metadata" "annotations" (dict) $existing -}}
-    {{- $raw := get $annotations "w7.cc/tradition-runtime-config" -}}
+    {{- $raw := get $annotations "w7panel.com/tradition-runtime-config" -}}
     {{- if $raw -}}
       {{- $selection := mustFromJson $raw -}}
       {{- $_ := set $result "selection" $selection -}}
@@ -279,10 +283,10 @@ The writer validates Service names and port values; this helper checks only the 
     {{- $apiVersion = "networking.k8s.io/v1beta1" -}}
   {{- end -}}
   {{- $existing := lookup $apiVersion "Ingress" $root.Release.Namespace .name -}}
-  {{- $raw := dig "metadata" "annotations" "w7.cc/ingress-backends" "" $existing -}}
+  {{- $raw := dig "metadata" "annotations" "w7panel.com/ingress-backends" "" $existing -}}
   {{- if $raw -}}
     {{- $backends = mustFromJson $raw -}}
-    {{- if not (kindIs "map" $backends) -}}{{- fail "w7.cc/ingress-backends must be a JSON object" -}}{{- end -}}
+    {{- if not (kindIs "map" $backends) -}}{{- fail "w7panel.com/ingress-backends must be a JSON object" -}}{{- end -}}
     {{- range $target := $backends -}}
       {{- if not (kindIs "map" $target) -}}{{- fail "ingress backend override must contain name and port" -}}{{- end -}}
       {{- if or (not (kindIs "string" $target.name)) (not $target.name) -}}{{- fail "ingress backend override must contain a non-empty name" -}}{{- end -}}
@@ -293,4 +297,53 @@ The writer validates Service names and port values; this helper checks only the 
   {{- end -}}
 {{- end -}}
 {{- toJson $backends -}}
+{{- end -}}
+
+{{/* New dedicated claims have a stable name shared by workloads and lifecycle jobs. */}}
+{{- define "common.storageClaimName" -}}
+{{- if .Values.PVC_NAME -}}
+{{- tpl (toString .Values.PVC_NAME) . -}}
+{{- else -}}
+{{- $base := printf "%s-%s" .Release.Name (.Values.app.identify | replace "_" "-" | lower) -}}
+{{- if gt (len $base) 55 -}}
+{{- printf "%s-%s-storage" ($base | trunc 46 | trimSuffix "-") ($base | sha256sum | trunc 8) -}}
+{{- else -}}
+{{- printf "%s-storage" ($base | trimSuffix "-") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Existing mounts retain their PVC when installation settings change. */}}
+{{- define "common.resolveStorageClaim" -}}
+{{- $root := .root -}}
+{{- $volumeName := .name -}}
+{{- $claim := .claim -}}
+{{- $storageMode := dig "mode" "" ($root.Values.storage | default dict) -}}
+{{- if or (eq $storageMode "device") (eq $storageMode "partition") -}}
+{{- range $kind := list "Deployment" "StatefulSet" "DaemonSet" -}}
+{{- $existing := lookup "apps/v1" $kind $root.Release.Namespace (include "common.fullname" $root) -}}
+{{- if $existing -}}
+{{- range $volume := $existing.spec.template.spec.volumes -}}
+{{- if and (eq $volume.name $volumeName) $volume.persistentVolumeClaim -}}
+{{- $claim = $volume.persistentVolumeClaim.claimName -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $claim -}}
+{{- end -}}
+
+{{/* Render only env values as templates, preserving names and valueFrom. */}}
+{{- define "common.containerEnv" -}}
+{{- $root := .root -}}
+{{- $env := list -}}
+{{- range .env -}}
+  {{- $item := deepCopy . -}}
+  {{- if and (hasKey $item "value") (contains "{{" (toString $item.value)) -}}
+    {{- $_ := set $item "value" (tpl (toString $item.value) $root) -}}
+  {{- end -}}
+  {{- $env = append $env $item -}}
+{{- end -}}
+{{- toYaml $env -}}
 {{- end -}}

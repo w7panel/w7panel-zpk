@@ -8,13 +8,16 @@
             </div>
         </div>
         <a-form class="fc version-info-form" :model="form" label-align="left"
-            :label-col-props="{ span: 5, flex: '0 0 56px' }"
+            :label-col-props="{ span: 5, flex: '0 0 72px' }"
             :wrapper-col-props="{ span: 19, flex: '1' }" @keydown.enter.prevent>
             <a-form-item label="名称" style="margin-bottom:10px;">
                 <span>{{ form.name || '-' }}</span>
             </a-form-item>
             <a-form-item label="标识" style="margin-bottom:10px;">
                 <span>{{ identifie }}</span>
+            </a-form-item>
+            <a-form-item label="访问权限" style="margin-bottom:10px;">
+                <span>{{ visibilityText }}</span>
             </a-form-item>
             <a-form-item label="描述" style="margin-bottom:10px;">
                 <span>{{ form.description || '-' }}</span>
@@ -68,7 +71,7 @@
                         @change="changeForm('clusterPrivileges')">集群特权</a-checkbox>
                     <a-checkbox v-model="edit.registerSite" :disabled="isRegisterSiteDisabled"
                         @change="changeForm('registerSite')">创建站点</a-checkbox>
-                    <a-checkbox v-model="edit.officialApp" @change="changeForm('officialApp')">官方应用</a-checkbox>
+                    <a-checkbox v-model="edit.coreApp" @change="changeForm('coreApp')">核心服务</a-checkbox>
                     <a-checkbox v-model="edit.denyDelete" @change="changeForm('denyDelete')">禁止卸载</a-checkbox>
                 </div>
             </a-form-item>
@@ -104,6 +107,8 @@
     </div>
 </template>
 <script>
+import { customAnnotations, readAppAttributes, withAppAttributes, propertyNames } from '@/utils/app-attributes';
+import { getManifestType } from '@/components/manifest/manifest-types';
 import jsyaml from "js-yaml";
 import myAxios from '@/utils';
 import ManifestConfigTable from '@/components/manifest-config-table.vue';
@@ -119,11 +124,6 @@ const defaultManifest = `application:
     once: false
 v: 2
 `
-
-const propertyAnnotationKeys = {
-    officialApp: 'w7.cc/official-app',
-    denyDelete: 'w7.cc/deny-delete',
-};
 
 export default {
     components: {
@@ -144,7 +144,7 @@ export default {
                 once: false,
                 clusterPrivileges: false,
                 registerSite: false,
-                officialApp: false,
+                coreApp: false,
                 denyDelete: false,
                 description: '',
                 categoryInput: '',
@@ -154,13 +154,15 @@ export default {
                 once: false,
                 clusterPrivileges: false,
                 registerSite: false,
-                officialApp: false,
+                coreApp: false,
                 denyDelete: false,
             },
             annotationEdit: {
                 show: false,
                 list: [],
             },
+            visibilityText: '加载中',
+            permissionRequest: 0,
             categories: [],
             categoriesLoaded: false,
             categoriesLoadFailed: false,
@@ -185,8 +187,21 @@ export default {
         },
     },
     methods: {
+        async loadPermission() {
+            const request = ++this.permissionRequest;
+            this.visibilityText = '加载中';
+            try {
+                const res = await myAxios.post('/respo/permission/get', { identifie: this.identifie });
+                if (request !== this.permissionRequest) return;
+                const visibleType = res?.data?.data?.visible_type;
+                this.visibilityText = visibleType === 4 ? '公有' : visibleType === 1 ? '私有' : '获取失败';
+            } catch {
+                if (request === this.permissionRequest) this.visibilityText = '获取失败';
+            }
+        },
         init() {
             if (!this.info) { return }
+            this.loadPermission();
             let manifest = this.info?.manifest || defaultManifest;
             this.json = jsyaml.load(manifest);
             this.json.application.identifie = this.identifie;
@@ -199,13 +214,12 @@ export default {
                 this.form.description = this.json?.application?.description || '';
                 this.form.clusterPrivileges = this.json?.application?.clusterPrivileges || false;
                 this.form.registerSite = this.isRegisterSiteDisabled ? false : (this.json?.application?.registerSite || false);
-                this.form.officialApp = String(annotation[propertyAnnotationKeys.officialApp]).toLowerCase() == 'true';
-                this.form.denyDelete = String(annotation[propertyAnnotationKeys.denyDelete]).toLowerCase() == 'true';
+                Object.assign(this.form, readAppAttributes(annotation));
             }
             this.edit.once = this.isInstallOnlyOnceType ? true : (this.isInstallNeverOnceType ? false : (this.json?.application?.once || false));
             this.edit.clusterPrivileges = this.json?.application?.clusterPrivileges || false;
             this.edit.registerSite = this.isRegisterSiteDisabled ? false : (this.json?.application?.registerSite || false);
-            this.edit.officialApp = this.form.officialApp;
+            this.edit.coreApp = this.form.coreApp;
             this.edit.denyDelete = this.form.denyDelete;
 
             this.logoimg = this.info?.icon_url;
@@ -313,8 +327,7 @@ export default {
             this.$emit('refresh');
         },
         openAnnotationEdit() {
-            let list = Object.entries(this.json?.application?.annotation || {})
-                .filter(([key]) => !Object.values(propertyAnnotationKeys).includes(key))
+            let list = Object.entries(customAnnotations(this.json?.application?.annotation || {}))
                 .map(([k, v]) => ({ key: k, value: v }))
             this.annotationEdit = {
                 show: true,
@@ -323,16 +336,11 @@ export default {
         },
         submitAnnotation() {
             let currentAnnotation = this.json?.application?.annotation || {};
-            let obj = Object.values(propertyAnnotationKeys).reduce((result, key) => {
-                if (currentAnnotation[key] !== undefined) {
-                    result[key] = currentAnnotation[key];
-                }
-                return result;
-            }, {});
+            let obj = {};
             this.annotationEdit.list.filter(i => i.key && i.value).map(i => {
                 obj[i.key] = String(i.value);
             })
-            this.json.application.annotation = obj;
+            this.json.application.annotation = withAppAttributes(obj, readAppAttributes(currentAnnotation));
             this.annotationEdit.show = false;
             this.submit();
         },
@@ -349,13 +357,11 @@ export default {
                 this.edit.type = '';
                 return;
             }
-            if (propertyAnnotationKeys[type]) {
-                this.json.application.annotation = this.json.application.annotation || {};
-                if (this.edit[type]) {
-                    this.json.application.annotation[propertyAnnotationKeys[type]] = 'true';
-                } else {
-                    delete this.json.application.annotation[propertyAnnotationKeys[type]];
-                }
+            if (propertyNames[type]) {
+                const annotation = this.json.application.annotation || {};
+                this.json.application.annotation = withAppAttributes(annotation, {
+                    ...readAppAttributes(annotation), [type]: this.edit[type],
+                });
                 this.edit.type = '';
                 this.submit();
                 return;
@@ -370,9 +376,8 @@ export default {
                 identifie: this.identifie,
             });
             let baseInfo = settingRes?.data?.data?.base_info || {};
-            let annotation = {
-                ...(this.json?.application?.annotation || {}),
-            };
+            const current = this.json?.application?.annotation || {};
+            const annotation = withAppAttributes(current, readAppAttributes(current));
             await myAxios.post('/respo/setting/set', {
                 identifie: this.identifie,
                 base_info: {
@@ -395,24 +400,20 @@ export default {
             return this.json?.application?.type || '';
         },
         isInstallOnlyOnceType() {
-            return this.applicationType == 'gateway-plugin';
+            return getManifestType(this.applicationType).once === true;
         },
         isInstallNeverOnceType() {
-            return ['tradition', 'system-image'].includes(this.applicationType);
+            return getManifestType(this.applicationType).once === false;
         },
         isRegisterSiteDisabled() {
-            return this.applicationType == 'gateway-plugin';
+            return !getManifestType(this.applicationType).capabilities.registerSite;
         },
         requiredCategoryName() {
             const name = this.defaultCategoryName;
             return this.categories.some(item => item.name == name) ? name : '';
         },
         defaultCategoryName() {
-            if (this.applicationType == 'app-plugin') { return '应用插件' }
-            if (this.applicationType == 'tradition') { return '传统应用' }
-            if (this.applicationType == 'system-image') { return '系统镜像' }
-            if (this.applicationType == 'gateway-plugin') { return '网关插件' }
-            return '';
+            return getManifestType(this.applicationType).category || '';
         },
         displayedCategories() {
             if (!this.categoriesLoaded) {
@@ -433,8 +434,7 @@ export default {
             return this.categoriesLoaded ? '修改' : '分类数据加载中';
         },
         annotationKeys() {
-            const keys = Object.keys(this.json?.application?.annotation || [])
-                .filter(key => !Object.values(propertyAnnotationKeys).includes(key));
+            const keys = Object.keys(customAnnotations(this.json?.application?.annotation || {}));
             return keys.length === 0 ? '-' : keys.join(',');
         },
     },
@@ -486,46 +486,6 @@ export default {
     margin-right: 6px;
     margin-bottom: 3px;
     margin-top: 3px;
-}
-
-.tag-cpn {
-    width: 100%;
-    box-sizing: border-box;
-    border-radius: 4px;
-    padding: 7px 7px 1px;
-    border: 1px solid #dcdfe6;
-}
-
-.tag-cpn.active {
-    border-color: #409eff;
-}
-
-.tag-cpn .tag {
-    height: 24px;
-    margin-right: 6px;
-    margin-bottom: 6px;
-    margin-top: 0;
-}
-
-.tag-cpn .input {
-    width: -webkit-min-content;
-    width: min-content;
-    height: 24px;
-    min-width: 60px;
-    margin-bottom: 6px;
-}
-
-.tag-cpn .input input {
-    width: 100%;
-    height: 100%;
-    display: block;
-    border: 0;
-    outline: 0;
-    padding: 0 6px;
-}
-
-.tag-cpn .input input::placeholder {
-    color: #999;
 }
 
 .table {

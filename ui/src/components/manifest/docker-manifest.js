@@ -47,10 +47,22 @@ export const dockerManifestMethods = {
     applyDockerPlatform() {
         if (this.form.type != 'docker') return;
         this.applyPlatformShells();
-        this.json.platform = this.json.platform || {};
-        this.json.platform.ingress = (this.form.ingress || []).map(item => ({
-            name: item.name,
-            routes: this.formatIngressRoutes(item.routes),
-        }));
+        this.applyIngressPlatform();
     },
+};
+
+export const dockerManifestType = {
+    type: 'docker', label: '原生应用', methods: dockerManifestMethods,
+    capabilities: { storage: true, codePackage: false },
+    hooks: {
+        apply: c => c.applyDockerPlatform(),
+        submit: c => c.applyDockerPlatform(),
+        startParams: c => c.syncDockerBuiltInStartParams(),
+        isBuiltInParam: (c, name) => c.isDockerBuiltInStartParam(name),
+    },
+};
+
+export const lightManifestType = {
+    type: 'light', label: '轻应用', hidden: true,
+    capabilities: { source: false, shells: false },
 };

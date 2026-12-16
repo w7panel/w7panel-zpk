@@ -29,7 +29,7 @@
                 <template #cell="{ record }">
                   <template v-if="hasAccess(record.user_id)">
                     <a-button type="text" @click="edit(record)">修改</a-button>
-                    <a-popconfirm v-if="record.name != 'zpk_oci'" content="确认要删除吗" type="warning" ok-text="确定"
+                    <a-popconfirm v-if="!['zpk_oci', 'app', 'app_doc'].includes(record.name)" content="确认要删除吗" type="warning" ok-text="确定"
                       cancel-text="取消" content-class="zpk-delete-popconfirm" :ok-button-props="{ status: 'danger' }"
                       :cancel-button-props="{ type: 'secondary' }" @ok="del(record)">
                       <a-button type="text" status="danger">删除</a-button>
@@ -132,7 +132,6 @@ export default {
       visible: false,
       page: 1,
       paginate: 10,
-      last_page: 1,
       list: [],
 
       userRole: '',
@@ -167,7 +166,6 @@ export default {
         myAxios.post("/v2/api/namespace/list").then(res => {
           let data = res.data?.data?.list ?? [];
           this.list = data;
-          this.last_page = Math.ceil(data.length / this.paginate);
           this.namespaceCountMap = res.data?.data?.namespace_registry_count || {}
         });
       }
@@ -205,7 +203,7 @@ export default {
           myAxios.post('/v2/api/permission/namespace/set', {
             namespace: this.form.name,
             permissions: permissions,
-          }).then(res => {
+          }).then(() => {
             messageSuccess('操作成功');
             this.getData(1, false)
             this.visible = false

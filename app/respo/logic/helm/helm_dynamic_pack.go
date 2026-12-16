@@ -20,6 +20,7 @@ var dynamicHelmPackageGroup singleflight.Group
 type DynamicHelmPackageOption func(*dynamicHelmPackageOptions) error
 
 type dynamicHelmPackageOptions struct {
+	chartType  string
 	cacheParts [][]byte
 	transforms []func(chartDir string) error
 }
@@ -75,7 +76,7 @@ func BuildDynamicHelmPackage(helmPath string, options ...DynamicHelmPackageOptio
 		if err = function.UnzipHelmPackage(helmPath, workDir); err != nil {
 			return "", fmt.Errorf("解压 Helm 包失败: %w", err)
 		}
-		chartName, err := readHelmChartName(workDir)
+		chartName, chartType, err := readHelmChartMetadata(workDir)
 		if err != nil {
 			return "", err
 		}
@@ -83,6 +84,7 @@ func BuildDynamicHelmPackage(helmPath string, options ...DynamicHelmPackageOptio
 		if err = os.Rename(workDir, chartDir); err != nil {
 			return "", fmt.Errorf("准备动态 Helm Chart 目录失败: %w", err)
 		}
+		resolvedOptions.chartType = chartType
 		for _, transform := range resolvedOptions.transforms {
 			if err = transform(chartDir); err != nil {
 				return "", err

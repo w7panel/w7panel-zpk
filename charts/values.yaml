@@ -8,7 +8,7 @@ image:
   repository: zpk.w7.cc/public/zpk
   pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
-  tag: v2.7.23
+  tag: v2.7.29
 
 imagePullSecrets: []
 nameOverride: ""
@@ -110,3 +110,11 @@ global:
     rotateNonce: "20260509"
     commonName: registry.w7.com
     validDays: 36500
+
+# Temporary Jobs used by image automatic tasks.
+workflow:
+  concurrency: 3
+  queueSize: 100
+  enabled: true
+  buildImage: ccr.ccs.tencentyun.com/afan-public/kaniko:w7console-new5-26
+  deployImage: registry.cdn.w7.cc/alpine/k8s:1.33.0

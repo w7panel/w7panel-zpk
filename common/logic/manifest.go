@@ -1,12 +1,14 @@
 package logic
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"sigs.k8s.io/yaml"
 )
 
 const (
@@ -14,8 +16,10 @@ const (
 	Docker_App       = "docker"
 	HelmApp          = "helm"
 	GatewayPluginApp = "gateway-plugin"
+	MetricsPluginApp = "metrics-plugin"
 	TraditionApp     = "tradition"
 	SystemImageApp   = "system-image"
+	CloudDesktopApp  = "cloud-desktop"
 	SidecarApp       = "sidecar"
 
 	GatewayPluginDriverHigressWasmV1 = "higress-wasm/v1"
@@ -91,7 +95,20 @@ type Application struct {
 	Version           string                 `yaml:"version" json:"version"`
 }
 
+const (
+	StorageDevice    = "device"
+	StoragePartition = "partition"
+)
+
+// Storage selects application storage ownership. Omission preserves legacy behavior.
+type Storage struct {
+	Mode string `yaml:"mode" json:"mode"`
+}
+
 type Platform struct {
+	SystemImage          *SystemImage               `yaml:"systemImage,omitempty" json:"systemImage,omitempty"`
+	CloudDesktop         *CloudDesktop              `yaml:"cloudDesktop,omitempty" json:"cloudDesktop,omitempty"`
+	Storage              *Storage                   `yaml:"storage,omitempty" json:"storage,omitempty"`
 	BaseInfo             BaseInfo                   `yaml:"baseInfo" json:"baseInfo"`
 	GatewayPlugin        GatewayPlugin              `yaml:"gatewayPlugin" json:"gatewayPlugin"`
 	Container            Container                  `yaml:"container" json:"container"`
@@ -152,8 +169,31 @@ type Plugin struct {
 	CodeAttachUrl          string `yaml:"-" json:"-"`
 }
 
+type SysboxRootFS struct {
+	Name                    string `yaml:"name" json:"name"`
+	VolumeName              string `yaml:"volumeName" json:"volumeName"`
+	Path                    string `yaml:"path" json:"path"`
+	PersistentSpecialMounts bool   `yaml:"persistentSpecialMounts" json:"persistentSpecialMounts"`
+}
+
+type SystemImage struct {
+	Category      string         `yaml:"category,omitempty" json:"category,omitempty"`
+	ImageVersions []string       `yaml:"imageVersions,omitempty" json:"imageVersions,omitempty"`
+	RootFS        []SysboxRootFS `yaml:"rootfs,omitempty" json:"rootfs,omitempty"`
+}
+
+type CloudDesktop struct {
+	ImageVersions []string       `yaml:"imageVersions,omitempty" json:"imageVersions,omitempty"`
+	RootFS        []SysboxRootFS `yaml:"rootfs,omitempty" json:"rootfs,omitempty"`
+}
+
 type Tradition struct {
-	Plugins []TraditionPlugin `yaml:"plugins,omitempty" json:"plugins,omitempty"`
+	ImageLanguage      string            `yaml:"imageLanguage,omitempty" json:"imageLanguage,omitempty"`
+	ImageVersions      []string          `yaml:"imageVersions,omitempty" json:"imageVersions,omitempty"`
+	NginxGateway       *bool             `yaml:"nginxGateway,omitempty" json:"nginxGateway,omitempty"`
+	NginxVhostTemplate string            `yaml:"nginxVhostTemplate,omitempty" json:"nginxVhostTemplate,omitempty"`
+	RootFS             []SysboxRootFS    `yaml:"rootfs,omitempty" json:"rootfs,omitempty"`
+	Plugins            []TraditionPlugin `yaml:"plugins,omitempty" json:"plugins,omitempty"`
 }
 
 type TraditionPlugin struct {
@@ -190,15 +230,18 @@ type Shell struct {
 }
 
 type StartParams struct {
-	Name        string `yaml:"name" json:"name"`
-	Title       string `yaml:"title" json:"title"`
-	Description string `yaml:"description" json:"description"`
-	Mark        string `yaml:"mark" json:"mark"`
-	Required    bool   `yaml:"required" json:"required"`
-	Type        string `yaml:"type" json:"type"`
-	ValuesText  string `yaml:"values_text" json:"values_text"`
-	ModuleName  string `yaml:"module_name" json:"module_name"`
-	Hidden      bool   `yaml:"hidden,omitempty" json:"hidden,omitempty"`
+	Options     []string `yaml:"options" json:"options"`
+	Unit        string   `yaml:"unit,omitempty" json:"unit,omitempty"`
+	Name        string   `yaml:"name" json:"name"`
+	Title       string   `yaml:"title" json:"title"`
+	Description string   `yaml:"description" json:"description"`
+	Mark        string   `yaml:"mark" json:"mark"`
+	Required    bool     `yaml:"required" json:"required"`
+	Type        string   `yaml:"type" json:"type"`
+	ValuesText  string   `yaml:"values_text" json:"values_text"`
+	ModuleName  string   `yaml:"module_name" json:"module_name"`
+	Hidden      bool     `yaml:"hidden,omitempty" json:"hidden,omitempty"`
+	Lock        bool     `yaml:"lock,omitempty" json:"lock,omitempty"`
 }
 
 type Container struct {
@@ -332,8 +375,12 @@ type IngressRoute struct {
 }
 
 type Ingress struct {
-	Name   string         `yaml:"name" json:"name"`
-	Routes []IngressRoute `yaml:"routes" json:"routes"`
+	SSLPassthrough bool           `yaml:"sslPassthrough,omitempty" json:"sslPassthrough,omitempty"`
+	Name           string         `yaml:"name" json:"name"`
+	DomainParam    string         `yaml:"domainParam,omitempty" json:"domainParam,omitempty"`
+	AutoSSL        bool           `yaml:"autoSSL,omitempty" json:"autoSSL,omitempty"`
+	Required       *bool          `yaml:"required,omitempty" json:"required,omitempty"`
+	Routes         []IngressRoute `yaml:"routes" json:"routes"`
 }
 
 type Depend struct {
@@ -427,6 +474,24 @@ func GetManifestV2(manifest Manifest) Manifest {
 	if len(manifest.Platform.StartParams) == 0 {
 		manifest.Platform.StartParams = manifest.Platform.Container.StartParams
 	}
+
+	for i := range manifest.Platform.StartParams {
+		param := &manifest.Platform.StartParams[i]
+		if param.Options == nil && (param.Type == "" || param.Type == "text" || param.Type == "select") && strings.Contains(param.ValuesText, "|") {
+			parts := strings.Split(param.ValuesText, "|")
+			valid := true
+			for _, part := range parts {
+				if part == "" {
+					valid = false
+				}
+			}
+			if valid {
+				param.Type = "select"
+				param.Options = parts
+				param.ValuesText = parts[0]
+			}
+		}
+	}
 	//兼容面板
 	manifest.Platform.Container.StartParams = manifest.Platform.StartParams
 
@@ -441,7 +506,7 @@ func GetManifestV2(manifest Manifest) Manifest {
 	if manifest.Platform.Container.Image == "" && manifest.Source.Url == "" {
 		return manifest
 	}
-	if manifest.Application.Type == PluginApp || manifest.Application.Type == HelmApp {
+	if manifest.Application.Type == PluginApp || manifest.Application.Type == HelmApp || manifest.Application.Type == MetricsPluginApp {
 		return manifest
 	}
 
@@ -690,4 +755,63 @@ func int64Ptr(i int64) *int64 {
 
 func GetPortName(port v1.ContainerPort) string {
 	return "port-" + strconv.Itoa(int(port.ContainerPort))
+}
+
+func ReadManifest(content []byte) (map[string]interface{}, Manifest, error) {
+	var raw map[string]interface{}
+	var manifest Manifest
+	if err := yaml.Unmarshal(content, &raw); err != nil {
+		return nil, manifest, err
+	}
+	if err := yaml.Unmarshal(content, &manifest); err != nil {
+		return nil, manifest, err
+	}
+	if raw == nil {
+		return nil, manifest, fmt.Errorf("manifest 不能为空")
+	}
+	if err := ValidateAppIdentifier(manifest.Application.Identifie); err != nil {
+		return nil, manifest, err
+	}
+	if manifest.Application.Type == "" {
+		return nil, manifest, fmt.Errorf("application.type 不能为空")
+	}
+	return raw, manifest, nil
+}
+
+func ManifestObject(raw map[string]interface{}, section string) map[string]interface{} {
+	for _, name := range strings.Split(section, ".") {
+		next, ok := raw[name].(map[string]interface{})
+		if !ok {
+			return nil
+		}
+		raw = next
+	}
+	return raw
+}
+
+func ManifestString(raw map[string]interface{}, section, field string) string {
+	value, _ := ManifestObject(raw, section)[field].(string)
+	return value
+}
+
+func SetManifestString(raw map[string]interface{}, section, field, value string) {
+	current := raw
+	for _, name := range strings.Split(section, ".") {
+		next, ok := current[name].(map[string]interface{})
+		if !ok {
+			next = map[string]interface{}{}
+			current[name] = next
+		}
+		current = next
+	}
+	current[field] = value
+}
+
+var appIdentifier = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+func ValidateAppIdentifier(value string) error {
+	if !appIdentifier.MatchString(value) {
+		return fmt.Errorf("应用标识无效: %q（仅支持小写字母、数字及单个连字符）", value)
+	}
+	return nil
 }

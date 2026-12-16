@@ -152,13 +152,10 @@ func (c FormulaAttach) ManifestFiles(ctx *gin.Context) {
 	returnFileList := map[string]string{}
 	for index, val := range fileList {
 		if strings.HasSuffix(index, "manifest.yaml") {
-			tmpManifest := &logic2.Manifest{}
-			err = yaml.Unmarshal([]byte(val), tmpManifest)
+			tmpManifestV2, err := formulalogic.ParseFormulaManifest(val, nil)
 			if err != nil {
 				continue
 			}
-			tmpManifestV2 := logic2.ProcessManifestIdentify(*tmpManifest)
-			tmpManifestV2 = logic2.GetManifestV2(tmpManifestV2)
 			tmpContent, _ := yaml.Marshal(tmpManifestV2)
 			responseManifestMap := map[string]interface{}{}
 			_ = yaml.Unmarshal(tmpContent, &responseManifestMap)
@@ -174,61 +171,6 @@ func (c FormulaAttach) ManifestFiles(ctx *gin.Context) {
 
 	c.JsonResponseWithoutError(ctx, gin.H{
 		"list": returnFileList,
-	})
-}
-
-func (c FormulaAttach) SaveAssetFile(ctx *gin.Context) {
-	type ParamsValidate struct {
-		Identifie string `form:"identifie" json:"identifie" binding:"required"`
-		Filename  string `form:"filename" json:"filename" binding:"required"`
-		Content   string `form:"content" json:"content" binding:"omitempty"`
-	}
-	params := ParamsValidate{}
-	if !c.Validate(ctx, &params) {
-		return
-	}
-	if formulalogic.IsFormulaManifestPath(params.Filename) {
-		c.JsonResponseWithError(ctx, fmt.Errorf("share-file 接口不支持 manifest 文件: %s", params.Filename), 500)
-		return
-	}
-
-	depot := c.getDepot()
-	formula, err := depot.GetFormula(params.Identifie, "", logic2.User{}.GetUser(ctx))
-	if err != nil {
-		c.JsonResponseWithError(ctx, err, 500)
-		return
-	}
-	if err = depot.SaveAssetFileAndSyncOCI(formula, params.Filename, sanitizeFormulaAttachContent(params.Content)); err != nil {
-		c.JsonResponseWithError(ctx, err, 500)
-		return
-	}
-
-	c.JsonSuccessResponse(ctx)
-}
-
-func (c FormulaAttach) AssetFiles(ctx *gin.Context) {
-	type ParamsValidate struct {
-		Identifie string `form:"identifie" json:"identifie" binding:"required"`
-	}
-	params := ParamsValidate{}
-	if !c.Validate(ctx, &params) {
-		return
-	}
-
-	depot := c.getDepot()
-	formula, err := depot.GetFormula(params.Identifie, "", logic2.User{}.GetUser(ctx))
-	if err != nil {
-		c.JsonResponseWithError(ctx, err, 500)
-		return
-	}
-	fileList, err := depot.GetAssetFiles(formula)
-	if err != nil {
-		c.JsonResponseWithError(ctx, err, 500)
-		return
-	}
-
-	c.JsonResponseWithoutError(ctx, gin.H{
-		"list": fileList,
 	})
 }
 

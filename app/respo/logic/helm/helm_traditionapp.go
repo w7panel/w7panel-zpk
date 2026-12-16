@@ -1,7 +1,6 @@
 package helm
 
 import (
-	"fmt"
 	"strings"
 
 	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
@@ -10,35 +9,27 @@ import (
 )
 
 const (
-	traditionStorageVolumeName             = "site-storage"
-	managedCodeInstallShellImage           = "busybox:stable-uclibc"
-	traditionImageLanguageAnnotation       = "w7.cc/image_language"
-	traditionNginxVhostAnnotation          = "w7.cc/nginx_vhost_template"
-	traditionToolRestartRevisionAnnotation = "w7.cc/tradition-tool-restart-revision"
-	traditionCodeInstallJobTitle           = "安装传统应用代码"
-	traditionCodeUninstallJobTitle         = "卸载传统应用代码"
-	traditionNginxVhostJobTitle            = "安装传统应用 NGINX 配置"
-	traditionNginxVhostUninstallJobTitle   = "卸载传统应用 NGINX 配置"
-	traditionApplicationWorkingDir         = "/www/wwwroot"
+	traditionStorageVolumeName           = "site-storage"
+	managedCodeInstallShellImage         = "busybox:stable-uclibc"
+	traditionCodeInstallJobTitle         = "安装传统应用代码"
+	traditionCodeUninstallJobTitle       = "卸载传统应用代码"
+	traditionNginxVhostJobTitle          = "安装传统应用 NGINX 配置"
+	traditionNginxVhostUninstallJobTitle = "卸载传统应用 NGINX 配置"
+	traditionApplicationWorkingDir       = "/www/wwwroot"
 )
 
 // traditionCodeInstallShell is added to the generated chart as an internal
 // shell task.  It deliberately uses the same volume mount as the workload;
 // the traditional application editor persists that mount at /www/wwwroot,
-// backed by the matching nginx-web-dir/<domain> subPath in the shared
+// backed by the matching www/<release-name>/wwwroot subPath in the shared
 // site-storage PVC.
-// DOMAIN_URL and the package URL are rendered from
-// the final chart values, so installer-selected values are used at runtime.
+// The package URL is rendered from the final chart values. Storage isolation
+// comes from the volume mounts and does not depend on the site's domain.
 const traditionCodeInstallShell = `set -eu
-domain_url={{ .Values.DOMAIN_URL | quote }}
-: "${domain_url:?DOMAIN_URL is required}"
 code_package_url={{ .Values.tradition.code.packageUrl | quote }}
 test -n "$code_package_url"
 code_install_path="/www/wwwroot"
-case "$domain_url" in
-  .|..|*[!A-Za-z0-9._,-]*) echo "invalid traditional application code path" >&2; exit 1 ;;
-esac
-plugin_state_dir="/var/lib/w7-tradition-plugin"
+plugin_state_dir="/www/server/tradition-plugin"
 policy_base64="${TRADITION_PLUGIN_POLICY:-}"
 if [ -z "$policy_base64" ]; then
   policy_base64='eyJwbGF0Zm9ybSI6eyJ0cmFkaXRpb24iOnsicGx1Z2lucyI6W119fX0='
@@ -51,8 +42,7 @@ tmp_zip="$tmp_dir/application.zip"
 package_dir="$tmp_dir/package"
 policy_file="$tmp_dir/policy.json"
 mkdir -p "$package_dir"
-wget -q -O "$tmp_zip" "$code_package_url"
-unzip -oq "$tmp_zip" -d "$package_dir"
+` + codePackageDownloadShell + `
 unzip -oq "$tmp_zip" -d "$code_install_path"
 echo -n "$policy_base64" | base64 -d > "$policy_file"
 w7-tradition-plugin app update \
@@ -61,16 +51,11 @@ w7-tradition-plugin app update \
   --package-dir "$package_dir" \
   --policy-file "$policy_file"`
 
-// traditionCodeUninstallShell clears only the mounted domain directory from
+// traditionCodeUninstallShell clears only the mounted application directory from
 // the shared site-storage PVC. The mount point and PVC remain intact.
 const traditionCodeUninstallShell = `set -eu
-domain_url={{ .Values.DOMAIN_URL | quote }}
-: "${domain_url:?DOMAIN_URL is required}"
-case "$domain_url" in
-  .|..|*[!A-Za-z0-9._,-]*) echo "refusing to remove invalid traditional application code path" >&2; exit 1 ;;
-esac
 code_install_path="/www/wwwroot"
-plugin_state_dir="/var/lib/w7-tradition-plugin"
+plugin_state_dir="/www/server/tradition-plugin"
 rm -rf -- "$code_install_path"/* "$code_install_path"/.[!.]* "$code_install_path"/..?*
 rm -rf -- "$plugin_state_dir"/* "$plugin_state_dir"/.[!.]* "$plugin_state_dir"/..?*`
 
@@ -82,7 +67,7 @@ const traditionNginxVhostShell = `{{- $rawDomain := toString .Values.DOMAIN_URL 
 {{- $domain = trimSuffix "/" $domain -}}
 {{- $serverName := replace "," " " $domain -}}
 {{- $primaryDomain := first (splitList " " (trimAll " " $serverName)) -}}
-{{- $rootDir := print "/www/wwwroot/" $primaryDomain -}}
+{{- $rootDir := "/www/wwwroot" -}}
 {{- $k8sDomain := print (include "common.fullname" .) "." .Release.Namespace ".svc.cluster.local" -}}
 {{- $upstream := print .Release.Name "-" $primaryDomain | sha256sum | trunc 16 -}}
 {{- $config := .Values.tradition.site.nginxVhostTemplate -}}
@@ -92,7 +77,7 @@ const traditionNginxVhostShell = `{{- $rawDomain := toString .Values.DOMAIN_URL 
 {{- $config = replace "{ROOT_DIR}" $rootDir $config -}}
 {{- $config = replace "{K8S_DOMAIN}" $k8sDomain $config -}}
 set -eu
-nginx_vhost_file={{ print $primaryDomain ".conf" | quote }}
+nginx_vhost_file={{ print .Release.Name ".conf" | quote }}
 nginx_vhost_config_b64={{ $config | b64enc | quote }}
 mkdir -p /www/server/nginx/conf.d /www/server/nginx/template-configs
 nginx_tmp_dir=$(mktemp -d /www/server/nginx/template-configs/.vhost.XXXXXX)
@@ -146,14 +131,8 @@ else
 fi
 mv "$nginx_tmp_dir/new.conf" "/www/server/nginx/template-configs/$nginx_vhost_file"`
 
-const traditionNginxVhostUninstallShell = `{{- $rawDomain := toString .Values.DOMAIN_URL -}}
-{{- $domain := replace "https://" "" $rawDomain -}}
-{{- $domain = replace "http://" "" $domain -}}
-{{- $domain = trimSuffix "/" $domain -}}
-{{- $serverName := replace "," " " $domain -}}
-{{- $primaryDomain := first (splitList " " (trimAll " " $serverName)) -}}
-set -eu
-nginx_vhost_file={{ print $primaryDomain ".conf" | quote }}
+const traditionNginxVhostUninstallShell = `set -eu
+nginx_vhost_file={{ print .Release.Name ".conf" | quote }}
 rm -f -- "/www/server/nginx/conf.d/$nginx_vhost_file" "/www/server/nginx/template-configs/$nginx_vhost_file"`
 
 func withTraditionAppImages(platform logic2.Platform) logic2.Platform {
@@ -173,36 +152,28 @@ func withTraditionAppImages(platform logic2.Platform) logic2.Platform {
 
 func (hc *HelmPack) addTraditionAppValues(values map[string]interface{}) error {
 	values["preserveRuntimeConfig"] = true
-	annotation := hc.Manifest.Application.Annotation
-	if annotation == nil {
-		annotation = map[string]interface{}{}
-	}
-	language := ""
-	if value, ok := annotation[traditionImageLanguageAnnotation]; ok {
-		language = strings.TrimSpace(traditionAnnotationString(value))
-	}
-	nginxVhostTemplate := ""
-	if value, ok := annotation[traditionNginxVhostAnnotation]; ok {
-		nginxVhostTemplate = strings.TrimSpace(traditionAnnotationString(value))
+	config := hc.Manifest.Platform.Tradition
+	if config == nil {
+		config = &logic2.Tradition{}
 	}
 	values["tradition"] = map[string]interface{}{
 		"code": map[string]interface{}{
 			"packageUrl": traditionAppCodePackageURL(hc.Manifest),
 		},
 		"site": map[string]interface{}{
-			"language":           language,
-			"nginxVhostTemplate": nginxVhostTemplate,
+			"language":           strings.TrimSpace(config.ImageLanguage),
+			"nginxVhostTemplate": strings.TrimSpace(config.NginxVhostTemplate),
 		},
 	}
 	applyTraditionPluginStateVolumeMount(values)
-	if traditionGatewayEnabled(hc.Manifest) {
+	if config.NginxGateway != nil && *config.NginxGateway {
 		applyTraditionToolJobVolumeMounts(values)
 	}
 	return nil
 }
 
 // applyTraditionPluginStateVolumeMount gives the application update and
-// uninstall tasks isolated access to the current domain's OCI state.
+// uninstall tasks isolated access to the current application's OCI state.
 func applyTraditionPluginStateVolumeMount(values map[string]interface{}) {
 	jobs, ok := values["jobs"].([]map[string]interface{})
 	if !ok {
@@ -220,23 +191,14 @@ func applyTraditionPluginStateVolumeMount(values map[string]interface{}) {
 		container["volumeMounts"] = append(mounts, v1.VolumeMount{
 			Name:      traditionStorageVolumeName,
 			MountPath: pluginInstallerDataMount,
-			SubPath:   "tradition-plugin-dir/{{ .Values.DOMAIN_URL }}",
+			SubPath:   "www/{{ .Release.Name }}/server/tradition-plugin",
 		})
 	}
 }
 
-func traditionGatewayEnabled(manifest logic2.Manifest) bool {
-	if manifest.Application.Annotation == nil {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(traditionAnnotationString(
-		manifest.Application.Annotation["w7.cc/nginx-gateway"],
-	)), "true")
-}
-
 // applyTraditionToolJobVolumeMounts mounts the site-manager PVC location used
 // by w7-traditiontool for NGINX configuration. The path matches
-// w7panel-sitemanager/charts: /www/server/nginx backed by nginx-dir.
+// w7panel-sitemanager/charts: /www/server/nginx backed by www/<release-name>/server/nginx.
 func applyTraditionToolJobVolumeMounts(values map[string]interface{}) {
 	jobs, ok := values["jobs"].([]map[string]interface{})
 	if !ok {
@@ -251,7 +213,7 @@ func applyTraditionToolJobVolumeMounts(values map[string]interface{}) {
 			container["volumeMounts"] = []v1.VolumeMount{{
 				Name:      traditionStorageVolumeName,
 				MountPath: "/www/server/nginx",
-				SubPath:   "nginx-dir",
+				SubPath:   "www/{{ .Release.Name }}/server/nginx",
 			}}
 		}
 	}
@@ -285,11 +247,7 @@ func (hc *HelmPack) traditionAppHelmValuesOptions() helmValuesOptions {
 			},
 		)
 	}
-	nginxVhostTemplate := ""
-	if value, ok := hc.Manifest.Application.Annotation[traditionNginxVhostAnnotation]; ok {
-		nginxVhostTemplate = strings.TrimSpace(traditionAnnotationString(value))
-	}
-	if nginxVhostTemplate != "" {
+	if config := hc.Manifest.Platform.Tradition; config != nil && strings.TrimSpace(config.NginxVhostTemplate) != "" {
 		options.platform.Shells = append(options.platform.Shells,
 			logic2.Shell{
 				Title: traditionNginxVhostJobTitle,
@@ -310,7 +268,6 @@ func (hc *HelmPack) traditionAppHelmValuesOptions() helmValuesOptions {
 }
 
 func (hc *HelmPack) packTraditionApp(rootDir, templatesDir string) error {
-	hc.prepareTraditionAppSubManifests()
 	return hc.packWorkloadApplication(
 		rootDir,
 		templatesDir,
@@ -320,41 +277,9 @@ func (hc *HelmPack) packTraditionApp(rootDir, templatesDir string) error {
 	)
 }
 
-func (hc *HelmPack) prepareTraditionAppSubManifests() {
-	for identify, child := range hc.SubManifest {
-		hc.SubManifest[identify] = withTraditionToolRestartAnnotation(hc.Manifest, child)
-	}
-}
-
-func withTraditionToolRestartAnnotation(parent, child logic2.Manifest) logic2.Manifest {
-	if parent.Application.Type != logic2.TraditionApp {
-		return child
-	}
-	identify := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(child.Application.Identifie), "_", "-"))
-	if identify != "w7-traditiontool" {
-		return child
-	}
-	annotations := make(map[string]interface{}, len(child.Application.Annotation)+1)
-	for key, value := range child.Application.Annotation {
-		annotations[key] = value
-	}
-	annotations[traditionToolRestartRevisionAnnotation] = "{{ .Release.Revision }}"
-	child.Application.Annotation = annotations
-	return child
-}
-
-func traditionAnnotationString(value interface{}) string {
-	switch item := value.(type) {
-	case string:
-		return item
-	case bool:
-		if item {
-			return "true"
-		}
-		return "false"
-	default:
-		return fmt.Sprint(item)
-	}
+func (hc *HelmPack) isTraditionToolChild(identifie string) bool {
+	return hc.Manifest.Application.Type == logic2.TraditionApp && !hc.isHelmPackage() &&
+		strings.EqualFold(strings.ReplaceAll(strings.TrimSpace(identifie), "_", "-"), "w7-traditiontool")
 }
 
 func traditionAppCodePackageURL(manifest logic2.Manifest) string {

@@ -1,14 +1,8 @@
+import { manifestTypes, getManifestType } from './manifest-types';
 import jsyaml from 'js-yaml';
 import {
-    isTraditionBuiltInStartParamName,
-} from '@/components/manifest/tradition-manifest';
-import {
-    isPluginTraditionStartParamName,
     withPluginTraditionStartParams,
 } from '@/components/manifest/plugin-app-manifest';
-import {
-    isSystemImageBuiltInStartParamName,
-} from '@/components/manifest/system-image-manifest';
 
 const isDerivedDependencyReleaseStartParam = item => Boolean(
     item?.hidden && /_RELEASE_NAME$/.test(item?.name || ''),
@@ -44,8 +38,10 @@ export function startParamsManifestState() {
             show: false,
             item: null,
             value: '',
+            type: 'text', unit: '', options: [], values_text: '',
         },
         disabledDomainStartParams: false,
+        storageSettings: { show: false, mode: 'partition' },
     };
 }
 
@@ -97,7 +93,7 @@ export const startParamsManifestWatch = {
     },
     'form.domain'(value) {
         if (this.initializingStartParamsOnly || this.option?.startParamsOnly) return;
-        if (this.form.type === 'docker') {
+        if (this.supportsDomainConfig()) {
             this.syncIngressDomainStartParams();
             this.getStart();
             return;
@@ -109,6 +105,9 @@ export const startParamsManifestWatch = {
 };
 
 export const startParamsManifestMethods = {
+    supportsDomainConfig() {
+        return getManifestType(this.form.type).capabilities.domain;
+    },
     beginStartParamsInitialization(manifest) {
         this.initializingStartParamsOnly = Boolean(this.option?.startParamsOnly);
         this.startParamsOnlySource = this.option?.startParamsOnly
@@ -144,33 +143,102 @@ export const startParamsManifestMethods = {
     },
     syncApplicationBuiltInStartParams() {
         if (this.option?.startParamsOnly) return;
-        if (this.form.type == 'app-plugin') {
-            this.form.startParams = withPluginTraditionStartParams(
-                this.form.startParams,
-                this.form.traditionName,
-            );
-        } else if (this.form.type == 'tradition') {
-            this.form.startParams = this.traditionStartParams();
-        } else if (this.form.type == 'system-image') {
-            this.form.startParams = this.systemImageStartParams();
-        } else if (this.form.type == 'docker') {
-            this.syncDockerBuiltInStartParams();
-            this.syncIngressDomainStartParams();
+        this.syncContainerResourceStartParams?.();
+        manifestTypes.invoke(this.form.type, 'startParams', this);
+        this.syncIngressDomainStartParams();
+        this.syncStorageModeStartParams();
+        this.syncStorageModePVCReferences();
+    },
+    openStorageSettings() {
+        this.storageSettings.mode = this.json?.platform?.storage?.mode || 'partition';
+        this.storageSettings.show = true;
+    },
+    saveStorageSettings() {
+        if (this.json?.platform?.volumeClaimTemplates?.length) {
+            this.$message.error('已有 StatefulSet 存储声明模板，不能同时配置应用存储模式');
+            return;
         }
+        this.json.platform = this.json.platform || {};
+        this.json.platform.storage = { mode: this.storageSettings.mode };
+        this.storageSettings.show = false;
+        this.getStart();
+    },
+    syncStorageModePVCReferences() {
+        if (this.option?.startParamsOnly || !getManifestType(this.form.type).capabilities.storage) return;
+        const platform = this.json?.platform;
+        const mode = platform?.storage?.mode;
+        if (!['device', 'partition'].includes(mode)) return;
+        for (const volume of platform.volumes || []) {
+            const claim = volume.persistentVolumeClaim;
+            if (!claim || !['', '%PVC_NAME%', '{{ .Values.PVC_NAME }}'].includes(String(claim.claimName || '').trim())) continue;
+            claim.claimName = '';
+        }
+
+    },
+    syncStorageModeStartParams() {
+        if (!getManifestType(this.form.type).capabilities.storage) return;
+        const mode = this.json?.platform?.storage?.mode;
+        if (!mode) return;
+        const names = ['PVC_NAME', 'global.cluster.storageSize', 'global.cluster.storageClassName', 'global.cluster.storageRWmode', 'storage.size', 'storage.className', 'storage.accessMode'];
+        this.form.startParams = this.form.startParams.filter(item => !names.includes(item.name) || item.module_name);
+        const params = mode === 'device' ? [
+            ['storage.size', '存储容量', '%STORAGE_SIZE%'],
+            ['storage.className', '存储类', '%STORAGE_CLASS_NAME%'],
+            ['storage.accessMode', '读写模式', '%STORAGE_RW_MODE%'],
+        ] : [['PVC_NAME', '存储分区', '%PVC_NAME%']];
+        this.form.startParams.push(...params.map(([name, title, values_text]) => ({
+            mark: 'storage', name, title, values_text, required: true, module_name: '', type: 'text',
+        })));
     },
     syncIngressDomainStartParams() {
-        if (this.form.type !== 'docker') return;
-        const enabled = (this.form.ingress || []).some(item =>
-            this.formatIngressRoutes(item.routes || []).length > 0);
+        if (this.option?.startParamsOnly || !this.supportsDomainConfig()) return;
+        this.normalizeIngressDomainGroups();
+        const groups = (this.form.ingress || []).filter(item => this.formatIngressRoutes(item.routes || []).length > 0);
+        const enabled = groups.length > 0;
         this.form.domain = enabled;
         this.disabledDomainStartParams = enabled;
         if (enabled) {
-            if (!this.form.startParams.some(item => item.name === 'DOMAIN_URL')) {
-                this.form.startParams.push(domainStartParam());
+            const names = new Set(groups.map(item => item.domainParam));
+            this.form.startParams = this.form.startParams.filter(item => !this.isDomainStartParam(item) || names.has(item.name));
+            for (const group of groups) {
+                const existing = this.form.startParams.find(item => item.name === group.domainParam);
+                const param = {
+                    ...domainStartParam(), name: group.domainParam, title: group.name || '域名',
+                    required: group.required, values_text: group.autoSSL ? '%DOMAIN_SSL_URL%' : '%DOMAIN_URL%',
+                };
+                if (!existing) this.form.startParams.push(param);
+                else if (this.isDomainStartParam(existing)) Object.assign(existing, param);
             }
         } else {
             this.form.startParams = this.form.startParams.filter(item => !this.isDomainStartParam(item));
         }
+    },
+    normalizeIngressDomainGroups() {
+        if (this.option?.startParamsOnly || !this.supportsDomainConfig()) return;
+        const used = new Set([...(this.form.ingress || []).map(item => item.domainParam), ...this.form.startParams.filter(item => !this.isDomainStartParam(item)).map(item => item.name)].filter(Boolean));
+        let next = 2;
+        (this.form.ingress || []).forEach((item, index) => {
+            if (!item.domainParam && this.formatIngressRoutes(item.routes || []).length) {
+                if (!used.has('DOMAIN_URL')) item.domainParam = 'DOMAIN_URL';
+                else if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(item.name || '')) {
+                    const base = `DOMAIN_URL_${item.name.replace(/-/g, '_').toUpperCase()}`;
+                    let name = base;
+                    let suffix = 2;
+                    while (used.has(name)) name = `${base}_${suffix++}`;
+                    item.domainParam = name;
+                } else {
+                    while (used.has(`DOMAIN_URL_${next}`)) next++;
+                    item.domainParam = `DOMAIN_URL_${next++}`;
+                }
+                used.add(item.domainParam);
+            }
+            if (index === 0) item.required = true;
+            else if (typeof item.required !== 'boolean') item.required = false;
+            if (item.sslPassthrough) item.autoSSL = false;
+            if (typeof item.autoSSL !== 'boolean') {
+                item.autoSSL = this.form.startParams.some(param => param.name === item.domainParam && param.values_text === '%DOMAIN_SSL_URL%');
+            }
+        });
     },
     initStartParams(platform = {}) {
         this.form.domain = false;
@@ -179,14 +247,7 @@ export const startParamsManifestMethods = {
             .filter(item => item?.mark !== 'environment-release'
                 && !isDerivedDependencyReleaseStartParam(item));
 
-        if (this.form.type == 'system-image') {
-            this.form.startParams = this.systemImageStartParams();
-            this.form.storage = false;
-            this.ensureSystemImageContainer();
-        } else if (this.form.type == 'tradition') {
-            this.ensureTraditionContainerDefaults();
-            this.form.startParams = this.traditionStartParams();
-        }
+        manifestTypes.invoke(this.form.type, 'initStartParams', this);
 
         this.syncApplicationBuiltInStartParams();
         this.markStartParamsForEditor(this.form.startParams).forEach(item => {
@@ -196,7 +257,7 @@ export const startParamsManifestMethods = {
             if (item.mark == 'mongodb6') this.form.mongodb6 = true;
             if (item.mark == 'storage') this.form.storage = true;
         });
-        if (this.form.type != 'helm' && this.form.type != 'app-plugin'
+        if (getManifestType(this.form.type).capabilities.domain
             && (this.form.ingress || []).some(item => this.formatIngressRoutes(item.routes || []).length)) {
             this.form.domain = true;
             this.disabledDomainStartParams = true;
@@ -204,17 +265,68 @@ export const startParamsManifestMethods = {
     },
     isDomainStartParam(item) {
         return item?.mark === 'domain'
-            || (item?.name === 'DOMAIN_URL' && ['%DOMAIN_URL%', '%DOMAIN_SSL_URL%'].includes(item?.values_text));
+            || (!item?.module_name && (this.form.ingress || []).some(group => group.domainParam === item?.name)
+                && ['%DOMAIN_URL%', '%DOMAIN_SSL_URL%'].includes(item?.values_text))
+            || (!item?.module_name && /^DOMAIN_URL(?:_\d+)?$/.test(item?.name || '') && ['%DOMAIN_URL%', '%DOMAIN_SSL_URL%'].includes(item?.values_text));
+    },
+    canEditDomainParamName(item) {
+        return !this.option?.startParamsOnly && this.supportsDomainConfig()
+            && this.isDomainStartParam(item)
+            && item.name !== 'DOMAIN_URL'
+            && (this.form.ingress || []).findIndex(group => group.domainParam === item.name) > 0;
+    },
+    changeStartParamName(item, value) {
+        if (!this.canEditDomainParamName(item)) {
+            if (this.computedSpDisabled(item)) return;
+            item.name = value;
+            this.getStart();
+            return;
+        }
+        const name = String(value || '').trim();
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+            this.$message.error('标识只能包含英文字母、数字和下划线，且不能以数字开头');
+            return;
+        }
+        if (this.form.startParams.some(param => param !== item && param.name === name)
+            || this.form.ingress.some(group => group.domainParam !== item.name && group.domainParam === name)) {
+            this.$message.error('标识已存在，请使用其他标识');
+            return;
+        }
+        for (const group of this.form.ingress) {
+            if (group.domainParam === item.name) group.domainParam = name;
+        }
+        item.name = name;
+        this.changeForm();
     },
     isBuiltInStartParam(item) {
         const name = String(item?.name || '').trim();
-        if (this.form.type == 'tradition') return isTraditionBuiltInStartParamName(name);
-        if (this.form.type == 'system-image') return isSystemImageBuiltInStartParamName(name);
-        if (this.form.type == 'app-plugin') return isPluginTraditionStartParamName(name);
-        return this.form.type == 'docker' && this.isDockerBuiltInStartParam(name);
+        return Boolean(manifestTypes.invoke(this.form.type, 'isBuiltInParam', this, name));
     },
     isFixedStartParam(item) {
-        return this.isBuiltInStartParam(item);
+        return String(item.type || '').startsWith('resource-') || this.isBuiltInStartParam(item) || Boolean(this.json?.platform?.storage?.mode && item.mark === 'storage');
+    },
+    startParamSections() {
+        const sections = [
+            { key: 'domain', title: '域名配置', rows: [] },
+            { key: 'storage', title: '存储配置', rows: [] },
+            { key: 'basic', title: '基础配置', rows: [] },
+            { key: 'custom', title: '自定义参数', rows: [] },
+        ];
+        for (const item of this.form.startParams || []) {
+            if (String(item.type || '').startsWith('resource-')) continue;
+            let section = 'custom';
+            if (this.isDomainStartParam(item)) section = 'domain';
+            else if (item.mark === 'storage' || (item.name === 'PVC_NAME' && this.isBuiltInStartParam(item))) section = 'storage';
+            else if (item.mark || this.isBuiltInStartParam(item)) section = 'basic';
+            sections.find(group => group.key === section).rows.push(item);
+        }
+        return sections.filter(section => section.rows.length || section.key === 'custom');
+    },
+    removeStartParam(item) {
+        const index = this.form.startParams.indexOf(item);
+        if (index < 0) return;
+        this.form.startParams.splice(index, 1);
+        this.getStart();
     },
     computedSpDisabled(item) {
         return this.isFixedStartParam(item)
@@ -226,7 +338,9 @@ export const startParamsManifestMethods = {
         const params = (this.form.startParams || []).filter(item => item?.mark !== 'environment-release'
             && !isDerivedDependencyReleaseStartParam(item));
         const startParams = params.filter(item => item.name).map(item => ({
-            type: 'text',
+            type: item.type || 'text',
+            options: item.options || [],
+            unit: item.unit || '',
             name: item.name,
             title: item.title,
             required: item.required,
@@ -234,6 +348,7 @@ export const startParamsManifestMethods = {
             module_name: item.module_name,
             description: item.description || '',
             hidden: Boolean(item.hidden),
+            lock: Boolean(item.lock),
         }));
         return this.form.type == 'app-plugin'
             ? withPluginTraditionStartParams(startParams, this.form.traditionName)
@@ -255,6 +370,7 @@ export const startParamsManifestMethods = {
     },
     markStartParamsForEditor(params = []) {
         params.forEach((item, index) => {
+            item.options = item.options || [];
             if (item.module_name == 'w7_mysql' || item.module_name == 'w7_mysql5') {
                 item.mark = item.module_name == 'w7_mysql' ? 'mysql8' : 'mysql5';
                 const next = params[index + 1];
@@ -293,7 +409,9 @@ export const startParamsManifestMethods = {
                 description: match[5] || '',
                 required: match[6] == '1',
                 module_name: match[7] || '',
-                type: 'text',
+                type: this.form.startParams.find(p => p.name === match[1])?.type || 'text',
+                options: this.form.startParams.find(p => p.name === match[1])?.options || [],
+                unit: this.form.startParams.find(p => p.name === match[1])?.unit || '',
             };
             if (!this.isFixedStartParam(item)) params.push(item);
         });
@@ -310,10 +428,32 @@ export const startParamsManifestMethods = {
         this.spDesc.show = true;
         this.spDesc.item = item;
         this.spDesc.value = item.description || '';
+        this.spDesc.type = item.type || 'text';
+        this.spDesc.unit = item.unit || '';
+        this.spDesc.options = [...(item.options || [])];
+        this.spDesc.values_text = item.values_text ?? '';
     },
     submitSpDesc() {
         if (this.spDesc.item) {
-            this.spDesc.item.description = this.spDesc.value || '';
+            const options = this.spDesc.options.map(v => v.trim());
+            if (['select', 'multiselect'].includes(this.spDesc.type) && (!options.length || options.some(v => !v || (this.spDesc.type === 'multiselect' && v.includes(','))) || new Set(options).size !== options.length)) {
+                this.$message.error('请配置不重复的非空选项，多选选项值不能包含逗号');
+                return;
+            }
+            // Initialization can replace row objects while the dialog is open.
+            const item = this.form.startParams.find(param => param === this.spDesc.item)
+                || (this.spDesc.item.name && this.form.startParams.find(param => param.name === this.spDesc.item.name));
+            if (!item) {
+                this.$message.error('启动参数已变更，请重新打开高级设置');
+                return;
+            }
+            item.values_text = this.spDesc.values_text ?? '';
+            item.description = this.spDesc.value || '';
+            item.type = this.spDesc.type;
+            item.unit = this.spDesc.unit;
+            item.options = ['select', 'multiselect'].includes(item.type) ? options : [];
+            if (item.type === 'select' && !options.includes(item.values_text)) item.values_text = '';
+            if (item.type === 'multiselect') item.values_text = (item.values_text || '').split(',').filter(v => options.includes(v)).join(',');
             this.getStart();
         }
         this.spDesc.show = false;

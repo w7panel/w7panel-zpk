@@ -4,11 +4,11 @@ metadata:
   name: {{ include "zpk.fullname" . }}
   labels:
     {{- include "zpk.labels" . | nindent 4 }}
+    w7panel.com/group-name: {{ .Release.Name }}
     w7.cc/group-name: {{ .Release.Name }}
   annotations:
     title: 制品库
     w7.cc.app/title: 制品库
-    w7.cc/create-svc: 'false'
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
@@ -29,6 +29,8 @@ spec:
       annotations:
         {{- toYaml $podAnnotations | nindent 8 }}
       labels:
+        w7panel.com/group-name: {{ .Release.Name | quote }}
+        w7.cc/group-name: {{ .Release.Name | quote }}
         {{- include "zpk.selectorLabels" . | nindent 8 }}
     spec:
       {{- with .Values.imagePullSecrets }}
@@ -61,6 +63,8 @@ spec:
               value: w7_zpk
             - name: REGISTRY_NATIVE_URL
               value: http://{{.Release.Name}}-registry.{{ .Release.Namespace}}.svc.cluster.local:5000
+            - name: DOCUMENT_BASE_URL
+              value: http://w7-zpkdocument.default.svc.cluster.local:8001
             - name: REGISTRY_EXTERNAL_DOMAIN
               value: {{ .Values.global.DOMAIN }}
             - name: REGISTRY_NATIVE_USERNAME
@@ -73,12 +77,20 @@ spec:
               value: /home/zpk/cert/registry-cert.pem
             - name: WEBHOOK_TOKEN
               value: {{ .Values.global.WEBHOOK_TOKEN }}
+            - name: WORKFLOW_CONCURRENCY
+              value: {{ .Values.workflow.concurrency | quote }}
+            - name: WORKFLOW_QUEUE_SIZE
+              value: {{ .Values.workflow.queueSize | quote }}
+            - name: WORKFLOW_ENABLED
+              value: {{ .Values.workflow.enabled | quote }}
+            - name: WORKFLOW_BUILD_IMAGE
+              value: {{ .Values.workflow.buildImage | quote }}
+            - name: WORKFLOW_DEPLOY_IMAGE
+              value: {{ .Values.workflow.deployImage | quote }}
             - name: DEPOT_LOCAL_BASE_DIR
               value: /home/zpk-storage
             - name: DEPOT_MARKET_DOMAIN
               value: https://api.zm.w7.com
-            - name: SESSION_COOKIE_DOMAIN
-              value: {{ .Values.global.DOMAIN }}
             {{- if .Values.global.oidc.enabled }}
             - name: SYSTEM_OIDC_BASE_URL
               value: {{ .Values.global.oidc.baseURL | quote }}

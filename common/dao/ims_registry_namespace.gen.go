@@ -7,6 +7,7 @@ package dao
 import (
 	"context"
 
+	"github.com/w7panel/w7panel-zpk/common/entity"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
@@ -15,8 +16,6 @@ import (
 	"gorm.io/gen/field"
 
 	"gorm.io/plugin/dbresolver"
-
-	"github.com/w7panel/w7panel-zpk/common/entity"
 )
 
 func newRegistryNamespace(db *gorm.DB, opts ...gen.DOOption) registryNamespace {

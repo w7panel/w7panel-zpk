@@ -6,7 +6,7 @@
                     <icon-arrow-left class="backicon" />
                 </span>
                 <a-breadcrumb>
-                    <a-breadcrumb-item><router-link to="/zpk" class="c-99 fw-400">制品管理</router-link></a-breadcrumb-item>
+                    <a-breadcrumb-item><router-link to="/zpk" class="c-99 fw-400">应用管理</router-link></a-breadcrumb-item>
                     <a-breadcrumb-item>
                         <router-link :to="{ path: '/zpk-version', query: { id: identifie, title: vtitle } }"
                             class="c-99 fw-400">{{ vtitle || identifie }}</router-link>
@@ -105,7 +105,7 @@ export default {
         },
         getInfo(id, callback, n) {
             n = n || 0;
-            myAxios.get('/respo/v2/info/' + id).then(res => {
+            myAxios.get('/respo/v2/info/' + id).then(() => {
                 callback && callback();
             }).catch(() => {
                 if (n > 10) { return }

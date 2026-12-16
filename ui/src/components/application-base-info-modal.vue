@@ -21,6 +21,13 @@
                 <a-form-item label="标识">
                     <a-input :model-value="identifie" disabled />
                 </a-form-item>
+                <a-form-item label="访问权限">
+                    <a-radio-group v-model="form.visibleType">
+                        <a-radio :value="4">公有</a-radio>
+                        <a-radio :value="1">私有</a-radio>
+                    </a-radio-group>
+                    <template #extra>公有允许任何人安装；私有需要源仓库的拉取权限。制品市场安装按订单授权。</template>
+                </a-form-item>
                 <a-form-item label="描述">
                     <a-textarea v-model="form.description" placeholder="请输入应用描述" :max-length="500"
                         show-word-limit :auto-size="{ minRows: 2, maxRows: 5 }" />
@@ -63,7 +70,7 @@
                         <a-checkbox v-model="form.once" :disabled="isInstallOnlyOnceType || isInstallNeverOnceType">仅安装一次</a-checkbox>
                         <a-checkbox v-model="form.clusterPrivileges">集群特权</a-checkbox>
                         <a-checkbox v-model="form.registerSite" :disabled="isRegisterSiteDisabled">创建站点</a-checkbox>
-                        <a-checkbox v-model="form.officialApp">官方应用</a-checkbox>
+                        <a-checkbox v-model="form.coreApp">核心服务</a-checkbox>
                         <a-checkbox v-model="form.denyDelete">禁止卸载</a-checkbox>
                     </div>
                 </a-form-item>
@@ -84,15 +91,13 @@
 </template>
 
 <script>
+import { customAnnotations, readAppAttributes, withAppAttributes } from '@/utils/app-attributes';
+import { getManifestType } from '@/components/manifest/manifest-types';
 import myAxios from '@/utils';
 import jsyaml from 'js-yaml';
 import ManifestConfigTable from '@/components/manifest-config-table.vue';
 import ManifestConfigTableColumn from '@/components/manifest-config-table-column.vue';
 import { messageError, messageSuccess } from '@/utils/ui-feedback';
-
-const officialAppAnnotationKey = 'w7.cc/official-app';
-const denyDeleteAnnotationKey = 'w7.cc/deny-delete';
-const baseInfoPropertyAnnotationKeys = [officialAppAnnotationKey, denyDeleteAnnotationKey];
 
 export default {
     name: 'ApplicationBaseInfoModal',
@@ -132,14 +137,16 @@ export default {
             applicationType: '',
             form: {
                 name: '',
+                visibleType: 4,
                 description: '',
                 introduction: '',
                 category: '',
                 annotations: [],
+                extraAttributes: [],
                 once: false,
                 clusterPrivileges: false,
                 registerSite: false,
-                officialApp: false,
+                coreApp: false,
                 denyDelete: false,
             },
             editorToolbars: {
@@ -189,24 +196,20 @@ export default {
     },
     computed: {
         isInstallOnlyOnceType() {
-            return this.applicationType == 'gateway-plugin';
+            return getManifestType(this.applicationType).once === true;
         },
         isInstallNeverOnceType() {
-            return ['tradition', 'system-image'].includes(this.applicationType);
+            return getManifestType(this.applicationType).once === false;
         },
         isRegisterSiteDisabled() {
-            return this.applicationType == 'gateway-plugin';
+            return !getManifestType(this.applicationType).capabilities.registerSite;
         },
         requiredCategoryName() {
             const name = this.defaultCategoryName;
             return this.categories.some(item => item.name == name) ? name : '';
         },
         defaultCategoryName() {
-            if (this.applicationType == 'app-plugin') { return '应用插件' }
-            if (this.applicationType == 'tradition') { return '传统应用' }
-            if (this.applicationType == 'system-image') { return '系统镜像' }
-            if (this.applicationType == 'gateway-plugin') { return '网关插件' }
-            return '';
+            return getManifestType(this.applicationType).category || '';
         },
     },
     methods: {
@@ -232,29 +235,30 @@ export default {
             this.loadFailed = false;
             this.resetSelectedIcon();
             try {
-                let [infoRes, settingRes, filesRes, categoriesRes] = await Promise.all([
+                let [infoRes, settingRes, categoriesRes, permissionRes] = await Promise.all([
                     myAxios.get('/respo/info/' + this.identifie),
                     myAxios.post('/respo/setting/get', { identifie: this.identifie }),
-                    myAxios.post('/respo/share-file/path-tree', { identifie: this.identifie }),
                     myAxios.post('/respo/category/list', { limit: 999 }),
+                    myAxios.post('/respo/permission/get', { identifie: this.identifie }),
                 ]);
                 let latestInfo = infoRes?.data?.data || this.info || {};
                 let baseInfo = settingRes?.data?.data?.base_info || {};
                 this.applicationType = this.getApplicationType(latestInfo);
                 this.form.name = baseInfo.name || '';
+                const visibleType = permissionRes?.data?.data?.visible_type;
+                if (![1, 4].includes(visibleType)) { throw new Error('获取权限失败'); }
+                this.form.visibleType = visibleType;
                 this.form.description = baseInfo.description || '';
                 let annotation = baseInfo.annotation || {};
-                this.form.annotations = Object.entries(annotation)
-                    .filter(([key]) => !baseInfoPropertyAnnotationKeys.includes(key))
+                this.form.annotations = Object.entries(customAnnotations(annotation))
                     .map(([key, value]) => ({ key, value: String(value) }));
-                this.form.officialApp = String(annotation[officialAppAnnotationKey]).toLowerCase() == 'true';
-                this.form.denyDelete = String(annotation[denyDeleteAnnotationKey]).toLowerCase() == 'true';
+                Object.assign(this.form, readAppAttributes(annotation));
                 this.form.once = this.isInstallOnlyOnceType ? true : (this.isInstallNeverOnceType ? false : Boolean(baseInfo.once));
                 this.form.clusterPrivileges = Boolean(baseInfo.cluster_privileges);
                 this.form.registerSite = this.isRegisterSiteDisabled ? false : Boolean(baseInfo.register_site);
                 this.iconPreview = this.getIconUrl(latestInfo?.icon_url || this.info?.icon_url || '');
 
-                this.form.introduction = filesRes?.data?.data?.list?.['readme.md'] || '';
+                this.form.introduction = settingRes?.data?.data?.readme || '';
                 this.categories = categoriesRes?.data?.data?.list || [];
                 this.initialCategories = latestInfo?.tags || this.info?.tags || [];
                 const currentCategory = this.initialCategories.find(item => (
@@ -308,15 +312,11 @@ export default {
                     }
                     return result;
                 }, {});
-                if (this.form.officialApp) {
-                    annotation[officialAppAnnotationKey] = 'true';
-                }
-                if (this.form.denyDelete) {
-                    annotation[denyDeleteAnnotationKey] = 'true';
-                }
+                annotation = withAppAttributes(annotation, this.form);
 
                 await myAxios.post('/respo/setting/set', {
                     identifie: this.identifie,
+                    readme: this.form.introduction || '',
                     base_info: {
                         name,
                         description: (this.form.description || '').trim(),
@@ -326,11 +326,12 @@ export default {
                         register_site: this.isRegisterSiteDisabled ? false : Boolean(this.form.registerSite),
                     },
                 });
-                await myAxios.post('/respo/share-file/file', {
+
+                const permissionRes = await myAxios.post('/respo/permission/set', {
                     identifie: this.identifie,
-                    filename: 'readme.md',
-                    content: this.form.introduction || '',
+                    visible_type: this.form.visibleType,
                 });
+                if (permissionRes?.data?.data !== 'success') { throw new Error('保存权限失败'); }
 
                 let categoryName = this.requiredCategoryName || this.form.category;
                 if (!this.categories.some(category => category.name == categoryName)) {

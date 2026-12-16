@@ -3,7 +3,7 @@
 {{- $annotations := dict -}}
 {{- range $sidecar := ($root.Values.w7panelSidecars | default list) -}}
   {{- $context := index $root.Subcharts $sidecar.chart -}}
-  {{- $template := index $context.Chart.Annotations "w7.cc/sidecar-pod-annotations-template" -}}
+  {{- $template := index $context.Chart.Annotations "w7panel.com/sidecar-pod-annotations-template" -}}
   {{- with $template -}}
     {{- $rendered := include . $context | fromYaml | default dict -}}
     {{- range $key, $value := $rendered -}}
@@ -47,9 +47,9 @@ instead of special-casing a particular annotation key.
 {{- $hostnameIPs := dict -}}
 {{- range $sidecar := ($root.Values.w7panelSidecars | default list) -}}
   {{- $context := index $root.Subcharts $sidecar.chart -}}
-  {{- $jobContainerTemplate := index $context.Chart.Annotations "w7.cc/sidecar-job-container-template" -}}
+  {{- $jobContainerTemplate := index $context.Chart.Annotations "w7panel.com/sidecar-job-container-template" -}}
   {{- if or (not $jobOnly) $jobContainerTemplate -}}
-    {{- $template := index $context.Chart.Annotations "w7.cc/sidecar-host-aliases-template" -}}
+    {{- $template := index $context.Chart.Annotations "w7panel.com/sidecar-host-aliases-template" -}}
     {{- with $template -}}
       {{- range $item := (include . $context | fromYamlArray | default list) -}}
         {{- $ip := toString $item.ip -}}
@@ -100,7 +100,7 @@ instead of special-casing a particular annotation key.
 {{- $items := list -}}
 {{- range $sidecar := ($root.Values.w7panelSidecars | default list) -}}
   {{- $context := index $root.Subcharts $sidecar.chart -}}
-  {{- $template := index $context.Chart.Annotations "w7.cc/sidecar-volumes-template" -}}
+  {{- $template := index $context.Chart.Annotations "w7panel.com/sidecar-volumes-template" -}}
   {{- with $template -}}
     {{- $items = concat $items (include . $context | fromYamlArray | default list) -}}
   {{- end -}}
@@ -115,7 +115,7 @@ instead of special-casing a particular annotation key.
 {{- $items := list -}}
 {{- range $sidecar := ($root.Values.w7panelSidecars | default list) -}}
   {{- $context := index $root.Subcharts $sidecar.chart -}}
-  {{- $template := index $context.Chart.Annotations "w7.cc/sidecar-init-template" -}}
+  {{- $template := index $context.Chart.Annotations "w7panel.com/sidecar-init-template" -}}
   {{- with $template -}}
     {{- $items = concat $items (include . $context | fromYamlArray | default list) -}}
   {{- end -}}
@@ -130,7 +130,7 @@ instead of special-casing a particular annotation key.
 {{- $items := list -}}
 {{- range $sidecar := ($root.Values.w7panelSidecars | default list) -}}
   {{- $context := index $root.Subcharts $sidecar.chart -}}
-  {{- $template := index $context.Chart.Annotations "w7.cc/sidecar-container-template" -}}
+  {{- $template := index $context.Chart.Annotations "w7panel.com/sidecar-container-template" -}}
   {{- with $template -}}
     {{- $items = concat $items (include . $context | fromYamlArray | default list) -}}
   {{- end -}}
@@ -145,9 +145,9 @@ instead of special-casing a particular annotation key.
 {{- $items := list -}}
 {{- range $sidecar := ($root.Values.w7panelSidecars | default list) -}}
   {{- $context := index $root.Subcharts $sidecar.chart -}}
-  {{- $jobContainerTemplate := index $context.Chart.Annotations "w7.cc/sidecar-job-container-template" -}}
+  {{- $jobContainerTemplate := index $context.Chart.Annotations "w7panel.com/sidecar-job-container-template" -}}
   {{- with $jobContainerTemplate -}}
-    {{- $initTemplate := index $context.Chart.Annotations "w7.cc/sidecar-init-template" -}}
+    {{- $initTemplate := index $context.Chart.Annotations "w7panel.com/sidecar-init-template" -}}
     {{- with $initTemplate -}}
       {{- $items = concat $items (include . $context | fromYamlArray | default list) -}}
     {{- end -}}
@@ -164,9 +164,9 @@ instead of special-casing a particular annotation key.
 {{- $items := list -}}
 {{- range $sidecar := ($root.Values.w7panelSidecars | default list) -}}
   {{- $context := index $root.Subcharts $sidecar.chart -}}
-  {{- $jobContainerTemplate := index $context.Chart.Annotations "w7.cc/sidecar-job-container-template" -}}
+  {{- $jobContainerTemplate := index $context.Chart.Annotations "w7panel.com/sidecar-job-container-template" -}}
   {{- if $jobContainerTemplate -}}
-    {{- $template := index $context.Chart.Annotations "w7.cc/sidecar-volumes-template" -}}
+    {{- $template := index $context.Chart.Annotations "w7panel.com/sidecar-volumes-template" -}}
     {{- with $template -}}
       {{- $items = concat $items (include . $context | fromYamlArray | default list) -}}
     {{- end -}}
@@ -193,7 +193,7 @@ instead of special-casing a particular annotation key.
   {{- if $artifactServiceAccountName -}}
     {{- $_ := set $context "W7PanelArtifact" (dict "serviceAccountName" $artifactServiceAccountName) -}}
   {{- end -}}
-  {{- $template := index $context.Chart.Annotations "w7.cc/sidecar-resources-template" -}}
+  {{- $template := index $context.Chart.Annotations "w7panel.com/sidecar-resources-template" -}}
   {{- with $template -}}
     {{- $rendered := include . $context | trim -}}
     {{- if $rendered -}}
@@ -217,5 +217,43 @@ instead of special-casing a particular annotation key.
 {{- end -}}
 {{- if $resources -}}
 {{ join "\n---\n" $resources }}
+{{- end -}}
+{{- end -}}
+
+{{/* Collect shared child bindings in deterministic order; only the root emits them. */}}
+{{- define "w7panel.sidecars.resourceTree" -}}
+{{- $resources := list (include "w7panel.sidecars.resources" .) -}}
+{{- range $name := (keys .Subcharts | sortAlpha) -}}
+  {{- $child := index $.Subcharts $name -}}
+  {{- if (get ($child.Values.w7panelArtifact | default dict) "sharedSidecarResources") -}}
+    {{- $resources = append $resources (include "w7panel.sidecars.resourceTree" $child) -}}
+  {{- end -}}
+{{- end -}}
+{{- join "\n---\n" $resources -}}
+{{- end -}}
+
+{{- define "w7panel.sidecars.uniqueResources" -}}
+{{- if not (get (.Values.w7panelArtifact | default dict) "sharedSidecarResources") -}}
+  {{- $seen := dict -}}
+  {{- $resources := list -}}
+  {{- range $document := regexSplit "(?m)^---[ \t]*$" (include "w7panel.sidecars.resourceTree" .) -1 -}}
+    {{- if ($document | trim) -}}
+      {{- $object := fromYaml $document -}}
+      {{- $emit := true -}}
+      {{- if and (eq $object.apiVersion "rbac.authorization.k8s.io/v1") (or (eq $object.kind "RoleBinding") (eq $object.kind "ClusterRoleBinding")) -}}
+        {{/* Root bindings win; names are irrelevant when the authorization is identical. */}}
+        {{- $key := toJson (list $object.kind ($object.metadata.namespace | default $.Release.Namespace) $object.roleRef $object.subjects) -}}
+        {{- if hasKey $seen $key -}}
+          {{- $emit = false -}}
+        {{- else -}}
+          {{- $_ := set $seen $key true -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if $emit -}}
+        {{- $resources = append $resources ($document | trim) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- join "\n---\n" $resources -}}
 {{- end -}}
 {{- end -}}

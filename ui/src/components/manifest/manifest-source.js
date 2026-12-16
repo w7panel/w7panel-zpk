@@ -1,3 +1,4 @@
+import { manifestTypes, getManifestType } from './manifest-types';
 import { confirm } from '@/utils/ui-feedback';
 
 export function manifestSourceState() {
@@ -18,6 +19,8 @@ export function manifestSourceState() {
 
 export const manifestSourceMethods = {
     initManifestSource(manifest = {}) {
+        Object.assign(this.zip, manifestSourceState().zip);
+        Object.assign(this.web, manifestSourceState().web);
         if (manifest?.source?.type == 'zip') {
             this.zip.codetype = 'zip';
             this.zip.url = manifest.source.url;
@@ -28,19 +31,32 @@ export const manifestSourceMethods = {
             this.web.name = manifest.web.url.replace(/.*\//, '');
         }
     },
+    cleanupManifestSourceForType(previousType, nextType) {
+        if (previousType === nextType) return;
+        const resetImages = getManifestType(previousType).capabilities.resetAttachments
+            || getManifestType(nextType).capabilities.resetAttachments;
+        if (resetImages || !getManifestType(nextType).capabilities.source) {
+            delete this.json.source;
+            Object.assign(this.zip, manifestSourceState().zip);
+        }
+        if (resetImages || !getManifestType(nextType).capabilities.frontend) {
+            delete this.json.web;
+            Object.assign(this.web, manifestSourceState().web);
+        }
+    },
     syncManifestSourceForType() {
-        if (!['light', 'system-image'].includes(this.form.type) && this.zip.url) {
+        if (getManifestType(this.form.type).capabilities.source && this.zip.url) {
             this.json.source = this.json.source || {};
             this.json.source.type = 'zip';
             this.json.source.url = this.zip.url;
         }
-        if (!['app-plugin', 'system-image'].includes(this.form.type) && this.web.url) {
+        if (getManifestType(this.form.type).capabilities.frontend && this.web.url) {
             this.json.web = this.json.web || {};
             this.json.web.type = 'zip';
             this.json.web.url = this.web.url;
         }
-        if (this.form.type == 'light') delete this.json.source;
-        if (this.form.type == 'app-plugin') delete this.json.web;
+        if (!getManifestType(this.form.type).capabilities.source) delete this.json.source;
+        if (!getManifestType(this.form.type).capabilities.frontend) delete this.json.web;
     },
     uploadSuccess(data) {
         if (!data?.data?.url) return;
@@ -50,11 +66,7 @@ export const manifestSourceMethods = {
         this.json.source.type = 'zip';
         this.json.source.url = url;
         this.zip.url = url;
-        if (this.form.type == 'tradition') {
-            this.form.startParams = this.traditionStartParams();
-            this.ensureTraditionContainerDefaults();
-            this.json.platform.startParams = this.serializeStartParams();
-        }
+        manifestTypes.invoke(this.form.type, 'sourceChanged', this);
         this.setYaml();
     },
     deleteUpload() {
@@ -67,11 +79,7 @@ export const manifestSourceMethods = {
                 this.zip.name = '';
                 this.zip.url = '';
                 delete this.json.source;
-                if (this.form.type == 'tradition') {
-                    this.form.startParams = this.traditionStartParams();
-                    this.ensureTraditionContainerDefaults();
-                    this.json.platform.startParams = this.serializeStartParams();
-                }
+                manifestTypes.invoke(this.form.type, 'sourceChanged', this);
                 this.setYaml();
             },
         });

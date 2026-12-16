@@ -9,8 +9,6 @@ export const traditionToolDependency = Object.freeze({
 
 export const traditionStorageVolumeName = 'site-storage';
 export const traditionToolIdentifie = traditionToolDependency.identifie;
-export const traditionSystemRebootRestoreAnnotation = 'w7.cc/system-reboot-restore';
-export const traditionSysboxRootfsAnnotation = 'sysbox/rootfs-rw-layer';
 export const traditionSysboxRuntimeClassName = 'sysbox-runc-lite';
 
 const traditionGatewayStartParamName = 'gatewayEnabled';
@@ -74,7 +72,6 @@ function marketPluginDependsOnTradition(plugin, traditionIdentifie) {
 
 const traditionBuiltInStartParamNames = Object.freeze([
     'IMAGE_VERSION',
-    'DOMAIN_URL',
     traditionGatewayStartParamName,
     traditionPluginPolicyStartParamName,
     'PVC_NAME',
@@ -98,11 +95,10 @@ export function withTraditionStartParams(
     const customParams = (startParams || [])
         .filter(item => !isTraditionBuiltInStartParamName(item?.name));
     return [
-        { mark: 'tradition', name: 'IMAGE_VERSION', title: '传统应用版本', required: true, values_text: (versions || []).join('|'), module_name: '', description: '选择要安装的传统应用版本', type: 'select' },
-        { mark: 'environment-site', name: 'DOMAIN_URL', title: '站点域名', required: true, values_text: '%DOMAIN_URL%', module_name: '', description: '用于站点访问和区分不同站点的代码', type: 'text' },
+        { mark: 'tradition', name: 'IMAGE_VERSION', title: '传统应用版本', required: true, options: [...(versions || [])], values_text: versions?.[0] || '', module_name: '', description: '选择要安装的传统应用版本', type: 'select' },
         { mark: 'tradition-gateway', name: traditionGatewayStartParamName, title: '开启网关服务', required: true, values_text: String(Boolean(gatewayEnabled)), module_name: '', description: '启用传统应用网关服务', type: 'text', hidden: true },
         { mark: 'tradition-plugin-policy', name: traditionPluginPolicyStartParamName, title: '插件文件优先级配置', required: true, values_text: traditionPluginPolicyValue(plugins), module_name: '', description: '供应用插件安装工具读取的 Base64 策略', type: 'text', hidden: true },
-        { name: 'PVC_NAME', title: '存储', required: true, values_text: '%PVC_NAME%', module_name: '', description: '安装时选择的站点存储空间，代码按域名分开保存', type: 'text', hidden: false },
+        { name: 'PVC_NAME', title: '存储', required: true, values_text: '%PVC_NAME%', module_name: '', description: '安装时选择的站点存储空间，代码按应用 Release 名称分开保存', type: 'text', hidden: false },
         ...customParams,
     ];
 }
@@ -122,7 +118,7 @@ export function removeTraditionAppCodeStorage(json) {
     });
 }
 
-export function traditionAppRootfsAnnotation(
+export function traditionAppRootfs(
     applicationIdentifie = '',
     containerName = '',
 ) {
@@ -130,53 +126,28 @@ export function traditionAppRootfsAnnotation(
         .replace(/[^A-Za-z0-9._-]+/g, '-')
         .replace(/^-+|-+$/g, '');
     const name = String(containerName || '').trim().replaceAll('_', '-');
-    if (!identifie || !name) return '';
+    if (!identifie || !name) return [];
     const version = '${IMAGE_VERSION}';
     const releaseName = '${RELEASE_NAME}';
-    return JSON.stringify([{
+    return [{
         name,
         volumeName: traditionStorageVolumeName,
-        path: `www/server/${releaseName}/${identifie}-${version}/system`,
+        path: `www/${releaseName}/server/system/${version}`,
         persistentSpecialMounts: true,
-    }]);
+    }];
 }
 
 export function withTraditionAppSysbox(
     platform = {},
-    sourceAnnotations = {},
-    restoreOverride,
     applicationIdentifie = '',
 ) {
     const nextPlatform = { ...(platform || {}) };
-    const annotations = { ...(sourceAnnotations || {}) };
-    let restore = restoreOverride;
-    if (restore === undefined) {
-        restore = true;
-        const value = annotations[traditionSystemRebootRestoreAnnotation];
-        if (value !== undefined) {
-            restore = typeof value === 'boolean'
-                ? value
-                : String(value).trim().toLowerCase() !== 'false';
-        }
-    }
-
-    delete annotations[traditionSysboxRootfsAnnotation];
     delete nextPlatform.hostUsers;
-    if (restore) {
-        if (nextPlatform.runtimeClassName === traditionSysboxRuntimeClassName) {
-            delete nextPlatform.runtimeClassName;
-        }
-        return { platform: nextPlatform, annotations };
-    }
-
     nextPlatform.runtimeClassName = traditionSysboxRuntimeClassName;
     const containers = nextPlatform['container-v2'] || [];
-    const container = containers[0];
-    const rootfs = traditionAppRootfsAnnotation(applicationIdentifie, container?.name);
-    if (rootfs) {
-        annotations[traditionSysboxRootfsAnnotation] = rootfs;
-    }
-    return { platform: nextPlatform, annotations };
+    const container = containers.find(item => !item.isInitContainer);
+    const rootfs = traditionAppRootfs(applicationIdentifie, container?.name);
+    return { platform: nextPlatform, rootfs };
 }
 
 export function withTraditionAppStorage(platform = {}) {
@@ -195,14 +166,14 @@ export function withTraditionAppStorage(platform = {}) {
     });
     nextPlatform.volumes = volumes;
 
-    const container = containers[0];
+    const container = containers.find(item => !item.isInitContainer);
     if (container) {
         container.volumeMounts = container.volumeMounts
             .filter(item => item?.name !== traditionStorageVolumeName);
         container.volumeMounts.push({
             name: traditionStorageVolumeName,
             mountPath: '/www/wwwroot',
-            subPath: 'nginx-web-dir/{{ .Values.DOMAIN_URL }}',
+            subPath: 'www/{{ .Release.Name }}/wwwroot',
         });
     }
     nextPlatform['container-v2'] = containers;
@@ -237,7 +208,7 @@ function firstPort(value) {
 
 export function traditionAppDefaultContainerPort(source = {}, fallback = 80) {
     const value = source?.platform || source || {};
-    const port = firstPort(value['container-v2']?.[0]);
+    const port = firstPort(value['container-v2']?.find(item => !item.isInitContainer));
     if (port) return port;
     const legacyPort = firstPort(value.container) || firstPort(value.port);
     return legacyPort || fallback;
@@ -247,6 +218,7 @@ export function withTraditionAppIngress(
     platform = {},
     applicationIdentifie = '',
     nginxGateway = false,
+    forceBackend = true,
 ) {
     const nextPlatform = { ...(platform || {}) };
     const containerPort = traditionAppDefaultContainerPort(nextPlatform);
@@ -271,6 +243,7 @@ export function withTraditionAppIngress(
         }
         item.routes.forEach(route => {
             const backend = route.backend;
+            if (!forceBackend && backend.name) return;
             if (nginxGateway) {
                 backend.name = traditionToolIdentifie;
                 backend.port = 80;
@@ -284,15 +257,6 @@ export function withTraditionAppIngress(
     });
     return nextPlatform;
 }
-
-export const traditionAnnotationKeys = Object.freeze({
-    imageLanguage: 'w7.cc/image_language',
-    imageTemplate: 'w7.cc/image_template',
-    imageVersion: 'w7.cc/image_version',
-    nginxVhostTemplate: 'w7.cc/nginx_vhost_template',
-    nginxGateway: 'w7.cc/nginx-gateway',
-    systemRebootRestore: traditionSystemRebootRestoreAnnotation,
-});
 
 const traditionLanguagePresets = Object.freeze([
     { label: 'PHP', value: 'php' },
@@ -314,7 +278,7 @@ export const nginxTemplatePlaceholders = Object.freeze([
 ]);
 
 export const nginxTemplateExample = String.raw`server {
-    listen 80;
+    listen 80 default_server;
     server_name {SERVER_NAME};
 
     root {ROOT_DIR};
@@ -382,7 +346,6 @@ export function traditionFormDefaults() {
         traditionImageLanguage: '',
         traditionImageTemplate: '',
         traditionImageVersion: [],
-        traditionSystemRebootRestore: true,
         traditionNginxGateway: false,
         traditionNginxVhostTemplate: '',
         traditionPlugins: [],
@@ -474,12 +437,23 @@ export const traditionManifestMethods = {
         this.form.traditionImageVersion = this.normalizeApplicationVersions(this.form.traditionImageVersion);
         this.form.startParams = this.traditionStartParams();
         this.ensureTraditionContainerDefaults();
-        this.applyTraditionRebootRestoreConfig();
+        this.applyTraditionSysboxConfig();
         this.syncTraditionIngress();
         this.applyTraditionPlugins();
     },
     initTraditionManifest(platform = {}) {
-        this.form.traditionPlugins = normalizeTraditionPlugins(platform?.tradition?.plugins || []);
+        const config = platform.tradition || {};
+        this.form.traditionPlugins = normalizeTraditionPlugins(config.plugins || []);
+        this.traditionNginxVhostTemplateBackup = '';
+        this.form.traditionNginxGateway = config.nginxGateway === true;
+        const main = platform['container-v2']?.find(item => !item.isInitContainer);
+        this.form.traditionImageLanguage = config.imageLanguage || '';
+        this.form.traditionImageTemplate = main?.image || '';
+        this.form.traditionImageVersion = this.normalizeApplicationVersions(config.imageVersions);
+        this.form.traditionNginxVhostTemplate = config.nginxVhostTemplate || '';
+        this.ensureTraditionContainerDefaults();
+        this.form.startParams = this.traditionStartParams();
+        this.applyTraditionSysboxConfig();
     },
     applyTraditionPlugins() {
         if (this.form.type != 'tradition') return;
@@ -576,18 +550,6 @@ export const traditionManifestMethods = {
         this._traditionPluginSearchTimer = null;
         this._traditionPluginRequestId = (this._traditionPluginRequestId || 0) + 1;
     },
-    filterTraditionAnnotations(annotation = {}, type = this.form.type) {
-        const filtered = { ...(annotation || {}) };
-        if (type != 'tradition' && type != 'system-image') {
-            Object.values(traditionAnnotationKeys).forEach(key => delete filtered[key]);
-        } else if (type == 'system-image') {
-            Object.values(traditionAnnotationKeys)
-                .filter(key => key != traditionAnnotationKeys.imageVersion)
-                .forEach(key => delete filtered[key]);
-        }
-        if (type == 'tradition') Object.assign(filtered, this.getTraditionAnnotations());
-        return filtered;
-    },
     cleanupTraditionType(previousType, nextType) {
         if (previousType != 'tradition' || nextType == 'tradition') return;
         this.form.startParams = (this.form.startParams || [])
@@ -633,7 +595,7 @@ export const traditionManifestMethods = {
             }
             this.form.traditionNginxGateway = enabled;
             this.syncTraditionGatewayStartParam();
-            this.syncTraditionIngress();
+            this.syncTraditionIngress(true);
             this.changeForm();
         };
         if (enabled) {
@@ -682,11 +644,6 @@ export const traditionManifestMethods = {
         this.form.startParams = this.traditionStartParams();
         this.json.platform = this.json.platform || {};
         this.json.platform.startParams = this.serializeStartParams();
-        this.json.application = this.json.application || {};
-        this.json.application.annotation = this.json.application.annotation || {};
-        this.json.application.annotation[traditionAnnotationKeys.nginxGateway] = String(
-            Boolean(this.form.traditionNginxGateway),
-        );
     },
     syncTraditionVersionConfig() {
         if (this.form.type != 'tradition') return;
@@ -701,7 +658,7 @@ export const traditionManifestMethods = {
         const containers = Array.isArray(this.json.platform['container-v2'])
             ? this.json.platform['container-v2']
             : [];
-        let mainContainer = containers[0];
+        let mainContainer = containers.find(item => !item.isInitContainer);
         if (!mainContainer) {
             mainContainer = {
                 name: (this.form.author && this.form.identifie)
@@ -728,23 +685,20 @@ export const traditionManifestMethods = {
     syncTraditionRuntimeConfig() {
         if (this.form.type != 'tradition') return;
         this.ensureTraditionContainerDefaults(true);
-        this.applyTraditionRebootRestoreConfig();
+        this.applyTraditionSysboxConfig();
         this.syncSysboxDependency();
         this.changeForm();
     },
-    applyTraditionRebootRestoreConfig() {
+    applyTraditionSysboxConfig() {
         if (this.form.type != 'tradition' || !this.json?.platform) return;
         const result = withTraditionAppSysbox(
             this.json.platform,
-            this.json.application?.annotation || {},
-            Boolean(this.form.traditionSystemRebootRestore),
             this.json.application?.identifie || this.form.identifie,
         );
         this.json.platform = result.platform;
-        this.json.application = this.json.application || {};
-        this.json.application.annotation = result.annotations;
+        this.json.platform.tradition = { ...this.json.platform.tradition, rootfs: result.rootfs };
     },
-    syncTraditionIngress() {
+    syncTraditionIngress(forceBackend = false) {
         if (this.form.type != 'tradition' || !this.json?.platform) {
             return this.json?.platform?.ingress || [];
         }
@@ -753,55 +707,17 @@ export const traditionManifestMethods = {
                 ? `${this.form.author}-${this.form.identifie}`
                 : this.identifie || '');
         this.json.platform = withTraditionAppIngress(
-            this.json.platform,
+            { ...this.json.platform, ingress: this.form.ingress || [] },
             applicationIdentifie,
             Boolean(this.form.traditionNginxGateway),
+            forceBackend,
         );
         const ingress = JSON.parse(JSON.stringify(this.json.platform.ingress || []));
         if (JSON.stringify(this.form.ingress || []) != JSON.stringify(ingress)) {
             this.form.ingress = ingress;
         }
-        return ingress;
-    },
-    applyTraditionAnnotationForm(annotation = {}) {
-        this.traditionNginxVhostTemplateBackup = '';
-        const hasGatewayAnnotation = Object.prototype.hasOwnProperty.call(
-            annotation || {}, traditionAnnotationKeys.nginxGateway,
-        );
-        if (hasGatewayAnnotation) {
-            const value = annotation[traditionAnnotationKeys.nginxGateway];
-            this.form.traditionNginxGateway = value === true || String(value).toLowerCase() == 'true';
-        }
-        this.form.traditionImageLanguage = String(annotation[traditionAnnotationKeys.imageLanguage] || '');
-        this.form.traditionImageTemplate = String(annotation[traditionAnnotationKeys.imageTemplate] || '');
-        this.form.traditionImageVersion = this.normalizeApplicationVersions(annotation[traditionAnnotationKeys.imageVersion]);
-        this.form.traditionNginxVhostTemplate = String(annotation[traditionAnnotationKeys.nginxVhostTemplate] || '');
-        const restoreValue = annotation[traditionAnnotationKeys.systemRebootRestore];
-        this.form.traditionSystemRebootRestore = restoreValue === undefined || restoreValue === null || restoreValue === ''
-            ? String(this.form.traditionImageLanguage || '').toLowerCase() != 'php'
-            : String(restoreValue).toLowerCase() == 'true';
-        if (this.form.type == 'tradition') {
-            this.ensureTraditionContainerDefaults();
-            this.form.startParams = this.traditionStartParams();
-            this.applyTraditionRebootRestoreConfig();
-        }
-    },
-    changeTraditionLanguage(value) {
-        this.form.traditionSystemRebootRestore = String(value || '').toLowerCase() != 'php';
-    },
-    getTraditionAnnotations() {
-        const versions = this.normalizeApplicationVersions(this.form.traditionImageVersion);
-        this.form.traditionImageVersion = versions;
-        return {
-            [traditionAnnotationKeys.imageLanguage]: String(this.form.traditionImageLanguage || '').trim(),
-            [traditionAnnotationKeys.imageTemplate]: String(this.form.traditionImageTemplate || '').trim(),
-            [traditionAnnotationKeys.imageVersion]: versions.join(','),
-            [traditionAnnotationKeys.nginxVhostTemplate]: this.form.traditionNginxGateway
-                ? String(this.form.traditionNginxVhostTemplate || '')
-                : '',
-            [traditionAnnotationKeys.nginxGateway]: String(Boolean(this.form.traditionNginxGateway)),
-            [traditionAnnotationKeys.systemRebootRestore]: String(Boolean(this.form.traditionSystemRebootRestore)),
-        };
+        this.applyIngressPlatform();
+        return this.json.platform.ingress;
     },
     syncTraditionDependency() {
         if (this.form.type != 'tradition') return;
@@ -820,5 +736,40 @@ export const traditionManifestMethods = {
         this.form.depends = (this.form.depends || []).filter(item => !isTraditionAppDependency(item));
         this.form.dependsIn = (this.form.dependsIn || []).filter(item => !isTraditionAppDependency(item));
         this.form.dependsIn.push(dependency);
+    },
+};
+
+export const traditionManifestType = {
+    type: 'tradition', label: '传统应用', category: '传统应用', once: false,
+    formDefaults: traditionFormDefaults, rules: traditionValidationRules, methods: traditionManifestMethods,
+    sharedFormFields: ['traditionImageTemplate'],
+    state: traditionManifestState, computed: traditionManifestComputed,
+    runtimeKey: 'tradition',
+    capabilities: { storage: true, settings: true, systemLayer: true },
+    hooks: {
+        init: (c, m) => c.initTraditionManifest(m.platform),
+        runtimeConfig: c => ({
+            imageLanguage: String(c.form.traditionImageLanguage || '').trim(),
+            imageVersions: c.normalizeApplicationVersions(c.form.traditionImageVersion),
+            nginxGateway: Boolean(c.form.traditionNginxGateway),
+            nginxVhostTemplate: c.form.traditionNginxGateway ? String(c.form.traditionNginxVhostTemplate || '') : '',
+        }),
+        apply: c => c.applyTraditionManifest(),
+        containerConfigured: c => {
+            c.form.traditionImageTemplate = c.json.platform['container-v2'].find(item => !item.isInitContainer)?.image || '';
+            c.changeForm();
+        },
+        cleanup: (c, previous, next) => c.cleanupTraditionType(previous, next),
+        startParams: c => { c.form.startParams = c.traditionStartParams(); },
+        initStartParams: c => { c.ensureTraditionContainerDefaults(); c.syncTraditionIngress(); },
+        submit: c => { c.form.startParams = c.traditionStartParams(); c.ensureTraditionContainerDefaults(true); c.applyPlatformShells(); c.syncTraditionIngress(); },
+        enter: c => c.getTraditionPluginList(),
+        ready: c => c.getTraditionPluginList(),
+        dispose: c => c.cleanupTraditionPluginSearch(),
+        sourceChanged: c => { c.form.startParams = c.traditionStartParams(); c.ensureTraditionContainerDefaults(); c.json.platform.startParams = c.serializeStartParams(); },
+        isBuiltInParam: (c, name) => isTraditionBuiltInStartParamName(name),
+        requiresSysbox: c => Boolean(c.json.platform?.tradition?.rootfs?.length),
+        validate: c => c.validateSysboxContainerName(),
+        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '传统应用主容器名称不能为空',
     },
 };

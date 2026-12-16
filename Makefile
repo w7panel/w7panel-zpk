@@ -72,8 +72,7 @@ dev: clean
 	go run ${SOURCE_FILES} server:start
 
 test:
-	go test . ./app/... ./common/...
-	cd cli && go test ./...
+	python3 tests/run.py go
 
 clean:
 	go clean

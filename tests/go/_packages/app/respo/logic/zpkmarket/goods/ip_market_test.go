@@ -1,0 +1,143 @@
+package goods
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-resty/resty/v2"
+	"github.com/spf13/viper"
+	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
+	"github.com/w7panel/w7panel-zpk/common/dao"
+	"github.com/w7panel/w7panel-zpk/common/entity"
+	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
+	"github.com/w7panel/w7panel-zpk/common/service/w7"
+	"github.com/w7panel/w7panel-zpk/common/service/w7/base"
+	"github.com/w7panel/w7panel-zpk/common/service/w7/cloudapi"
+	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
+	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+)
+
+type marketTransport func(*http.Request) (*http.Response, error)
+
+func (f marketTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
+	dir := t.TempDir()
+	db, err := gorm.Open(sqlite.Open(filepath.Join(dir, "repo.db")), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldQ, oldConfig, oldSDK, oldAttach, oldTransport := *dao.Q, facade.Config, w7.ZpkMarketSdk, w7.W7CloudAttach, http.DefaultTransport
+	t.Cleanup(func() {
+		*dao.Q, facade.Config, w7.ZpkMarketSdk, w7.W7CloudAttach, http.DefaultTransport = oldQ, oldConfig, oldSDK, oldAttach, oldTransport
+		_ = sqlDB.Close()
+	})
+	dao.SetDefault(db)
+	facade.Config = viper.New()
+	facade.Config.Set("setting.depot.external_domain", "repo.test")
+	facade.Config.Set("setting.depot.storage.local.path", dir)
+	icon := filepath.Join(dir, "demo.jpg")
+	if err = os.WriteFile(icon, []byte("icon"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	facade.Config.Set("setting.depot.default_icon_path", icon)
+	if err = db.AutoMigrate(&entity.Formula{}, &entity.Tag{}, &entity.TagFormula{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{&entity.Formula{ID: 1, Name: "demo-app"}, &entity.Tag{ID: 2, Name: "工具"}, &entity.TagFormula{FormulaID: 1, TagID: 2}} {
+		if err = db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	w7.ZpkMarketSdk = &zpk_market.ZpkMarketService{Base: base.Base{BaseUrl: "https://market.test", Appid: "fixture"}}
+	var published []map[string]any
+	publishResponse := `{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":0}]}}`
+	transport := marketTransport(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch r.URL.Host + r.URL.Path {
+		case "attach.test/oauth/access-token/js-ticket-api-v1":
+			body = `{}`
+		case "attach.test/attach/upload/image":
+			body = `{"attach":{"path":"demo.jpg"}}`
+		case "api.w7.cc/util/app/convert-sign":
+			var envelope struct {
+				Body string `json:"body"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&envelope); err != nil {
+				return nil, err
+			}
+			body = envelope.Body
+		case "market.test/zpk-market/goods/labels":
+			body = `{"code":0,"data":{"data":[{"id":3,"title":"工具"}]}}`
+		case "market.test/zpk-market/goods/publish-detail":
+			body = `{"code":0,"data":{"id":42,"products":[{"id":99,"title":"Demo","unit_price":0},{"id":100,"title":"Other","unit_price":8}]}}`
+		case "market.test/zpk-market/goods/publish":
+			var p map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+				return nil, err
+			}
+			published = append(published, p)
+			body = publishResponse
+		default:
+			return nil, fmt.Errorf("unexpected endpoint %s%s", r.URL.Host, r.URL.Path)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	http.DefaultTransport = transport
+	w7.W7CloudAttach = &cloudapi.Attach{HttpClient: resty.New().SetTransport(transport).SetBaseURL("https://attach.test"), BaseUrl: "https://attach.test"}
+	app := &formulalogic.Formula{ID: 1, Name: "demo-app", Version: "1.0.0", Manifest: &commonlogic.Manifest{Application: commonlogic.Application{Name: "Demo", Type: commonlogic.Docker_App}}}
+	for i, price := range []float64{0, 12} {
+		app.InstallServiceFee = price
+		if err = PublishGoods(app, zpk_market.PublishGoodsReq{ConsoleUid: 7}); err != nil {
+			t.Fatal(err)
+		}
+		row, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(1)).First()
+		if err != nil || row.GoodsID != 42 || row.GoodsProductID != 99 || row.RemoteUID != 7 {
+			t.Fatalf("invalid binding: %+v %v", row, err)
+		}
+		app.GoodsId = row.GoodsID
+		if len(published) != i+1 {
+			t.Fatal("missing publish")
+		}
+		p := published[i]
+		if p["user_id"] != float64(7) || p["label_ids"].([]any)[0] != float64(3) || p["console_uid"] != nil || p["id"] != nil || (i == 0 && p["goods_id"] != nil) || (i == 1 && p["goods_id"] != float64(42)) {
+			t.Fatalf("invalid market fields: %+v", p)
+		}
+		products := p["products"].([]any)
+		first := products[0].(map[string]any)
+		if len(products) != i+1 || first["title"] != "Demo" || first["unit_price"] != price || first["id"] != nil || (i == 1 && products[1].(map[string]any)["unit_price"] != float64(8)) {
+			t.Fatalf("invalid products %+v", products)
+		}
+		ext := p["ext"].(map[string]any)
+		if ext["respo_url"] != "https://repo.test/zpk/respo/info/demo-app" || ext["extra"].(map[string]any)["respo_identify"] != "demo-app" {
+			t.Fatalf("invalid ext %+v", ext)
+		}
+	}
+
+	for _, invalid := range []string{
+		`{"code":0,"data":{"id":43,"products":[{"id":100}]}}`,
+		`{"code":0,"data":{"id":42,"products":[]}}`,
+		`{"code":500,"error":"publish failed"}`,
+	} {
+		publishResponse = invalid
+		if err := PublishGoods(app, zpk_market.PublishGoodsReq{ConsoleUid: 7}); err == nil {
+			t.Fatal("accepted invalid market response")
+		}
+		row, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(1)).First()
+		if err != nil || row.GoodsID != 42 || row.GoodsProductID != 99 {
+			t.Fatalf("binding changed on failure: %+v %v", row, err)
+		}
+	}
+}

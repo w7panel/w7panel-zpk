@@ -161,7 +161,8 @@ func importRemoteFormulaManifest(
 		logicalFrontendPaths[identifie] = logicalFrontendPath
 	}
 
-	return newImportedRemoteDependencyManifest(remoteManifest, logicalHelmPath, logicalBackendPath, logicalFrontendPaths), nil
+	imported := newImportedRemoteDependencyManifest(remoteManifest, logicalHelmPath, logicalBackendPath, logicalFrontendPaths)
+	return loadManifest(*imported, nil)
 }
 
 // newImportedRemoteDependencyManifest converts a downloaded remote formula

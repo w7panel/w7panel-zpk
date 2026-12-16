@@ -2,6 +2,7 @@ package formula
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,7 +23,8 @@ import (
 	"github.com/w7panel/w7panel-zpk/common/function"
 	"github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service"
-	"github.com/w7panel/w7panel-zpk/common/types/registry"
+	"github.com/w7panel/w7panel-zpk/common/service/w7"
+	permissionsdk "github.com/w7panel/w7panel-zpk/common/service/w7/permission"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 	"github.com/we7coreteam/w7-rangine-go/v2/src/core/err_handler"
 	"sigs.k8s.io/yaml"
@@ -116,6 +118,19 @@ func (self *Depot) AddFormula(name string, version string, user *entity.Registry
 		}
 	}
 
+	if formulaData == nil {
+		ctx := context.Background()
+		_, namespace := logic.ParseRepositoryNameAndNamespace(logic.GetFormulaOciName(name))
+		if err := w7.PermissionSdk.EnsureNamespace(ctx, namespace); err != nil {
+			return err
+		}
+		if err := w7.PermissionSdk.SetResource(ctx, permissionsdk.Resource{Type: "repository", Value: logic.GetFormulaOciName(name)}, user.ID, 4); err != nil {
+			return err
+		}
+		if err := w7.PermissionSdk.Add(ctx, permissionsdk.Grant{UserID: user.ID, Resource: permissionsdk.Resource{Type: "repository", Value: logic.GetFormulaOciName(name)}, Actions: []string{"pull", "push"}}); err != nil {
+			return err
+		}
+	}
 	newCreate := false
 	versionId := int32(0)
 	err := dao.Q.Transaction(func(tx *dao.Query) error {
@@ -175,12 +190,6 @@ func (self *Depot) AddFormula(name string, version string, user *entity.Registry
 			}, "manifest.yaml", string(content))
 		}
 
-		go facade.GetEvent().Publish(registry.AddUserPermissionEvent, registry.AddUserPermissionPayload{
-			UserID:        user.ID,
-			ResourceType:  "repository",
-			ResourceValue: facade.GetConfig().GetString("setting.depot.oci_namespace") + "/" + strings.ReplaceAll(name, "-", "_"),
-			Actions:       []string{"push", "pull"},
-		})
 	}
 
 	return nil
@@ -203,6 +212,7 @@ func (self *Depot) GetFormula(name string, version string, user *entity.Registry
 		UserId:               row.UserID,
 		Name:                 row.Name,
 		Title:                row.Title,
+		Readme:               row.Readme,
 		VersionId:            row.VersionLatestID,
 		LatestVersionId:      row.VersionLatestID,
 		Manifest:             &logic.Manifest{},
@@ -239,21 +249,13 @@ func (self *Depot) GetFormula(name string, version string, user *entity.Registry
 		slog.Error("unPackManifestFilesFromOci err", "formula_name", result.Name, "version", result.Version, "err", err)
 		return nil, err
 	}
-	sharedFilesDir := self.getAssetsDir(result.Name)
-	if !function.FileExists(sharedFilesDir) || function.IsDirEmpty(sharedFilesDir) {
-		if err = self.restoreAssetsFromOCI(result); err != nil {
-			slog.Error("restoreAssetsFromOCI err", "formula_name", result.Name, "version", result.Version, "err", err)
-			return nil, err
-		}
-	}
 	//load all manifest
 	list, _ := self.GetManifestFileList(result)
-	rootManifest, err := self.parseFormulaManifestFile(list["manifest.yaml"])
+	rootManifest, err := ParseFormulaManifest(list["manifest.yaml"], result)
 	if err != nil {
 		return nil, err
 	}
 	rootManifest.Application.Version = result.Version
-	result.ApplyBaseInfo(rootManifest)
 	result.Manifest = rootManifest
 	result.AllManifest = append(result.AllManifest, rootManifest)
 
@@ -261,7 +263,7 @@ func (self *Depot) GetFormula(name string, version string, user *entity.Registry
 		if key == "manifest.yaml" {
 			continue
 		}
-		manifestRow, err := self.parseFormulaManifestFile(value)
+		manifestRow, err := ParseFormulaManifest(value, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -326,7 +328,7 @@ func (self *Depot) FormulaInstallOnlyOnce(row *entity.Formula) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	manifest, err := self.parseFormulaManifestFile(string(content))
+	manifest, err := ParseFormulaManifest(string(content), nil)
 	if err != nil {
 		return false, err
 	}
@@ -334,14 +336,15 @@ func (self *Depot) FormulaInstallOnlyOnce(row *entity.Formula) (bool, error) {
 	return formula.GetBaseInfo().InstallOnlyOnce, nil
 }
 
-func (self *Depot) parseFormulaManifestFile(content string) (*logic.Manifest, error) {
+// ParseFormulaManifest loads the same representation for editing and packaging.
+// Only the root manifest inherits the formula's shared settings.
+func ParseFormulaManifest(content string, root *Formula) (*logic.Manifest, error) {
 	manifest := &logic.Manifest{}
 	if err := yaml.Unmarshal([]byte(content), manifest); err != nil {
 		return nil, err
 	}
 	result := logic.ProcessManifestIdentify(*manifest)
-	result = logic.GetManifestV2(result)
-	return &result, nil
+	return loadManifest(logic.GetManifestV2(result), root)
 }
 
 func (self *Depot) applyChildManifestVersion(root, child *logic.Manifest, formulaVersion string) {
@@ -389,6 +392,9 @@ func (self *Depot) GetFormulaBackendZipDownloadUrlByApplication(application logi
 }
 
 func (self *Depot) DeleteFormula(formula *Formula) error {
+	if err := w7.PermissionSdk.Delete(context.Background(), formula.UserId, permissionsdk.Resource{Type: "repository", Value: logic.GetFormulaOciName(formula.Name)}); err != nil {
+		return err
+	}
 	err := dao.Q.Transaction(func(tx *dao.Query) error {
 		return deleteFormulaData(tx, formula.ID)
 	})
@@ -397,12 +403,6 @@ func (self *Depot) DeleteFormula(formula *Formula) error {
 	}
 
 	os.RemoveAll(filepath.Join(self.basePath, GetFormulaRelativeDir(formula.Name, 0)))
-
-	facade.GetEvent().Publish(registry.DeleteUserPermissionEvent, registry.DelUserPermissionPayload{
-		UserID:        formula.UserId,
-		ResourceType:  "repository",
-		ResourceValue: facade.GetConfig().GetString("setting.depot.oci_namespace") + "/" + strings.ReplaceAll(formula.Name, "-", "_"),
-	})
 
 	return nil
 }
@@ -416,18 +416,6 @@ func (self *Depot) SaveManifestFile(formula *Formula, filename string, content s
 		return fmt.Errorf("只允许保存 manifest 文件: %s", filename)
 	}
 	return self.saveFile(filepath.Join(self.basePath, formula.GetFilesRelativeDir()), filename, content)
-}
-
-// SaveAssetFile 仅保存制品附属资源到本地，不同步 OCI，也不允许写入版本专属 manifest。
-func (self *Depot) SaveAssetFile(formula *Formula, filename string, content string) error {
-	filename, err := NormalizeFormulaFilePath(filename)
-	if err != nil {
-		return err
-	}
-	if IsFormulaManifestPath(filename) {
-		return fmt.Errorf("manifest 文件必须保存到版本目录: %s", filename)
-	}
-	return self.saveFile(self.getAssetsDir(formula.Name), filename, content)
 }
 
 func (self *Depot) saveFile(filesDir, filename, content string) error {
@@ -494,20 +482,6 @@ func (self *Depot) GetManifestFileList(formula *Formula) (map[string]string, err
 	return files, nil
 }
 
-// GetAssetFiles 返回本地制品附属资源的相对路径及内容，不包含版本专属 manifest。
-func (self *Depot) GetAssetFiles(formula *Formula) (map[string]string, error) {
-	files, err := self.getFileList(self.getAssetsDir(formula.Name))
-	if err != nil {
-		return nil, err
-	}
-	for path := range files {
-		if IsFormulaManifestPath(path) {
-			delete(files, path)
-		}
-	}
-	return files, nil
-}
-
 func (self *Depot) getFileList(dir string) (map[string]string, error) {
 	function.CreateDirIfNotExist(dir, os.ModePerm)
 	files := map[string]string{}
@@ -531,10 +505,6 @@ func (self *Depot) getFileList(dir string) (map[string]string, error) {
 	return files, nil
 }
 
-func (self *Depot) getAssetsDir(formulaName string) string {
-	return filepath.Join(self.basePath, GetFormulaRelativeDir(formulaName, 0), "files")
-}
-
 func (self *Depot) GetBackendZipFileList(formula *Formula) ([]string, error) {
 	result := make([]string, 0)
 
@@ -543,10 +513,6 @@ func (self *Depot) GetBackendZipFileList(formula *Formula) ([]string, error) {
 	}
 
 	fileList, _ := self.GetManifestFileList(formula)
-	sharedFiles, _ := self.GetAssetFiles(formula)
-	for path, content := range sharedFiles {
-		fileList[path] = content
-	}
 	zipPath := filepath.Join(self.basePath, formula.ZipPath)
 	zipReader, err := zip.OpenReader(zipPath)
 	if err != nil {

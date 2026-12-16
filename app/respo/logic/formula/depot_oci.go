@@ -12,11 +12,8 @@ import (
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/w7panel/w7panel-zpk/common/dao"
-	"github.com/w7panel/w7panel-zpk/common/entity"
 	"github.com/w7panel/w7panel-zpk/common/function"
 	"github.com/w7panel/w7panel-zpk/common/logic"
-	"github.com/w7panel/w7panel-zpk/common/types/registry"
-	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 	"oras.land/oras-go/v2"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/yaml"
@@ -37,64 +34,39 @@ func (self *Depot) Copy(src *Formula, dest *Formula) error {
 		if errors.Is(err, logic.OciManifestNotFoundErr) {
 			return nil
 		}
+		return err
 	}
 
 	_, err = oras.Copy(context.Background(), srcRemoteOci, self.GetFormulaOciTag(src), destRemoteOci, self.GetFormulaOciTag(dest), oras.DefaultCopyOptions)
 	return err
 }
 
-func (self Depot) OnRepositoryPushed(payload registry.RegistryRepositoryWebHookPayLoad) {
-	slog.Info("depot OnRepositoryPushed", "payload", payload)
-	repositoryName, namespace := logic.ParseRepositoryNameAndNamespace(payload.Event.Target.Repository)
-	if namespace != facade.GetConfig().GetString("setting.depot.oci_namespace") {
-		return
-	}
-	tag := payload.Event.Target.Tag
-	if tag == "" || tag == AssetsOCITag {
-		return
-	}
-
-	depot, _ := NewDepot()
-	formula := GetFormulaByName(repositoryName)
-	if formula == nil {
-		username := payload.Event.Actor.Name
-		if username == "" {
-			slog.Error("OnRepositoryPushed UnPackOciToLocal err", "payload", payload, "err", "empty username")
-			return
+// Prepare the archive copy without applying response-only menu/index normalization.
+// Preserve the original YAML when no BaseInfo or type conversion is needed.
+func prepareOCIManifests(files map[string]string, formula *Formula) error {
+	for name, content := range files {
+		var root *Formula
+		if name == "manifest.yaml" && formula.Setting != nil && formula.Setting.BaseInfo != nil {
+			root = formula
 		}
-		user, err := logic.User{}.GetByUsername(username)
+		var raw logic.Manifest
+		if err := yaml.Unmarshal([]byte(content), &raw); err != nil {
+			return err
+		}
+		manifest, err := loadManifest(logic.GetManifestV2(raw), root)
 		if err != nil {
-			slog.Error("OnRepositoryPushed UnPackOciToLocal GetByUsername err", "payload", payload, "err", err)
-			return
+			return err
 		}
-		err = depot.AddFormula(repositoryName, tag, user)
+		if root == nil && len(raw.Application.Annotation) == len(manifest.Application.Annotation) {
+			continue
+		}
+		data, err := yaml.Marshal(manifest)
 		if err != nil {
-			slog.Error("OnRepositoryPushed Failed to add formula to repository", "payload", payload, "err", err)
-			return
+			return err
 		}
-		formula = GetFormulaByName(repositoryName)
+		files[name] = string(data)
 	}
-	if formula == nil {
-		slog.Error("OnRepositoryPushed Failed to get formula from repository", "payload", payload)
-		return
-	}
-
-	version, _ := dao.Q.Version.Where(dao.Q.Version.FormulaID.Eq(formula.ID)).Where(dao.Q.Version.Name.Eq(tag)).First()
-	if version == nil {
-		err := dao.Q.Version.Create(&entity.Version{
-			FormulaID:     formula.ID,
-			Name:          tag,
-			Description:   "新版本",
-			PublishStatus: -1,
-		})
-		if err != nil {
-			slog.Error("OnRepositoryPushed Failed to create version", "payload", payload, "err", err)
-		}
-	} else {
-		filesDir := filepath.Join(depot.GetBasePath(), filepath.Join(GetFormulaRelativeDir(formula.Name, version.ID), "files"))
-		slog.Info("OnRepositoryPushed formula oci after push clear cache", "payload:", payload, "filesDir", filesDir)
-		os.RemoveAll(filesDir)
-	}
+	return nil
 }
 
 func (self *Depot) packToOci(formula *Formula) error {
@@ -118,19 +90,8 @@ func (self *Depot) packToOci(formula *Formula) error {
 	if err != nil {
 		return err
 	}
-	if formula.Setting != nil && formula.Setting.BaseInfo != nil {
-		if manifestContent, exists := fileList["manifest.yaml"]; exists {
-			manifest := &logic.Manifest{}
-			if err = yaml.Unmarshal([]byte(manifestContent), manifest); err != nil {
-				return err
-			}
-			formula.ApplyBaseInfo(manifest)
-			content, marshalErr := yaml.Marshal(manifest)
-			if marshalErr != nil {
-				return marshalErr
-			}
-			fileList["manifest.yaml"] = string(content)
-		}
+	if err := prepareOCIManifests(fileList, formula); err != nil {
+		return err
 	}
 	slog.Info("打包 filelist 文件", "name", formula.Name, "filelist", fileList, "err", err)
 	fileListDescriptors, err := logic.PackFileListToOci(fileList)
@@ -172,7 +133,7 @@ func (self *Depot) packToOci(formula *Formula) error {
 	resourcesDescriptor = append(resourcesDescriptor, helmFileDescriptors...)
 
 	tag := self.GetFormulaOciTag(formula)
-	err = logic.PushOciToRemote(remoteOci, tag, resourcesDescriptor, nil)
+	err = logic.PushOciToRemote(context.Background(), remoteOci, tag, resourcesDescriptor, nil, nil)
 	slog.Info("打包完成", "name", formula.Name, "tag", tag, "err", err)
 	return err
 }
@@ -190,7 +151,7 @@ func (self *Depot) unPackManifestFilesFromOci(formula *Formula) error {
 		return err
 	}
 
-	return logic.UnPackOciToLocal(remoteOci, manifest, []string{logic.MediaTypeFilesJson}, func(mediaType string, savePath string, reader io.Reader) error {
+	return logic.UnPackOciToLocal(context.Background(), remoteOci, manifest, []string{logic.MediaTypeFilesJson}, func(mediaType string, savePath string, reader io.Reader) error {
 		files := map[string]string{}
 		if err := json.NewDecoder(reader).Decode(&files); err != nil {
 			return err
@@ -264,7 +225,7 @@ func (self *Depot) unPackSourceCodeFromOCI(formula *Formula) error {
 		return err
 	}
 
-	return logic.UnPackOciToLocal(remoteOci, manifest, mediaTypes, func(mediaType string, savePath string, reader io.Reader) error {
+	return logic.UnPackOciToLocal(context.Background(), remoteOci, manifest, mediaTypes, func(mediaType string, savePath string, reader io.Reader) error {
 		data, err := io.ReadAll(reader)
 		if err != nil {
 			return err
@@ -310,7 +271,7 @@ func (self *Depot) unPackIconFromOCI(formula *Formula) error {
 		return err
 	}
 
-	return logic.UnPackOciToLocal(remoteOci, manifest, mediaTypes, func(mediaType string, savePath string, reader io.Reader) error {
+	return logic.UnPackOciToLocal(context.Background(), remoteOci, manifest, mediaTypes, func(mediaType string, savePath string, reader io.Reader) error {
 		data, err := io.ReadAll(reader)
 		if err != nil {
 			return err
@@ -341,8 +302,7 @@ func (self *Depot) getOciManifest(formula *Formula) (*remote.Repository, *v1.Man
 		return nil, nil, err
 	}
 
-	manifest, err := logic.GetOciManifest(remoteOci, ociTag)
-
+	manifest, err := logic.GetOciManifest(context.Background(), remoteOci, ociTag)
 	return remoteOci, manifest, err
 }
 

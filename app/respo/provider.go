@@ -6,8 +6,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/w7panel/w7panel-zpk/app/respo/command"
 	"github.com/w7panel/w7panel-zpk/app/respo/http/controller"
+	"github.com/w7panel/w7panel-zpk/app/respo/http/controller/proxy"
 	"github.com/w7panel/w7panel-zpk/app/respo/logic"
 	"github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
+	"github.com/w7panel/w7panel-zpk/app/respo/logic/helm"
 	logic2 "github.com/w7panel/w7panel-zpk/app/system/logic"
 	"github.com/w7panel/w7panel-zpk/common/entity"
 	"github.com/w7panel/w7panel-zpk/common/middleware"
@@ -23,7 +25,7 @@ type Provider struct {
 
 func (provider *Provider) initDb() {
 	runEnvType := facade.GetConfig().GetString("app.env")
-	if runEnvType != "debug" && logic2.CurrentDBMode(facade.GetConfig()) != logic2.DBModeMySQL {
+	if runEnvType != "debug" && !logic2.ShouldBlockWrites(facade.GetConfig()) {
 		db, err := facade.GetDbFactory().Channel("default")
 		if err != nil {
 			panic(err)
@@ -71,7 +73,7 @@ func (provider *Provider) normalizeFormulaNames() error {
 }
 
 func (p Provider) registerEvent() {
-	_ = facade.GetEvent().Subscribe(registry.RegistryRepositoryAfterPushedEvent, formula.Depot{}.OnRepositoryPushed)
+	_ = facade.GetEvent().Subscribe(registry.RegistryRepositoryAfterPushedEvent, logic.FormulaPublish{}.OnRepositoryPushed)
 }
 
 func (provider *Provider) Register(httpServer *http_server.Server, console console.Console) {
@@ -83,9 +85,14 @@ func (provider *Provider) Register(httpServer *http_server.Server, console conso
 	console.RegisterCommand(new(command.Sqlite))
 	console.RegisterCommand(new(command.ResetTags))
 	console.RegisterCommand(new(command.SetEnvironmentCategory))
+	console.RegisterCommand(new(command.AssignUnowned))
+	console.RegisterCommand(new(command.MigrateDocuments))
+	console.RegisterCommand(new(command.CleanSharedTags))
+	console.RegisterCommand(new(command.MigrateNamespace))
 
 	// 注册一些路由
 	httpServer.RegisterRouters(func(engine *gin.Engine) {
+		engine.Any("/doc/*path", proxy.NewDocument(facade.GetConfig().GetString("setting.document.base_url")))
 		root := engine.Group("/zpk")
 		root.GET("/", controller.Home{}.Index)
 
@@ -103,8 +110,8 @@ func (provider *Provider) Register(httpServer *http_server.Server, console conso
 		group.Match([]string{"POST", "OPTIONS"}, "/manifest/file", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaAttach{}.SaveManifestFile)
 		group.Match([]string{"POST", "OPTIONS"}, "/manifest/import", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.Formula{}.ImportRemoteChildApplications)
 		group.Match([]string{"POST", "OPTIONS"}, "/manifest/path-tree", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaAttach{}.ManifestFiles)
-		group.Match([]string{"POST", "OPTIONS"}, "/share-file/file", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaAttach{}.SaveAssetFile)
-		group.Match([]string{"POST", "OPTIONS"}, "/share-file/path-tree", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaAttach{}.AssetFiles)
+		group.Match([]string{"POST", "OPTIONS"}, "/document/file", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaDocument{}.Save)
+		group.Match([]string{"POST", "OPTIONS"}, "/document/path-tree", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaDocument{}.Files)
 		group.Match([]string{"GET", "OPTIONS"}, "/list", middleware.Auth{CanSkip: true}.Process, middleware.ConsoleUser{CanSkip: true}.Process, controller.Formula{}.List)
 		group.Match([]string{"GET", "OPTIONS"}, "/selectable/list", middleware.Auth{CanSkip: true}.Process, middleware.ConsoleUser{CanSkip: true}.Process, controller.Formula{}.SelectableList)
 		group.Match([]string{"GET", "OPTIONS"}, "/detail/:id", controller.Formula{}.Detail)
@@ -117,6 +124,8 @@ func (provider *Provider) Register(httpServer *http_server.Server, console conso
 		group.Match([]string{"POST", "OPTIONS"}, "/status", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.Formula{}.Status)
 		group.Match([]string{"POST", "OPTIONS"}, "/setting/get", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaSetting{}.Get)
 		group.Match([]string{"POST", "OPTIONS"}, "/setting/set", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaSetting{}.Set)
+		group.Match([]string{"POST", "OPTIONS"}, "/permission/get", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaPermission{}.Get)
+		group.Match([]string{"POST", "OPTIONS"}, "/permission/set", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaPermission{}.Set)
 
 		//设置商品价格属性
 		group.Match([]string{"POST", "OPTIONS"}, "/goods/can-upgrade-versions", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, controller.FormulaGoods{}.GetCanFeeUpgradeVersions)
@@ -127,9 +136,6 @@ func (provider *Provider) Register(httpServer *http_server.Server, console conso
 		group.Match([]string{"POST", "OPTIONS"}, "/goods/audit-status-list", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, middleware.ConsoleUser{CanSkip: true}.Process, controller.FormulaGoods{}.GetGoodsAuditStatusList)
 		group.Match([]string{"POST", "OPTIONS"}, "/goods/audit-status", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, middleware.ConsoleUser{}.Process, controller.FormulaGoods{}.GetGoodsAuditStatus)
 		group.Match([]string{"POST", "OPTIONS"}, "/goods/labels", middleware.Auth{}.Process, middleware.ConsoleUser{}.Process, controller.FormulaGoods{}.GetGoodsLabels)
-		//从云端同步应用
-		group.Match([]string{"POST", "OPTIONS"}, "/cloud-app/notapp/list", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, middleware.ConsoleUser{}.Process, controller.CloudApp{}.NotAppList)
-		group.Match([]string{"POST", "OPTIONS"}, "/cloud-app/notapp/unpack", middleware.DenyDomainReq{}.Process, middleware.Auth{}.Process, middleware.ConsoleUser{}.Process, controller.CloudApp{}.UnPackNotApp)
 
 		//安装成功
 		group.Match([]string{"POST", "OPTIONS"}, "/install/complete-notify", controller.Formula{}.InstallComplete)
@@ -175,6 +181,6 @@ func (provider *Provider) Register(httpServer *http_server.Server, console conso
 	}
 	go depot.PackLoop()
 
-	logic.InitFormulaPublishLoop()
-	logic.RecoverFormulaPublishTasks()
+	helm.InitFormulaHelmPackQueue()
+	helm.RecoverFormulaHelmPackTasks()
 }

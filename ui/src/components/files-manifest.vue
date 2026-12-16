@@ -45,20 +45,15 @@
                                 <div class="df df-c fc">
 
                                     <a-radio-group v-model="form.type" @change="changeFormtype">
-                                        <a-radio value="docker">原生应用</a-radio>
-                                        <a-radio value="helm">K8sYaml</a-radio>
-                                        <a-radio value="tradition">传统应用</a-radio>
-                                        <a-radio value="app-plugin">应用插件</a-radio>
-                                        <a-radio value="system-image">系统镜像</a-radio>
-                                        <a-radio value="gateway-plugin">网关插件</a-radio>
+                                        <a-radio v-for="type in manifestTypeOptions" :key="type.type" :value="type.type">{{ type.label }}</a-radio>
                                     </a-radio-group>
 
-                                    <a-form-item v-if="form.type == 'helm'" class="mt-20" style="margin-bottom:10px;"
-                                        label="启用helm配置">
+                                    <a-form-item v-if="manifestType.capabilities.helmInput" class="mt-20" style="margin-bottom:10px;"
+                                        label="启用 Helm 配置">
                                         <a-switch v-model="form.helm.useHelm" @change="changeForm"></a-switch>
                                     </a-form-item>
 
-                                    <div v-if="form.type == 'helm' && form.helm.useHelm" class="greybox"
+                                    <div v-if="manifestType.capabilities.helmInput && form.helm.useHelm" class="greybox"
                                         style="margin-bottom:20px;">
                                         <div class="greybox-title">Helm配置</div>
 
@@ -69,7 +64,7 @@
                                             </a-radio-group>
                                         </a-form-item>
 
-                                        <a-form-item v-if="form.type == 'helm' && form.helm.helmtype == '1'"
+                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '1'"
                                             label="helm仓库地址" field="repository" style="margin-bottom:18px;">
                                             <a-input v-model="form.helm.repository" size="large"
                                                 @change="getChartInfo(); changeForm();" style="width:500px;"
@@ -77,7 +72,7 @@
                                             <icon-loading v-if="getChartInfoLoading" class="is-loading fs-24 ml-10" />
                                         </a-form-item>
 
-                                        <a-form-item v-if="form.type == 'helm' && form.helm.helmtype == '1'"
+                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '1'"
                                             label="chart名称" field="chartName" style="margin-bottom:18px;">
                                             <a-auto-complete ref="formhelmchartname" v-model="form.helm.chartName"
                                                 :data="helmChartOptions" placeholder="请输入内容" :filter-option="false"
@@ -94,7 +89,7 @@
                                                 style="width:240px;margin-left:20px;"></a-auto-complete>
                                         </a-form-item>
 
-                                        <a-form-item v-if="form.type == 'helm' && form.helm.helmtype == '2'"
+                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '2'"
                                             label="Chart包地址" field="chartName2" style="margin-bottom:18px;">
                                             <a-input v-model="form.helm.chartName2" size="large" style="width:500px;"
                                                 @change="changeForm" placeholder="请输入" />
@@ -104,7 +99,7 @@
                                             </files-upload>
                                         </a-form-item>
 
-                                        <a-form-item v-if="form.type == 'helm'" label="安装配置">
+                                        <a-form-item v-if="manifestType.capabilities.helmInput" label="安装配置">
                                             <manifest-config-table :rows="form.helm.kv" add-text="添加配置"
                                                 @add="form.helm.kv.push({ name: '', value: '' }); changeForm();">
                                                 <template #columns>
@@ -133,7 +128,7 @@
                                         </a-form-item>
 
                                     </div>
-                                    <div v-if="form.type == 'helm'" class="greybox">
+                                    <div v-if="manifestType.capabilities.helmInput" class="greybox">
                                         <div class="greybox-title">YAML配置</div>
                                         <div>
                                             <div v-for="(item, index) in form.helm.depend_yamls" :key="index"
@@ -244,44 +239,10 @@
                                 </div>
                             </a-form-item>
 
-                            <a-alert v-if="form.type == 'system-image'" type="info" show-icon
-                                class="zpk-primary-alert mt-16 mb-20" title="系统镜像说明"
-                                :closable="false">
-                                <div class="registry-alert-item">1. 系统镜像用于创建具备完整系统环境的轻量虚拟机，可以像普通主机一样运行系统服务。</div>
-                                <div class="registry-alert-item mt-6">2. 底层系统数据会持久保存，实例重启后已安装的软件、系统配置和用户数据不会丢失。</div>
-                            </a-alert>
-
-                            <a-form-item v-if="form.type == 'system-image'" label="系统镜像配置">
-                                <div class="greybox" style="margin-bottom:0;">
-                                    <a-form-item label="分类" field="systemImageCategory" required
-                                        style="margin-bottom:18px;">
-                                        <a-select v-model="form.systemImageCategory" size="large"
-                                            style="width:500px;" @change="changeForm">
-                                            <a-option value="operating-system">操作系统</a-option>
-                                            <a-option value="site-management">建站管理</a-option>
-                                            <a-option value="enterprise-app">企业应用</a-option>
-                                        </a-select>
-                                    </a-form-item>
-                                    <a-form-item label="镜像地址" field="systemImageTemplate" required
-                                        style="margin-bottom:18px;">
-                                        <div class="df df-c">
-                                            <a-input v-model="form.systemImageTemplate" size="large"
-                                                style="width:500px;" placeholder="例如 ubuntu:{version}"
-                                                @change="syncSystemImageConfig" />
-                                            <span class="c-99 mt-6">使用 {version} 作为安装时所选系统版本的占位符。</span>
-                                        </div>
-                                    </a-form-item>
-                                    <a-form-item label="系统版本" field="systemImageVersions" required
-                                        style="margin-bottom:0;">
-                                        <div class="df df-c">
-                                            <a-input-tag v-model="form.systemImageVersions" size="large"
-                                                style="width:500px;" placeholder="输入版本后按回车，例如 22.04"
-                                                allow-clear unique-value @change="syncSystemImageConfig" />
-                                            <span class="c-99 mt-6">安装时用户从这里配置的版本中选择，所选版本会替换镜像地址中的 {version}。</span>
-                                        </div>
-                                    </a-form-item>
-                                </div>
-                            </a-form-item>
+                            <manifest-type-fields v-if="manifestType.configuration" :configuration="manifestType.configuration"
+                                :form="form" @field-change="updateManifestTypeField" @change="syncImageTypeConfig" />
+                            <component v-if="manifestType.configurationComponent" :is="manifestType.configurationComponent"
+                                :editor="manifestEditor" @change="changeForm" />
 
                             <a-alert v-if="form.type == 'tradition'" type="info" show-icon
                                 class="zpk-primary-alert mt-16 mb-20" title="说明" :closable="false">
@@ -312,8 +273,7 @@
                                         <a-form-item label="应用语言" field="traditionImageLanguage" required
                                             style="margin-bottom:18px;">
                                             <a-select v-model="form.traditionImageLanguage" size="large"
-                                                style="width:500px;" placeholder="请选择应用语言" allow-search
-                                                @change="changeTraditionLanguage">
+                                                style="width:500px;" placeholder="请选择应用语言" allow-search>
                                                 <a-option v-for="option in traditionLanguageOptions"
                                                     :key="option.value" :value="option.value" :label="option.label">
                                                     {{ option.label }}
@@ -336,13 +296,6 @@
                                                     style="width:500px;" placeholder="输入版本后按回车，例如 8.1"
                                                     allow-clear unique-value @change="syncTraditionVersionConfig" />
                                                 <span class="c-99 mt-6">每次输入一个语言版本并按回车，可添加多个版本，例如 7.4、8.1。</span>
-                                            </div>
-                                        </a-form-item>
-                                        <a-form-item label="系统重启还原" style="margin-bottom:18px;">
-                                            <div class="df df-c" style="align-items:flex-start;">
-                                                <a-switch v-model="form.traditionSystemRebootRestore"
-                                                    @change="syncTraditionRuntimeConfig" />
-                                                <span class="c-99 mt-6">关闭后使用持久存储保留容器系统层。</span>
                                             </div>
                                         </a-form-item>
                                         <a-form-item label="应用插件" style="margin-bottom:18px;">
@@ -437,7 +390,7 @@
                                 </a-select>
                             </a-form-item>
                             <a-form-item
-                                v-if="form.type != 'system-image' && form.type != 'gateway-plugin' && (!option || !option.pureManifest && form.type != 'docker' && form.type != 'light' && form.type != 'helm')"
+                                v-if="manifestType.capabilities.codePackage && manifestType.capabilities.source"
                                 label="代码包">
                                 <div class="df ai-e">
                                     <files-upload @success="uploadSuccess" @testDockerfile="v => zip.hasDockerfile = v">
@@ -473,7 +426,7 @@
 
                             <slot></slot>
 
-                            <a-form-item v-if="form.type == 'system-image'" label="CMD">
+                            <a-form-item v-if="manifestType.capabilities.commandEditor" label="CMD">
                                 <div class="df df-c">
                                     <div v-for="(item, index) in form.cmd" :key="index" class="df ai-e"
                                         :style="{ marginTop: index == 0 ? 0 : '10px' }">
@@ -495,7 +448,7 @@
                                 </div>
                             </a-form-item>
 
-                            <a-form-item v-if="form.type != 'helm' && form.type != 'light' && form.type != 'gateway-plugin'"
+                            <a-form-item v-if="manifestType.capabilities.shells"
                                 label="脚本配置" field="shell" class="mt-16">
                                 <div style="flex:1;">
                                     <manifest-config-table :rows="form.shell" add-text="添加脚本"
@@ -541,7 +494,7 @@
                         </div>
                     </div>
 
-                    <div v-if="form.type != 'helm' && form.type != 'app-plugin' && form.type != 'gateway-plugin' && form.type != 'system-image'" class="bg-white com-line mt-20">
+                    <div v-if="manifestType.capabilities.applicationConfig" class="bg-white mt-20">
                         <div class="mt-16">
                             <a-form-item label="应用配置">
                                 <div v-if="form.containers && form.containers.length">
@@ -551,7 +504,7 @@
                             </a-form-item>
 
 
-                            <a-form-item v-if="form.type != 'helm' && form.type != 'system-image'" label="域名设置" class="mt-16">
+                            <a-form-item v-if="manifestType.capabilities.domain" label="域名设置" class="mt-16">
                                 <div v-if="form.ingress && form.ingress.length">
                                     {{ form.ingress.map(item => item.name || '未命名配置').join(', ') }}
                                 </div>
@@ -561,10 +514,28 @@
                         </div>
                     </div>
 
+                    <div v-if="manifestType.capabilities.storage" class="bg-white" :inert="Boolean(option?.startParamsOnly)">
+                        <a-form-item class="mt-16" label="存储设置">
+                            <span>{{ json.platform?.storage?.mode === 'device' ? '基于存储设备' : (json.platform?.storage?.mode === 'partition' ? '基于存储分区' : '未设置') }}</span>
+                            <span class="cursor c-blue ml-10" @click="openStorageSettings">编辑</span>
+                        </a-form-item>
+                    </div>
+
+
+                    <div v-if="manifestType.capabilities.resources" class="bg-white">
+                        <a-form-item class="mt-16" label="资源配置">
+                            <div v-if="resourceStartParams().length">
+                                {{ resourceStartParams().map(item => `${item.title}：${item.values_text ? item.values_text + (item.unit || '') : '不限制'}`).join('，') }}
+                            </div>
+                            <div v-else>无</div>
+                            <span class="cursor c-blue ml-10" @click="openResourceSettings">编辑</span>
+                        </a-form-item>
+                    </div>
+
                     <div class="bg-white com-line mt-20 manifest-start-params-section">
-                        <a-form-item v-if="form.type != 'gateway-plugin'" class="mt-16 manifest-start-param-editor" label="启动参数" field="startParams">
+                        <a-form-item v-if="manifestType.capabilities.startParams" class="mt-16 manifest-start-param-editor" label="启动参数" field="startParams">
                             <div class="manifest-field-stack">
-                                <div v-if="form.type != 'system-image'" class="start-param-head">
+                                <div v-if="manifestType.capabilities.builtinServices" class="start-param-head">
                                     <div class="start-param-services">
                                         <a-checkbox v-model="form.mysql8">mysql8.0</a-checkbox>
                                         <a-checkbox v-model="form.mysql5">mysql5.6</a-checkbox>
@@ -573,14 +544,15 @@
                                     </div>
                                     <a-button @click="openSpEdit">批量修改</a-button>
                                 </div>
-                                <manifest-config-table class="mt-10" :rows="form.startParams"
-                                    add-text="添加启动参数"
+                                <manifest-config-table v-for="section in startParamSections()" :key="section.key"
+                                    class="mt-10" :title="section.title" :rows="section.rows"
+                                    :add-text="section.key === 'custom' ? '添加启动参数' : ''"
                                     @add="form.startParams.push({ name: '', title: '', required: true, values_text: '', module_name: '', description: '' })">
                                     <template #columns>
                                         <manifest-config-table-column data-index="name" title="标识">
                                             <template #cell="{ record }">
-                                                <a-input v-model="record.name" @change="getStart"
-                                                    :disabled="computedSpDisabled(record)" :spellcheck="false"
+                                                <a-input :model-value="record.name" @update:model-value="value => changeStartParamName(record, value)"
+                                                    :disabled="computedSpDisabled(record) && !canEditDomainParamName(record)" :spellcheck="false"
                                                     placeholder="配置标识"></a-input>
                                             </template>
                                         </manifest-config-table-column>
@@ -599,9 +571,14 @@
                                         </manifest-config-table-column>
                                         <manifest-config-table-column data-index="values_text" title="默认值">
                                             <template #cell="{ record }">
-                                                <a-input v-model="record.values_text" @change="getStart"
-                                                    :disabled="computedSpDisabled(record)" :spellcheck="false"
-                                                    placeholder="配置默认值"></a-input>
+                                                <a-select v-if="['select', 'multiselect'].includes(record.type)"
+                                                    :model-value="record.type === 'multiselect' ? (record.values_text ? record.values_text.split(',') : []) : record.values_text"
+                                                    :multiple="record.type === 'multiselect'" :disabled="computedSpDisabled(record)" allow-clear
+                                                    @update:model-value="value => { record.values_text = Array.isArray(value) ? value.join(',') : (value || ''); getStart(); }">
+                                                    <a-option v-for="opt in record.options" :key="opt" :value="opt">{{ opt }}</a-option>
+                                                </a-select>
+                                                <a-textarea v-else-if="record.type === 'textarea'" v-model="record.values_text" @change="getStart" :disabled="computedSpDisabled(record)" />
+                                                <a-input v-else v-model="record.values_text" @change="getStart" :disabled="computedSpDisabled(record)" placeholder="配置默认值" />
                                             </template>
                                         </manifest-config-table-column>
                                         <manifest-config-table-column data-index="module_name" title="依赖系统组件标识">
@@ -612,10 +589,10 @@
                                             </template>
                                         </manifest-config-table-column>
                                         <manifest-config-table-column title="操作" width="100px">
-                                            <template #cell="{ record, index }">
-                                                <span v-if="!isFixedStartParam(record)" class="c-blue cursor handle" @click="openSpDesc(record)">编辑描述</span>
+                                            <template #cell="{ record }">
+                                                <span v-if="!isFixedStartParam(record)" class="c-blue cursor handle" @click="openSpDesc(record)">高级设置</span>
                                                 <span v-if="!isFixedStartParam(record)" class="c-blue cursor handle"
-                                                    @click="form.startParams.splice(index, 1); getStart();">删除</span>
+                                                    @click="removeStartParam(record)">删除</span>
                                             </template>
                                         </manifest-config-table-column>
                                     </template>
@@ -744,6 +721,36 @@
             </div>
         </a-modal>
 
+        <a-modal v-model:visible="resourceSettings.show" title="资源配置" :width="620" :footer="false">
+            <a-alert class="mb-16">填写即开启，留空的类型不在安装界面显示。安装时默认不限制资源，关闭“不限制资源”后才应用填写的值。</a-alert>
+            <div v-for="row in resourceSettings.rows" :key="row.type" class="df ai-c mt-16">
+                <span style="width:120px;flex-shrink:0">{{ row.title }}</span>
+                <a-input v-model="row.value" placeholder="填写默认值，留空则不显示">
+                    <template #append>{{ row.unit }}</template>
+                </a-input>
+            </div>
+            <div class="df jc-e mt-20"><a-button @click="resourceSettings.show = false">取消</a-button><a-button class="ml-10" type="primary" @click="saveResourceSettings">确定</a-button></div>
+        </a-modal>
+        <a-modal v-model:visible="storageSettings.show" title="存储设置" :width="620" @ok="saveStorageSettings">
+            <div class="storage-settings-intro">为应用已有的持久化挂载选择存储方式。</div>
+            <a-radio-group v-model="storageSettings.mode" direction="vertical" class="storage-mode-options">
+                <div class="storage-mode-card" :class="{ 'is-selected': storageSettings.mode === 'device' }" @click="storageSettings.mode = 'device'">
+                    <a-radio value="device"><span class="storage-mode-title">基于存储设备</span><span class="storage-mode-tag">容量独享</span></a-radio>
+                    <div class="storage-mode-content">
+                        <p>新建应用专用 PVC，单独申请存储容量。</p>
+                        <div class="storage-mode-note">PVC 不随应用自动删除；专用 PVC 不代表独占物理磁盘。</div>
+                    </div>
+                </div>
+                <div class="storage-mode-card" :class="{ 'is-selected': storageSettings.mode === 'partition' }" @click="storageSettings.mode = 'partition'">
+                    <a-radio value="partition"><span class="storage-mode-title">基于存储分区</span><span class="storage-mode-tag">容量共享</span></a-radio>
+                    <div class="storage-mode-content">
+                        <p>使用已创建的 PVC，共享其存储容量。</p>
+                        <div class="storage-mode-note">已有站点和系统层目录保持不变。</div>
+                    </div>
+                </div>
+            </a-radio-group>
+            <div class="storage-settings-footnote">挂载目录仍在应用配置中设置；已指定固定 PVC 的挂载不受影响。</div>
+        </a-modal>
         <a-modal v-model:visible="spEdit.show" title="启动参数" :width="700" modal-class="envdialog" :footer="false">
             <span class="c-66">格式：键=值 #标题 : 描述 : 必填(1或0) : 依赖组件标识</span>
             <a-textarea v-model="spEdit.values" class="mt-10" :spellcheck="false"
@@ -755,8 +762,47 @@
             </div>
         </a-modal>
 
-        <a-modal v-model:visible="spDesc.show" title="描述" :width="520" modal-class="envdialog">
-            <a-input v-model="spDesc.value" placeholder="请编辑描述" />
+        <a-modal v-model:visible="spDesc.show" title="高级设置" :width="600" modal-class="envdialog">
+            <a-form :model="spDesc" layout="vertical" class="start-param-advanced-form">
+                <a-form-item label="输入类型">
+                    <a-select v-model="spDesc.type">
+                        <a-option value="text">文本</a-option><a-option value="textarea">多行文本</a-option>
+                        <a-option value="select">单选</a-option><a-option value="multiselect">多选</a-option>
+                    </a-select>
+                </a-form-item>
+                <a-form-item v-if="['select', 'multiselect'].includes(spDesc.type)" label="选项配置">
+                    <div class="start-param-options-editor">
+                        <manifest-config-table class="start-param-options-table" :rows="spDesc.options"
+                            add-text="添加选项" @add="spDesc.options.push('')">
+                            <template #columns>
+                                <manifest-config-table-column title="选项值">
+                                    <template #cell="{ index }">
+                                        <a-input v-model="spDesc.options[index]" placeholder="请输入选项值" />
+                                    </template>
+                                </manifest-config-table-column>
+                                <manifest-config-table-column title="操作" width="80px">
+                                    <template #cell="{ index }">
+                                        <span class="c-blue cursor handle" @click="spDesc.options.splice(index, 1)">删除</span>
+                                    </template>
+                                </manifest-config-table-column>
+                            </template>
+                        </manifest-config-table>
+                        <div v-if="spDesc.type === 'multiselect'" class="c-999 mt-6">多选结果会用英文逗号（,）连接为一个字符串写入 env 环境变量。例如选择 read 和 write，最终值为 read,write；未选择时为空字符串。选项值不能包含英文逗号。</div>
+                    </div>
+                </a-form-item>
+                <a-form-item label="默认值">
+                    <a-select v-if="['select', 'multiselect'].includes(spDesc.type)"
+                        :model-value="spDesc.type === 'multiselect' ? (spDesc.values_text ? spDesc.values_text.split(',') : []) : spDesc.values_text"
+                        :multiple="spDesc.type === 'multiselect'" allow-clear placeholder="请选择默认值"
+                        @update:model-value="value => { spDesc.values_text = Array.isArray(value) ? value.join(',') : (value ?? ''); }">
+                        <a-option v-for="opt in spDesc.options.filter(value => value.trim())" :key="opt" :value="opt">{{ opt }}</a-option>
+                    </a-select>
+                    <a-textarea v-else-if="spDesc.type === 'textarea'" v-model="spDesc.values_text" placeholder="请输入默认值" />
+                    <a-input v-else v-model="spDesc.values_text" placeholder="请输入默认值" />
+                </a-form-item>
+                <a-form-item label="单位"><a-input v-model="spDesc.unit" placeholder="仅用于展示" /></a-form-item>
+                <a-form-item label="说明"><a-textarea v-model="spDesc.value" /></a-form-item>
+            </a-form>
             <template #footer>
                 <a-button @click="spDesc.show = false">取消</a-button>
                 <a-button type="primary" @click="submitSpDesc">确定</a-button>
@@ -811,6 +857,7 @@
 
 <script>
 import jsyaml from "js-yaml";
+import { resourceManifestState, resourceManifestMethods } from '@/components/manifest/resource-manifest';
 import filesUpload from './files-upload.vue';
 import formIngress from '@/components/form-ingress.vue';
 import w7Identifie from "@/components/w7-identifie.vue";
@@ -826,39 +873,9 @@ import {
     IconUpload,
 } from '@arco-design/web-vue/es/icon';
 import { confirm, messageError, messageWarning } from '@/utils/ui-feedback';
-import {
-    traditionFormDefaults,
-    traditionManifestComputed,
-    traditionManifestMethods,
-    traditionManifestState,
-    traditionValidationRules,
-} from '@/components/manifest/tradition-manifest';
-import {
-    systemImageFormDefaults,
-    systemImageManifestMethods,
-    systemImageValidationRules,
-} from '@/components/manifest/system-image-manifest';
-import {
-    appPluginFormDefaults,
-    appPluginManifestMethods,
-    appPluginManifestState,
-} from '@/components/manifest/plugin-app-manifest';
-import {
-    gatewayPluginFormDefaults,
-    gatewayPluginManifestMethods,
-    gatewayPluginManifestState,
-    gatewayPluginValidationRules,
-} from '@/components/manifest/gateway-plugin-manifest';
-import {
-    dockerManifestMethods,
-    normalizeDockerApplicationType,
-} from '@/components/manifest/docker-manifest';
-import {
-    helmFormDefaults,
-    helmManifestComputed,
-    helmManifestMethods,
-    helmManifestState,
-} from '@/components/manifest/helm-manifest';
+import { manifestTypes, getManifestType } from '@/components/manifest/manifest-types';
+import { normalizeDockerApplicationType } from '@/components/manifest/docker-manifest';
+import ManifestTypeFields from '@/components/manifest-type-fields.vue';
 import {
     startParamsFormDefaults,
     startParamsManifestMethods,
@@ -911,6 +928,7 @@ export default {
     ],
     components: {
         filesUpload,
+        ManifestTypeFields,
         formIngress,
         w7Identifie,
         ManifestConfigTable,
@@ -929,38 +947,30 @@ export default {
             yaml: '',
             form: {
                 type: 'docker',
+                ...manifestTypes.collect('formDefaults'),
                 ...manifestMetadataFormDefaults(),
-                ...gatewayPluginFormDefaults(),
-                ...traditionFormDefaults(),
-                ...systemImageFormDefaults(),
-                ...appPluginFormDefaults(),
                 ...startParamsFormDefaults(),
                 ...dependencyFormDefaults(),
                 ...shellFormDefaults(),
                 ...applicationConfigFormDefaults(),
-                helm: helmFormDefaults(),
 
             },
 
             rules: {
+                ...manifestTypes.collect('rules', this),
                 ...manifestMetadataValidationRules(this),
-                ...gatewayPluginValidationRules(),
-                ...traditionValidationRules(this),
-                ...systemImageValidationRules(this),
             },
             otherData: {},
 
+            ...manifestTypes.collect('state'),
             ...manifestMetadataState(),
             ...manifestSourceState(),
             ...manifestYamlState(),
-            ...traditionManifestState(),
-            ...appPluginManifestState(),
-            ...gatewayPluginManifestState(),
             ...startParamsManifestState(),
+            ...resourceManifestState(),
             ...dependencyManifestState(),
             ...shellManifestState(),
             ...applicationConfigManifestState(),
-            ...helmManifestState(),
 
             initialApplicationType: '',
             currentApplicationType: '',
@@ -969,15 +979,12 @@ export default {
         }
     },
     created() {
-        this.getTraditionList();
         this.initManifestYaml();
         this.init(this.data);
         const initializationRequests = [];
-        if (this.form.type == 'tradition') {
-            initializationRequests.push(this.getTraditionPluginList());
-        }
+        initializationRequests.push(this.invokeManifestType('ready'));
         if (!this.option?.pureManifest) {
-            if (['tradition', 'gateway-plugin', 'system-image'].includes(this.form.type)) {
+            if (this.manifestType.capabilities.settings) {
                 initializationRequests.push(this.loadFormulaSetting());
             }
         } else {
@@ -988,11 +995,14 @@ export default {
     },
 
     computed: {
-        ...traditionManifestComputed,
-        ...helmManifestComputed,
+        ...manifestTypes.collect('computed'),
+        manifestType() { return getManifestType(this.form.type); },
+        manifestTypeOptions() { return manifestTypes.list().filter(type => !type.hidden); },
+        manifestEditor() { return this; },
         ...shellManifestComputed,
     },
     watch: {
+        ...manifestTypes.collect('watch'),
         ...startParamsManifestWatch,
         ...dependencyManifestWatch,
         ...shellManifestWatch,
@@ -1000,27 +1010,24 @@ export default {
         data() {
             this.init(this.data);
             const initializationRequests = [];
-            if (this.form.type == 'tradition') {
-                initializationRequests.push(this.getTraditionPluginList());
-            }
-            if (!this.option?.pureManifest && ['tradition', 'gateway-plugin', 'system-image'].includes(this.form.type)) {
+            initializationRequests.push(this.invokeManifestType('ready'));
+            if (!this.option?.pureManifest && this.manifestType.capabilities.settings) {
                 initializationRequests.push(this.loadFormulaSetting());
             }
             this.markManifestSavedAfter(initializationRequests);
         },
     },
     beforeUnmount() {
-        this.cleanupTraditionPluginSearch();
+        for (const type of manifestTypes.list()) manifestTypes.invoke(type.type, 'dispose', this);
         this.cleanupManifestYaml();
     },
     methods: {
-        ...traditionManifestMethods,
-        ...systemImageManifestMethods,
-        ...appPluginManifestMethods,
-        ...gatewayPluginManifestMethods,
-        ...dockerManifestMethods,
-        ...helmManifestMethods,
+        ...manifestTypes.collect('methods'),
+        invokeManifestType(hook, ...args) {
+            return manifestTypes.invoke(this.form.type, hook, this, ...args);
+        },
         ...startParamsManifestMethods,
+        ...resourceManifestMethods,
         ...dependencyManifestMethods,
         ...shellManifestMethods,
         ...applicationConfigManifestMethods,
@@ -1056,27 +1063,25 @@ export default {
             const manifest = this.savedManifestJSON || this.json || {};
             return JSON.parse(JSON.stringify(manifest));
         },
-        filterAnnotationsForType(annotation = {}, type = this.form.type) {
-            let filtered = this.filterTraditionAnnotations(annotation, type);
-            filtered = this.filterSystemImageAnnotations(filtered, type);
-            return this.filterGatewayPluginAnnotations(filtered, type);
+        syncImageTypeConfig() {
+            if (this.manifestType.hooks.configure) this.invokeManifestType('configure');
+            else this.changeForm();
+        },
+        updateManifestTypeField(key, value) {
+            this.form[key] = value;
         },
         cleanupTypeSpecificManifest(previousType, nextType) {
+            if (previousType === nextType) return;
+            this._manifestTypeRevision = (this._manifestTypeRevision || 0) + 1;
             this.json.application = this.json.application || {};
             this.json.platform = this.json.platform || {};
-            this.json.application.annotation = this.filterAnnotationsForType(
-                this.json.application.annotation || {},
-                nextType,
-            );
-
-            this.cleanupSystemImageType(previousType, nextType);
-            this.cleanupTraditionType(previousType, nextType);
-            this.cleanupAppPluginType(previousType, nextType);
-            this.cleanupHelmType(previousType, nextType);
-            this.cleanupGatewayPluginType(previousType, nextType);
+            if (!getManifestType(nextType).capabilities.storage) delete this.json.platform.storage;
+            manifestTypes.transition(this, previousType, nextType);
+            this.cleanupManifestSourceForType(previousType, nextType);
         },
         init(data) {
             if (!data) { return }
+            this._manifestTypeRevision = (this._manifestTypeRevision || 0) + 1;
             this.json = jsyaml.load(data);
             this.beginStartParamsInitialization(this.json);
 
@@ -1111,21 +1116,15 @@ export default {
             }
 
             this.initManifestMetadata(j);
-            this.initGatewayPluginManifest(j?.platform || {});
-            this.initTraditionManifest(j?.platform || {});
-            this.applyTraditionAnnotationForm(j?.application?.annotation || {});
-            this.applySystemImageAnnotationForm(j?.application?.annotation || {});
-            this.initSystemImageManifest(j?.platform || {});
+            this.invokeManifestType('init', j);
 
             this.initManifestSource(j);
 
             if (j.platform) {
-                this.initAppPluginManifest(j.platform);
                 this.initApplicationConfig(j.platform);
                 this.initShellManifest(j.platform);
                 this.initStartParams(j.platform);
                 this.initDependencies(j.platform);
-                this.applyHelmManifestForm(j.platform);
             }
             this.syncTraditionDependency();
             this.syncSysboxDependency();
@@ -1147,26 +1146,8 @@ export default {
                     return;
                 }
 
-                const sysboxContainerNameError = this.validateSysboxContainerName();
-                if (sysboxContainerNameError) {
-                    messageWarning(sysboxContainerNameError);
-                    fail();
-                    return;
-                }
-
-                if (this.form.type == 'gateway-plugin') {
-                    if (!this.form.gatewayPluginSupportGlobal && !this.form.gatewayPluginSupportRule) {
-                        messageWarning('请至少选择一种支持范围');
-                        fail();
-                        return;
-                    }
-                    const defaultConfig = this.parseGatewayPluginDefaultConfig(true);
-                    if (defaultConfig === null) {
-                        fail();
-                        return;
-                    }
-                    this.json.platform.gatewayPlugin.defaultConfig = defaultConfig;
-                }
+                const typeError = this.invokeManifestType('validate');
+                if (typeError) { messageWarning(typeError); fail(); return; }
 
                 try {
                     this.syncTraditionDependency();
@@ -1174,37 +1155,15 @@ export default {
                     await this.saveFormulaTypeSetting();
                     await this.syncFormulaCategory(this.info?.tags || []);
                     this.changeForm();
-                    if (this.json.application) {
-                        this.json.application.annotation = this.filterAnnotationsForType(
-                            this.json.application.annotation || {},
-                        );
-                    }
                 } catch (error) {
                     messageError(error?.response?.data?.error || error?.message || '制品配置保存失败');
                     fail();
                     return;
                 }
 
-                if (this.form.type == 'helm') {
-                    this.cleanupHelmPlatformForSubmit();
-                } else if (this.form.type == 'app-plugin') {
-                    delete this.json.platform.volumeClaimTemplates;
-                    delete this.json.platform.ingress;
-                    delete this.json.platform.runtimeClassName;
-                    this.applyPlatformShells();
-                } else if (this.form.type == 'tradition') {
-                    this.form.startParams = this.traditionStartParams();
-                    this.ensureTraditionContainerDefaults();
-                    this.applyPlatformShells();
-                    this.syncTraditionIngress();
-                } else if (this.form.type == 'docker') {
-                    this.applyDockerPlatform();
-                }
-
-                if (this.form.type != 'gateway-plugin') {
-                    if (this.form.type == 'system-image') {
-                        this.ensureSystemImageContainer();
-                    }
+                this.invokeManifestType('submit');
+                if (this.manifestType.runtimeKey) manifestTypes.saveRuntime(this);
+                if (this.manifestType.capabilities.startParams) {
                     this.json.platform.startParams = this.serializeStartParams();
                 }
                 this.yaml = jsyaml.dump(this.json);
@@ -1215,18 +1174,10 @@ export default {
         changeFormtype(nextType) {
             const previousType = this.currentApplicationType || this.initialApplicationType;
             if (!nextType || nextType == previousType) { return }
-            const typeNames = {
-                docker: '原生应用',
-                'app-plugin': '应用插件',
-                helm: 'K8sYaml',
-                tradition: '传统应用',
-                'system-image': '系统镜像',
-                'gateway-plugin': '网关插件',
-            };
             this.form.type = previousType;
             confirm({
                 title: '切换应用类型',
-                content: `切换为“${typeNames[nextType] || nextType}”后，当前类型的专属配置将被清理，且无法通过再次切换恢复。是否继续？`,
+                content: `切换为“${getManifestType(nextType).label || nextType}”后，当前类型的专属配置将被清理，且无法通过再次切换恢复。是否继续？`,
                 confirmButtonText: '继续切换',
                 cancelButtonText: '取消',
                 onOk: () => this.applyFormTypeChange(previousType, nextType),
@@ -1236,28 +1187,14 @@ export default {
             this.form.type = nextType;
             this.cleanupTypeSpecificManifest(previousType, nextType);
             this.syncApplicationBuiltInStartParams();
-            this.json.application = this.json.application || {};
-            this.json.application.annotation = this.filterAnnotationsForType(
-                this.json.application.annotation || {},
-                nextType,
-            );
             this.currentApplicationType = nextType;
-            if (this.form.type == 'gateway-plugin') {
-                this.form.once = true;
-            }
-            if (['tradition', 'gateway-plugin', 'system-image'].includes(this.form.type)) {
-                this.loadFormulaSetting().catch(() => { });
+            if (typeof this.manifestType.once === 'boolean') this.form.once = this.manifestType.once;
+            if (this.manifestType.capabilities.settings) {
+                this.loadFormulaSetting({ applyToForm: false }).catch(() => { });
             }
             this.syncManifestSourceForType();
-            if (this.form.type == 'app-plugin') {
-                this.getStart();
-            }
-            if (this.form.type == 'tradition') {
-                this.getTraditionPluginList();
-            }
-            if (this.form.type == 'system-image') {
-                this.syncSystemImageConfig();
-            }
+            this.invokeManifestType('enter');
+            this.invokeManifestType('configure');
             this.syncTraditionDependency();
             this.syncSysboxDependency();
 
@@ -1279,31 +1216,22 @@ export default {
 
             let j = this.json;
             this.applyApplicationMetadata(j.application);
-            this.applyGatewayPluginManifest();
             j.platform = j.platform || {};
-
-            if (this.form.type == 'system-image') {
-                this.applySystemImageManifest();
-            } else if (this.form.type == 'tradition') {
-                this.applyTraditionManifest();
-            } else {
+            if (!this.manifestType.capabilities.systemLayer && !this.manifestType.capabilities.sysbox) {
                 this.cleanupInactiveSysboxRuntime(j.platform);
             }
+            this.invokeManifestType('apply');
+            manifestTypes.saveRuntime(this);
             this.syncSysboxDependency();
 
-            j.platform = this.applyAppPluginManifest(j.platform);
 
-            if (j.platform && this.form.type != 'gateway-plugin') {
+            if (j.platform && this.manifestType.capabilities.startParams) {
                 this.applyPlatformBaseInfo(j.platform);
                 this.applyManifestDependencies(j.platform);
                 j.platform.startParams = this.serializeStartParams();
 
-                this.applyHelmPlatform();
-                if (this.form.type != 'helm') {
+                if (this.manifestType.capabilities.shells) {
                     this.applyPlatformShells();
-                }
-                if (this.form.type == 'docker') {
-                    this.applyDockerPlatform();
                 }
             }
             this.setYaml();
@@ -1361,7 +1289,6 @@ export default {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 
 .nginx-template-field {
     width: 500px;
@@ -1486,26 +1413,6 @@ export default {
 .install-depend-table {
     width: 100%;
     table-layout: fixed;
-}
-
-.install-depend-name-col {
-    width: 36%;
-}
-
-.install-depend-sub-col {
-    width: 34%;
-}
-
-.install-depend-required-col {
-    width: 10%;
-}
-
-.install-depend-identifie-col {
-    width: 12%;
-}
-
-.install-depend-action-col {
-    width: 8%;
 }
 
 .install-depend-table td {
@@ -1690,78 +1597,6 @@ export default {
     display: none;
 }
 
-
-.tag-cpn {
-    width: 500px;
-    box-sizing: border-box;
-    border-radius: 4px;
-    padding: 7px 7px 1px;
-    border: 1px solid #dcdfe6;
-}
-
-.tag-cpn.active {
-    border-color: #409eff;
-}
-
-.tag-cpn .tag {
-    height: 24px;
-    margin-right: 6px;
-    margin-bottom: 6px;
-}
-
-.tag-cpn .input {
-    width: -webkit-min-content;
-    width: min-content;
-    height: 24px;
-    min-width: 60px;
-    margin-bottom: 6px;
-}
-
-.tag-cpn .input input {
-    width: 100%;
-    height: 100%;
-    display: block;
-    border: 0;
-    outline: 0;
-    padding: 0 6px;
-}
-
-.tag-cpn .input input::placeholder {
-    color: #999;
-}
-
-.logobox {
-    width: 64px;
-    height: 64px;
-    margin-right: 10px;
-    border-radius: 4px;
-    overflow: hidden;
-    box-sizing: border-box;
-    position: relative;
-    border: 1px solid #f1f1f1;
-}
-
-.logobox .icon {
-    width: 100%;
-    height: 100%;
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 1;
-}
-
-.logobox input[type='file'] {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 2;
-    min-width: 0;
-    opacity: 0;
-    cursor: pointer;
-}
-
 .content {
     padding: 20px;
     height: 100%;
@@ -1822,8 +1657,6 @@ export default {
 .box :deep(input[type="number"]) {
     appearance: textfield;
 }
-
-
 
 .branch {
     margin-left: 30px;
@@ -1905,11 +1738,6 @@ export default {
     line-height: 20x;
     cursor: pointer;
     margin-left: 10px;
-}
-
-.elseoption {
-    padding: 6px 12px;
-    cursor: pointer;
 }
 
 :deep(pre .hljs) {
@@ -1994,4 +1822,103 @@ export default {
     min-width: 0;
 }
 
+</style>
+
+<style scoped>
+.start-param-advanced-form :deep(.arco-form-item) {
+    margin-bottom: 24px;
+}
+
+.start-param-advanced-form :deep(.arco-form-item-label-col) {
+    margin-bottom: 8px;
+}
+
+.start-param-options-editor {
+    width: 100%;
+    padding-top: 4px;
+}
+
+.start-param-options-table :deep(.table) {
+    border-collapse: separate;
+    border-spacing: 0 10px;
+}
+
+.start-param-options-table :deep(.table td) {
+    padding: 10px 12px;
+}
+</style>
+
+<style scoped>
+.storage-settings-intro {
+    margin-bottom: 16px;
+    color: var(--color-text-2);
+    line-height: 1.6;
+}
+.storage-mode-options {
+    width: 100%;
+}
+.storage-mode-card {
+    padding: 16px 18px;
+    border: 1px solid var(--color-border-2);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color .15s, background-color .15s;
+}
+.storage-mode-card + .storage-mode-card {
+    margin-top: 14px;
+}
+.storage-mode-card:hover {
+    border-color: rgb(var(--primary-4));
+}
+.storage-mode-card.is-selected {
+    border-color: rgb(var(--primary-6));
+    background: var(--color-primary-light-1);
+}
+.storage-mode-title {
+    font-weight: 500;
+    color: var(--color-text-1);
+}
+.storage-mode-tag {
+    margin-left: 12px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--color-fill-2);
+    color: var(--color-text-2);
+    font-size: 12px;
+}
+.storage-mode-content {
+    margin: 10px 0 0 24px;
+    line-height: 1.7;
+    color: var(--color-text-2);
+}
+.storage-mode-content p {
+    margin: 0 0 10px;
+}
+.storage-mode-content dl {
+    margin: 0;
+}
+.storage-mode-content dl > div {
+    display: flex;
+    margin-top: 6px;
+}
+.storage-mode-content dt {
+    flex: 0 0 64px;
+    color: var(--color-text-3);
+}
+.storage-mode-content dd {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+}
+.storage-mode-note {
+    margin-top: 12px;
+    color: var(--color-text-3);
+    font-size: 12px;
+}
+.storage-settings-footnote {
+    margin-top: 16px;
+    color: var(--color-text-3);
+    font-size: 12px;
+    line-height: 1.7;
+}
 </style>

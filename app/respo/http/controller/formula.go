@@ -296,8 +296,8 @@ func (c Formula) Info(ctx *gin.Context) {
 		params.OrderSn,
 	)
 
-	if attributes := helm.WithAppGroupAttributes(*formula.Manifest, formula.AllManifest); attributes != nil {
-		helmOptions = append(helmOptions, attributes)
+	if migration := helm.WithResourceMetadataMigration(*formula.Manifest, formula.AllManifest); migration != nil {
+		helmOptions = append(helmOptions, migration)
 	}
 	artifactURL := fmt.Sprintf("%s%s%s", schemaHttp, domain, infoPath)
 	helmOptions = append(helmOptions, helm.BuildResourceSellerHelmOptions(formula.Manifest.Application, artifactURL)...)

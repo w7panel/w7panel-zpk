@@ -18,6 +18,7 @@ metadata:
     w7panel.com/group-name: {{ .Release.Name }}
     w7.cc/group-name: {{ .Release.Name }}
   annotations:
+    w7panel.com/group-name: {{ .Release.Name }}
     w7.cc/group-name: {{ .Release.Name }}
     {{- if $runtimeConfig.selection }}
     w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}

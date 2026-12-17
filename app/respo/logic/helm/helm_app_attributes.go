@@ -29,9 +29,10 @@ type annotationTarget struct {
 	SidecarHost bool
 }
 
-// WithAppGroupAttributes updates generated resource metadata on the download copy.
+// WithResourceMetadataMigration migrates labels, annotations and related selectors
+// on the download copy of the root chart and its subcharts.
 // Custom Helm inputs may still have a ZPK-generated MicroApp beside their templates.
-func WithAppGroupAttributes(root logic.Manifest, manifests []*logic.Manifest) DynamicHelmPackageOption {
+func WithResourceMetadataMigration(root logic.Manifest, manifests []*logic.Manifest) DynamicHelmPackageOption {
 	targets := map[string]annotationTarget{}
 	for _, manifest := range append([]*logic.Manifest{&root}, manifests...) {
 		if manifest == nil {
@@ -59,7 +60,7 @@ func WithAppGroupAttributes(root logic.Manifest, manifests []*logic.Manifest) Dy
 		cacheValue := struct {
 			Kind    string
 			Targets map[string]annotationTarget
-		}{"resource-metadata-v10", targets}
+		}{"resource-metadata-v11", targets}
 		return options.addTransform(cacheValue, func(chartDir string) error {
 			for path, target := range targets {
 				values := filepath.Join(chartDir, path)
@@ -292,7 +293,7 @@ func migrateResourceTemplate(dir, file, id string) error {
 
 	pod := file == "workload.yaml" || file == "shell-job.yaml" || file == "container-build-image.yaml"
 	seen := map[string]bool{}
-	var workloadGroup string
+	var groupLabel string
 	var out []string
 	for _, line := range strings.Split(text, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "{{-") {
@@ -306,18 +307,21 @@ func migrateResourceTemplate(dir, file, id string) error {
 			}
 			seen[current] = true
 			line = current + value
+			if indent == "    " && suffix == "group-name" {
+				groupLabel = line
+			}
+			if file == "shell-job.yaml" && suffix == "custom-hook" && groupLabel != "" {
+				out = append(out, groupLabel)
+			}
 			if suffix == "group-name" || suffix == "manifest-type" || (pod && indent == "        " && suffix == "identifie") {
 				out = append(out, line)
 				line = indent + "w7.cc/" + suffix + ":" + value
-				if file == "workload.yaml" && indent == "    " && suffix == "group-name" {
-					workloadGroup = line
-				}
 			}
 		}
 		out = append(out, line)
-		// Older panels also read the Workload annotation. Mirror the group label.
-		if line == "  annotations:" && workloadGroup != "" {
-			out = append(out, workloadGroup)
+		// Labels identify the release. Only workloads and custom Jobs opt in to scheduling.
+		if file == "workload.yaml" && line == "  annotations:" && groupLabel != "" {
+			out = append(out, groupLabel, strings.Replace(groupLabel, "w7panel.com/", "w7.cc/", 1))
 		}
 	}
 	updated := strings.Join(out, "\n")

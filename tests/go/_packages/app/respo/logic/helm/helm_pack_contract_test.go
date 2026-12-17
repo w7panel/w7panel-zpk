@@ -111,6 +111,9 @@ func TestGeneratedWorkloadKindsAndStorageContract(t *testing.T) {
 				t.Fatalf("%s count = %d", kind, len(workloads))
 			}
 			object := workloads[0]
+			if object.GetAnnotations()["w7panel.com/group-name"] != "contract" {
+				t.Fatalf("%s must join the root release group", kind)
+			}
 			if len(contractObjectsOfKind(objects, "PersistentVolumeClaim")) != 0 {
 				t.Fatal("must not create standalone PVCs")
 			}

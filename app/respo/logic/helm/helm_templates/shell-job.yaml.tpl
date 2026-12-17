@@ -19,6 +19,7 @@ metadata:
     helm.sh/hook-weight: "{{ $job.weight }}"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
   {{- else }}
+    w7panel.com/group-name: {{ $root.Release.Name }}
     w7panel.com/custom-hook: 'true'
     {{- end }}
 spec:

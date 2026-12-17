@@ -207,7 +207,9 @@ JWT 不包含面板 access token。制品前端对自有 ZPK origin/path 额外�
 
 ### 制品仓库公私权限与安装
 
-制品统一通过 Permission SDK 查询、设置和校验对应 OCI 资源，并维护用户授权。基础信息弹窗分别调用 `/respo/permission/get` 和 `/respo/permission/set`。新制品默认公有读，保留所有者 `pull/push` 授权，OCI 命名空间默认 `app`。资源状态、命名空间与用户授权统一使用 `setting.permission.server_url`（`PERMISSION_SERVER_URL`），默认请求本机 ZPK。远程权限与制品元数据不共享数据库事务，失败可重试。本地安装 `info` 校验对应资源的 `pull`；匿名请求返回标准 `WWW-Authenticate: Bearer`，客户端向 `/zpk/v2/registry/auth` 申请 token 后重试。面板安装页可选择匹配仓库地址和命名空间的镜像仓库 Secret，或输入源仓库账号密码。
+制品统一通过 Permission SDK 查询、设置和校验对应 OCI 资源，并维护用户授权。基础信息弹窗分别调用 `/respo/permission/get` 和 `/respo/permission/set`。新制品默认公有读，保留所有者 `pull/push` 授权，OCI 命名空间默认 `app`。资源状态、命名空间与用户授权统一使用 `setting.permission.server_url`（`PERMISSION_SERVER_URL`），默认请求本机 ZPK。远程权限与制品元数据不共享数据库事务，失败可重试。
+
+普通仓库安装的 `info` 保留源站管理员豁免。没有 Bearer token 或其值为空时，ZPK 按源站用户或匿名身份检查 `pull` 权限，公开制品允许匿名安装。携带非空 Bearer token 时，直接由 Registry 校验。收到 `401` 和 `WWW-Authenticate: Bearer` 后，客户端可向 `/zpk/v2/registry/auth` 申请 token 并重试。面板安装页可选择匹配仓库地址和命名空间的镜像仓库 Secret，或输入源仓库账号密码。
 
 市场后台审核 / 测试安装使用带临时 token 的链接，由市场校验应用标识和有效期；普通购买用户携带订单号，由市场校验安装 / 升级资格及绑定。两者均走既有市场验证，订单号本身不授予权限；发布市场商品不再按价格覆盖本地仓库公私状态。权限统一在 `info` 校验，下载接口沿用原有地址和 token 流程，不另加下载签名或有效期；取得下载地址后可以直接下载。
 

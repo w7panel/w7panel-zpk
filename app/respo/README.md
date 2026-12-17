@@ -129,9 +129,12 @@ flowchart TD
 
 ### 普通仓库访问：标准 Registry 流程
 
-`checkFormulaPullPermission` 区分本地登录、匿名访问和外部 Bearer 访问：源站管理员按业务规则放行；其他已登录 ZPK 用户通过 `PermissionSdk.Check` 校验自身的仓库 pull 授权（包括所有者初始化授权和既有 namespace 继承），保持制品库内部详情、编辑等请求可用。无本地用户且无 Registry Bearer token 时，以 `user_id=0` 调用同一权限接口，由资源公私及 namespace 公开继承规则判定匿名 pull；公开制品通过后直接继续 Info，无需先取得 Registry token。权限服务异常返回 503，不作为拒绝或匿名放行处理。`X-Zpk-Token` 不作为 Registry token 使用。
+`checkFormulaPullPermission` 对源站管理员直接放行。其余请求按 `Authorization` 中的 Bearer token 分流。
 
-匿名或本地用户的权限 Check 拒绝后，以及外部 Registry Bearer 请求，GET `registry_cli.default.url` 下的 `/v2/<repository>/tags/list?n=1`，携带请求中的 Bearer token，由 Registry 验证对应仓库的 pull；外部 Bearer 请求不额外调用权限 Check API，不使用服务端默认仓库账号密码。该路径不依赖某个具体 tag（例如 latest）存在。Registry 返回 200 才放行；返回 401 时校验并透传其实际 `WWW-Authenticate`，realm、service 和 scope 不再由 info 拼接。网络失败、非 200/401 或无效 challenge 返回 503。权限不足的响应例如：
+- **无 token 或 token 为空**时，调用 `PermissionSdk.Check`。已登录用户使用源站 ZPK 用户 ID，保留所有者初始化授权和 namespace 授权继承。匿名请求使用 `user_id=0`，按资源及 namespace 的公开权限判断。检查通过即可继续 Info，权限服务异常返回 503。权限不足时，匿名请求 Registry 获取认证挑战。
+- **token 非空**时，直接交给 Registry 校验目标仓库的 pull 权限，跳过 `PermissionSdk.Check`。即使已登录源站或制品公开，也不使用本地授权兜底。旧面板若把控制台凭据作为 Bearer 发送，Registry 可能返回 401。
+
+两种路径访问 Registry 时均向 `registry_cli.default.url` 下的 `/v2/<repository>/tags/list?n=1` 发起 GET 请求。ZPK 不把 `X-Zpk-Token` 当作 Registry token，也不使用服务端默认仓库账号密码。该路径不依赖某个具体 tag（例如 latest）存在。Registry 返回 200 才放行；返回 401 时校验并透传其实际 `WWW-Authenticate`，realm、service 和 scope 不再由 info 拼接。网络失败、非 200/401 或无效 challenge 返回 503。权限不足的响应例如：
 
 ```http
 WWW-Authenticate: Bearer realm="https://registry.example.com/zpk/v2/registry/auth",service="docker-registry",scope="repository:app/w7_demo:pull"

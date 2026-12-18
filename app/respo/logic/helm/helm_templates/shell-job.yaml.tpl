@@ -15,6 +15,7 @@ metadata:
   annotations:
     w7panel.com/title: {{ $job.title | default $job.name | quote }}
   {{- if ne $job.type "custom" }}
+    w7panel.com/skip-appgroup-scheduling: "true"
     helm.sh/hook: {{ $job.type }}
     helm.sh/hook-weight: "{{ $job.weight }}"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
@@ -33,10 +34,14 @@ spec:
         w7panel.com/group-name: {{ $root.Release.Name }}
         w7.cc/group-name: {{ $root.Release.Name }}
         w7.cc/job-source: appgroup
-      {{- $podAnnotations := include "w7panel.jobPodAnnotations" $root }}
+      {{- $podAnnotations := include "w7panel.jobPodAnnotations" $root | fromYaml | default dict }}
+      {{- if ne $job.type "custom" }}
+        {{- $_ := unset $podAnnotations "w7panel.com/group-name" }}
+        {{- $_ := set $podAnnotations "w7panel.com/skip-appgroup-scheduling" "true" }}
+      {{- end }}
       {{- if $podAnnotations }}
       annotations:
-        {{- $podAnnotations | nindent 8 }}
+        {{- toYaml $podAnnotations | nindent 8 }}
       {{- end }}
     spec:
       {{- $jobSidecarVolumes := include "w7panel.sidecars.jobVolumes" $root }}

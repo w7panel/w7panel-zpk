@@ -60,7 +60,7 @@ func WithResourceMetadataMigration(root logic.Manifest, manifests []*logic.Manif
 		cacheValue := struct {
 			Kind    string
 			Targets map[string]annotationTarget
-		}{"resource-metadata-v11", targets}
+		}{"resource-metadata-v13", targets}
 		return options.addTransform(cacheValue, func(chartDir string) error {
 			for path, target := range targets {
 				values := filepath.Join(chartDir, path)
@@ -291,6 +291,57 @@ func migrateResourceTemplate(dir, file, id string) error {
 		return nil
 	}
 
+	// generateHelpersTpl 将安装资源函数追加到文件末尾。旧包只更新这段及对应的模板插入点。
+	if file == "_helpers.tpl" && !strings.Contains(text, `"podLimits"`) {
+		const start = "{{/* Resource startup values are optional application inputs, never env entries. */}}"
+		if prefix, _, ok := strings.Cut(text, start); ok {
+			helper, err := loadHelmTemplate("_resource-params.tpl")
+			if err != nil {
+				return err
+			}
+			text = prefix + helper
+		}
+	}
+	if file == "workload.yaml" && strings.Contains(text, `include "common.installResourceLimits"`) && !strings.Contains(text, "$resourceLimits.podLimits") {
+		const podSpec = "\n    spec:\n"
+		text = strings.Replace(text, podSpec, podSpec+`      {{- with $resourceLimits.podLimits }}
+      resources:
+        limits: {{- toYaml . | nindent 10 }}
+      {{- end }}
+`, 1)
+		text = strings.Replace(text, "{{- with .resources }}", "{{- with (get $resourceLimits.containers .name) }}", 1)
+	}
+
+	// 已发布的生成型 Chart 在下载副本中补齐安装任务标记。自定义 Chart 不走这里。
+	const skipScheduling = `    w7panel.com/skip-appgroup-scheduling: "true"`
+	if (file == "container-build-image.yaml" || file == "shell-job.yaml") && !strings.Contains(text, "\n"+skipScheduling) {
+		var podStart string
+		switch file {
+		case "container-build-image.yaml":
+			podStart = "      {{- $jobPodAnnotations := omit "
+			if strings.Contains(text, "\n  annotations:\n") {
+				text = strings.Replace(text, "\n  annotations:\n", "\n  annotations:\n"+skipScheduling+"\n", 1)
+			} else {
+				text = strings.Replace(text, "\nmetadata:\n", "\nmetadata:\n  annotations:\n"+skipScheduling+"\n", 1)
+			}
+		case "shell-job.yaml":
+			podStart = `      {{- $podAnnotations := include "w7panel.jobPodAnnotations" `
+			text = strings.Replace(text, "\n    helm.sh/hook:", "\n"+skipScheduling+"\n    helm.sh/hook:", 1)
+		}
+		// 仅替换已知的 Pod 注解片段，沿用打包模板，保留原有的脚本和容器配置。
+		if before, rest, found := strings.Cut(text, podStart); found {
+			current, err := loadHelmTemplate(file + ".tpl")
+			if err != nil {
+				return err
+			}
+			const podSpec = "\n    spec:\n"
+			_, tail, hasStart := strings.Cut(current, podStart)
+			annotations, _, hasEnd := strings.Cut(tail, podSpec)
+			if _, after, ok := strings.Cut(rest, podSpec); ok && hasStart && hasEnd {
+				text = before + podStart + annotations + podSpec + after
+			}
+		}
+	}
 	pod := file == "workload.yaml" || file == "shell-job.yaml" || file == "container-build-image.yaml"
 	seen := map[string]bool{}
 	var groupLabel string
@@ -325,7 +376,7 @@ func migrateResourceTemplate(dir, file, id string) error {
 		}
 	}
 	updated := strings.Join(out, "\n")
-	if updated == text {
+	if updated == string(data) {
 		return nil
 	}
 	return os.WriteFile(path, []byte(updated), 0600)
@@ -334,6 +385,7 @@ func migrateResourceTemplate(dir, file, id string) error {
 var generatedKey = regexp.MustCompile(`^((?:    ){0,2})(?:w7[.]cc(?:[.]app)?|w7panel[.]com)/(group-name|identifie|title|version|order|presentation-key|manifest-type|presentation-mode|custom-hook|plugin-support-global|plugin-support-rule|tradition-runtime-config|storage-owner):`)
 
 var generatedLookups = strings.NewReplacer(
+	`"w7.cc/group-name"`, `"w7panel.com/group-name"`,
 	`"w7.cc/ingress-backends`, `"w7panel.com/ingress-backends`,
 	`"w7.cc/tradition-runtime-config"`, `"w7panel.com/tradition-runtime-config"`,
 	`"w7.cc/require-https"`, `"w7panel.com/require-https"`,

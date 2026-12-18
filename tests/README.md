@@ -55,3 +55,7 @@ Helm 测试 Hook 不再包含在正式服务 Chart 的模板目录中；Go 测�
 生成型制品权限回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestRuntime|TestArtifact|TestDynamicPackageLegacyAppAttributes' -count=1`，需安装 Helm。覆盖共享账号、受限角色、普通制品及自带 Chart。TestRuntimePolicyBinding 核对根 Chart 的原生策略、账号绑定及未开启特权时不生成策略。
 
 应用分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestDynamicPackage|TestInstallResource|TestGeneratedWorkloadKindsAndStorageContract' -count=1`。检查主子应用的归组注解、容器资源分配、动态下载转换，以及手动 Job 和安装 Hook 的区别。
+
+制品分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallBuildJobStaysOutsideScheduling|TestInstallResourceJobMembership|TestDynamicPackageGeneratedTemplateAnnotations' -count=1`。本地 Helm 渲染检查新包、旧版生成模板下载转换和重复转换。安装构建 Job 和 Hook 在任务与 Pod 模板上都有跳过调度的标记，清除继承的分组注解。手动业务 Job 使用发布名归组。
+
+用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallResource' -count=1` 运行 Kubernetes 1.34 模板回归。覆盖 CPU、内存、带宽按副本均分与取整、零副本、DaemonSet 每节点整份、初始化容器和普通容器共享 Pod 限额、GPU 保留容器配置、业务 Job 保留执行容器资源、旧下载模板转换和重复转换。

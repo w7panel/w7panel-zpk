@@ -15,6 +15,8 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ include "common.fullname" $root }}-{{ $container.name }}-job-build-image
+  annotations:
+    w7panel.com/skip-appgroup-scheduling: "true"
   labels:
     {{- include "common.labels" $root | nindent 4 }}
     group: {{ $root.Release.Name }}
@@ -33,11 +35,10 @@ spec:
         w7panel.com/group-name: {{ $root.Release.Name }}
         w7.cc/group-name: {{ $root.Release.Name }}
         w7.cc/job-source: appgroup
-      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" }}
-      {{- if $jobPodAnnotations }}
+      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" "w7panel.com/group-name" }}
+      {{- $_ := set $jobPodAnnotations "w7panel.com/skip-appgroup-scheduling" "true" }}
       annotations:
         {{- toYaml $jobPodAnnotations | nindent 8 }}
-      {{- end }}
     spec:
       restartPolicy: Never
       volumes:

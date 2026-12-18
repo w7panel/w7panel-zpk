@@ -72,6 +72,10 @@ spec:
         w7panel.com/group-name: {{ .Release.Name }}
         w7.cc/group-name: {{ .Release.Name }}
     spec:
+      {{- with $resourceLimits.podLimits }}
+      resources:
+        limits: {{- toYaml . | nindent 10 }}
+      {{- end }}
       {{- $root := $rootCtx }}
       {{- if ne .Values.hostUsers nil }}
       hostUsers: {{ .Values.hostUsers }}
@@ -213,7 +217,7 @@ spec:
               value: {{ tpl $qvalue $rootCtx | quote }}
           {{- end }}
           {{- end }}
-          {{- with .resources }}
+          {{- with (get $resourceLimits.containers .name) }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .volumeMounts }}

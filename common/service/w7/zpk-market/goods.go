@@ -37,6 +37,23 @@ type GoodsProduct struct {
 	Price float64 `json:"unit_price"`
 }
 
+// 缺少单价与明确的零价含义不同，不能把不完整的规格重新提交为免费。
+func (p *GoodsProduct) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Id    int      `json:"id"`
+		Title string   `json:"title"`
+		Price *float64 `json:"unit_price"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw.Price == nil || *raw.Price < 0 || raw.Id <= 0 || raw.Id > math.MaxInt32 {
+		return errors.New("市场未返回有效的支付规格 ID 和单价")
+	}
+	*p = GoodsProduct{Id: raw.Id, Title: raw.Title, Price: *raw.Price}
+	return nil
+}
+
 type PublishGoodsInfo struct {
 	Id          int            `json:"id"`
 	Products    []GoodsProduct `json:"products"`
@@ -70,6 +87,9 @@ type ChangeGoodsStatusReq struct {
 }
 
 func (s ZpkMarketService) PublishGoods(p PublishGoodsReq) (*PublishGoodsResp, error) {
+	if len(p.Products) != 1 {
+		return nil, errors.New("商品发布需要一个支付规格")
+	}
 	var result PublishGoodsResp
 	err := postGoods(s, "/zpk-market/goods/publish", p, &result)
 	if err != nil {
@@ -78,8 +98,11 @@ func (s ZpkMarketService) PublishGoods(p PublishGoodsReq) (*PublishGoodsResp, er
 	if result.Id <= 0 || result.Id > math.MaxInt32 || (p.Id > 0 && result.Id != p.Id) {
 		return nil, errors.New("市场未返回有效商品 ID")
 	}
-	if len(result.Products) == 0 || result.Products[0].Id <= 0 || result.Products[0].Id > math.MaxInt32 {
-		return nil, errors.New("市场未返回有效支付规格 ID")
+	if len(result.Products) != 1 {
+		return nil, errors.New("市场必须返回一个支付规格")
+	}
+	if result.Products[0].Price != p.Products[0].Price {
+		return nil, errors.New("市场返回的支付规格单价与发布价格不一致")
 	}
 	return &result, nil
 }

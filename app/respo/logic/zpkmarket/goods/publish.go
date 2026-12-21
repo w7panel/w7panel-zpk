@@ -16,6 +16,7 @@ import (
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
 	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
+	"gorm.io/gen/field"
 )
 
 const FormulaVersionElse = 9999
@@ -138,6 +139,8 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.Publ
 		}
 	}
 
+	productTitle := publishGoodsReq.Title
+	var boundID int
 	if formula.GoodsId > 0 {
 		info, err := w7.ZpkMarketSdk.PublishGoodsInfo(zpk_market.PublishGoodsInfoReq{
 			ConsoleUid: publishGoodsReq.ConsoleUid,
@@ -147,22 +150,20 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.Publ
 			return err
 		}
 		publishGoodsReq.Id = int(formula.GoodsId)
-		if len(info.Products) == 0 {
-			return errors.New("市场商品缺少支付规格")
+		if len(info.Products) != 1 {
+			return errors.New("市场商品必须有且仅有一个支付规格")
 		}
-		publishGoodsReq.Products = info.Products
-	} else {
-		publishGoodsReq.Products = []zpk_market.GoodsProduct{{Title: publishGoodsReq.Title}}
-	}
-	// 市场按原顺序绑定支付规格，首项对应应用授权费。
-	for i := range publishGoodsReq.Products {
-		product := &publishGoodsReq.Products[i]
-		product.Id = 0
-		if strings.TrimSpace(product.Title) == "" {
-			product.Title = publishGoodsReq.Title
+		product := info.Products[0]
+		boundID = product.Id
+		if formula.GoodsProductId > 0 && int(formula.GoodsProductId) != boundID {
+			return errors.New("制品与市场支付规格不一致，请核对商品绑定")
+		}
+		if strings.TrimSpace(product.Title) != "" {
+			productTitle = product.Title
 		}
 	}
-	publishGoodsReq.Products[0].Price = formula.InstallServiceFee
+	// 规格 ID 由市场按本地商品绑定补齐。
+	publishGoodsReq.Products = []zpk_market.GoodsProduct{{Title: productTitle, Price: formula.InstallServiceFee}}
 	publishGoodsExtra := map[string]interface{}{
 		"respo_identify":         formula.Name,
 		"respo_latest_version":   formula.Version,
@@ -188,6 +189,9 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.Publ
 		return err
 	}
 
+	if boundID > 0 && goods.Products[0].Id != boundID {
+		return errors.New("市场返回的支付规格与原绑定不一致")
+	}
 	return savePublishedGoods(formula, entity.Formula{
 		GoodsID:        int32(goods.Id),
 		GoodsProductID: int32(goods.Products[0].Id),
@@ -196,8 +200,23 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.Publ
 }
 
 func savePublishedGoods(formula *formulalogic.Formula, metadata entity.Formula) error {
-	if _, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(formula.ID)).Updates(metadata); err != nil {
+	q := dao.Q.Formula
+	result, err := q.Where(q.ID.Eq(formula.ID),
+		field.Or(q.GoodsID.IsNull(), q.GoodsID.Eq(0), q.GoodsID.Eq(metadata.GoodsID)),
+		field.Or(q.GoodsProductID.IsNull(), q.GoodsProductID.Eq(0), q.GoodsProductID.Eq(metadata.GoodsProductID)),
+		field.Or(q.RemoteUID.IsNull(), q.RemoteUID.Eq(0), q.RemoteUID.Eq(metadata.RemoteUID))).Updates(metadata)
+	if err != nil {
 		return err
+	}
+	if result.RowsAffected == 0 {
+		// MySQL 对值未变化的更新也可能返回 0。
+		row, err := q.Where(q.ID.Eq(formula.ID)).First()
+		if err != nil {
+			return err
+		}
+		if row.GoodsID != metadata.GoodsID || row.GoodsProductID != metadata.GoodsProductID || row.RemoteUID != metadata.RemoteUID {
+			return errors.New("制品的市场绑定已变化，请刷新后核对")
+		}
 	}
 	return nil
 }

@@ -63,6 +63,7 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 	}
 	w7.ZpkMarketSdk = &zpk_market.ZpkMarketService{Base: base.Base{BaseUrl: "https://market.test", Appid: "fixture"}}
 	var published []map[string]any
+	detailResponse := `{"code":0,"data":{"id":42,"products":[{"id":99,"title":"Demo","unit_price":0}]}}`
 	publishResponse := `{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":0}]}}`
 	transport := marketTransport(func(r *http.Request) (*http.Response, error) {
 		var body string
@@ -82,7 +83,7 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 		case "market.test/zpk-market/goods/labels":
 			body = `{"code":0,"data":{"data":[{"id":3,"title":"工具"}]}}`
 		case "market.test/zpk-market/goods/publish-detail":
-			body = `{"code":0,"data":{"id":42,"products":[{"id":99,"title":"Demo","unit_price":0},{"id":100,"title":"Other","unit_price":8}]}}`
+			body = detailResponse
 		case "market.test/zpk-market/goods/publish":
 			var p map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
@@ -99,6 +100,9 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 	w7.W7CloudAttach = &cloudapi.Attach{HttpClient: resty.New().SetTransport(transport).SetBaseURL("https://attach.test"), BaseUrl: "https://attach.test"}
 	app := &formulalogic.Formula{ID: 1, Name: "demo-app", Version: "1.0.0", Manifest: &commonlogic.Manifest{Application: commonlogic.Application{Name: "Demo", Type: commonlogic.Docker_App}}}
 	for i, price := range []float64{0, 12} {
+		if i == 1 {
+			publishResponse = `{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":12}]}}`
+		}
 		app.InstallServiceFee = price
 		if err = PublishGoods(app, zpk_market.PublishGoodsReq{ConsoleUid: 7}); err != nil {
 			t.Fatal(err)
@@ -108,6 +112,7 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 			t.Fatalf("invalid binding: %+v %v", row, err)
 		}
 		app.GoodsId = row.GoodsID
+		app.GoodsProductId = row.GoodsProductID
 		if len(published) != i+1 {
 			t.Fatal("missing publish")
 		}
@@ -116,9 +121,12 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 			t.Fatalf("invalid market fields: %+v", p)
 		}
 		products := p["products"].([]any)
-		first := products[0].(map[string]any)
-		if len(products) != i+1 || first["title"] != "Demo" || first["unit_price"] != price || first["id"] != nil || (i == 1 && products[1].(map[string]any)["unit_price"] != float64(8)) {
-			t.Fatalf("invalid products %+v", products)
+		if len(products) != 1 {
+			t.Fatalf("expected one product: %+v", products)
+		}
+		product := products[0].(map[string]any)
+		if product["title"] != "Demo" || product["unit_price"] != price || product["id"] != nil {
+			t.Fatalf("invalid product %+v", product)
 		}
 		ext := p["ext"].(map[string]any)
 		if ext["respo_url"] != "https://repo.test/zpk/respo/info/demo-app" || ext["extra"].(map[string]any)["respo_identify"] != "demo-app" {
@@ -127,8 +135,12 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 	}
 
 	for _, invalid := range []string{
-		`{"code":0,"data":{"id":43,"products":[{"id":100}]}}`,
+		`{"code":0,"data":{"id":43,"products":[{"id":99,"unit_price":12}]}}`,
 		`{"code":0,"data":{"id":42,"products":[]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":12},{"id":100,"unit_price":8}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":100,"unit_price":12}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":99}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":0}]}}`,
 		`{"code":500,"error":"publish failed"}`,
 	} {
 		publishResponse = invalid
@@ -139,5 +151,32 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 		if err != nil || row.GoodsID != 42 || row.GoodsProductID != 99 {
 			t.Fatalf("binding changed on failure: %+v %v", row, err)
 		}
+	}
+
+	count := len(published)
+	for _, invalid := range []string{
+		`{"code":0,"data":{"id":42,"products":[]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":100,"unit_price":12}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":12},{"id":100,"unit_price":8}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":null}]}}`,
+	} {
+		detailResponse = invalid
+		if err := PublishGoods(app, zpk_market.PublishGoodsReq{ConsoleUid: 7}); err == nil || len(published) != count {
+			t.Fatalf("invalid detail reached publish: %s", invalid)
+		}
+	}
+
+	for _, binding := range []entity.Formula{
+		{GoodsID: 43, GoodsProductID: 99, RemoteUID: 7},
+		{GoodsID: 42, GoodsProductID: 100, RemoteUID: 7},
+		{GoodsID: 42, GoodsProductID: 99, RemoteUID: 8},
+	} {
+		if err := savePublishedGoods(app, binding); err == nil {
+			t.Fatalf("overwrote existing binding with %+v", binding)
+		}
+	}
+	row, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(1)).First()
+	if err != nil || row.GoodsID != 42 || row.GoodsProductID != 99 || row.RemoteUID != 7 {
+		t.Fatalf("binding changed: %+v %v", row, err)
 	}
 }

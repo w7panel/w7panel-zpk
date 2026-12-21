@@ -39,7 +39,7 @@ func TestGoodsSDKUsesSignedMarketEndpoints(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(payload)), Header: make(http.Header)}, nil
 	})
 	sdk := ZpkMarketService{Base: base.Base{BaseUrl: "https://market.test", Appid: "fixture", Secret: "fixture"}}
-	goods, err := sdk.PublishGoods(PublishGoodsReq{ConsoleUid: 7, Title: "test"})
+	goods, err := sdk.PublishGoods(PublishGoodsReq{ConsoleUid: 7, Title: "test", Products: []GoodsProduct{{Title: "test", Price: 5}}})
 	if err != nil || goods.Id != 42 || goods.Products[0].Id != 99 {
 		t.Fatalf("goods=%+v err=%v", goods, err)
 	}

@@ -3,11 +3,16 @@
     <div style="height:100vh;box-sizing:border-box;">
       <div>
         <div class="bg-white bg-padding pb-24" style="border-top:1px solid #EEEEEE;">
+          <div v-if="!applicationType" class="respo-type-links">
+            <router-link v-for="item in developmentTypes" :key="item.path" :to="item.path">
+              {{ item.label }}
+            </router-link>
+          </div>
           <div class="zpk-page-toolbar">
             <div class="zpk-toolbar-left">
-              <a-button type="primary" @click="add.show = true;">
+              <a-button v-if="applicationType" type="primary" @click="add.show = true">
                 <template #icon><icon-plus /></template>
-                添加应用
+                创建{{ typeLabel }}
               </a-button>
               <a-button v-if="isCloudAccountBound" @click="openCloudApps">云端找回</a-button>
             </div>
@@ -33,7 +38,7 @@
                       <div class="respo-name-line">
                         <span v-if="record.remote_formula_info_url" class="c-99">{{ record.name }}</span>
                         <span v-else class="c-blue cursor"
-                          @click="$router.push('/zpk-version?id=' + record.identifie + '&title=' + record.name)">{{
+                          @click="$router.push({ name: 'zpk-version', query: { id: record.identifie, title: record.name, type: applicationType } })">{{
                             record.name }}</span>
                         <span v-if="record.goods_id" style="color: red;margin: 0 4px;">[付费]</span>
                         <span :class="{ 'star-show': record.status === 99 }" class="respo-star-icon"
@@ -97,7 +102,8 @@
         </div>
       </div>
     </div>
-    <a-modal v-model:visible="add.show" title="添加应用" :width="540" :footer="false">
+    <a-modal v-if="applicationType" v-model:visible="add.show" :title="'创建' + typeLabel"
+      :width="540" :footer="false" :mask-closable="!add.loading" :closable="!add.loading" :esc-to-close="!add.loading">
       <a-spin :loading="add.loading">
       <a-form ref="form" :model="add" label-align="left" :label-col-props="{ span: 4, flex: '0 0 60px' }"
         :wrapper-col-props="{ span: 20, flex: '1' }" class="respo-form respo-add-form">
@@ -106,8 +112,8 @@
         </a-form-item>
       </a-form>
       <div class="dialog-footer">
-        <a-button @click="add.show = false">取消</a-button>
-        <a-button type="primary" @click="addRespo">确定</a-button>
+        <a-button :disabled="add.loading" @click="add.show = false">取消</a-button>
+        <a-button type="primary" :loading="add.loading" @click="addRespo">创建并配置</a-button>
       </div>
       </a-spin>
     </a-modal>
@@ -147,6 +153,7 @@
 
 <script>
 import myAxios from '@/utils';
+import { manifestTypes, developmentList } from '@/components/manifest/manifest-types';
 import dfimg from '@/assets/img/dfimg.png';
 import w7Identifie from "@/components/w7-identifie.vue";
 import { alert as modalAlert, confirm as modalConfirm, messageError, messageSuccess, messageWarning } from '@/utils/ui-feedback';
@@ -185,6 +192,15 @@ export default {
       },
       webUrl: '',
     }
+  },
+  computed: {
+    applicationType() { return this.$route.meta.applicationType; },
+    typeLabel() { return developmentList(this.applicationType).label; },
+    developmentTypes() { return manifestTypes.developmentTypes().map(item => developmentList(item.type)); },
+  },
+  beforeUnmount() {
+    this.listRequestId++;
+    this.add.show = false;
   },
   created() {
     const openid = window?.$wujie?.props?.cloud_userinfo?.openid;
@@ -348,6 +364,7 @@ export default {
           tag: this.search.tag,
           keyword: this.search.keyword,
           owner: true,
+          formula_type: this.applicationType,
         },
       }).then(res => {
         if (requestId !== this.listRequestId) return;
@@ -364,35 +381,30 @@ export default {
       });
     },
     addRespo() {
-      this.$refs.form.validate((errors) => {
-        if (errors) {
-          return
-        }
-        if (!/^[a-zA-Z0-9]+-[a-zA-Z0-9]+$/.test(this.add.title)) {
-          messageWarning('只能使用数字和字母大小写');
+      if (!this.applicationType || this.add.loading) return;
+      return this.$refs.form.validate().then(async errors => {
+        if (errors || !this.add.show || this.add.loading) return;
+        const id = this.add.title;
+        if (!/^[a-zA-Z0-9]+-[a-zA-Z0-9]+$/.test(id)) {
+          messageWarning('标识的两部分都只能使用数字和英文字母');
           return;
         }
+        const type = this.applicationType;
         this.add.loading = true;
-        myAxios.post('/respo/add', { identifie: this.add.title }).then(() => {
-          let id = this.add.title;
-          this.getInfo(id, () => {
-            this.add = { show: false, title: '', loading: false };
-            this.$router.push('/zpk-version?id=' + id);
-          });
-        }).catch(() => {
+        try {
+          const response = await myAxios.post('/respo/add', { identifie: id, formula_type: type });
+          if (!this.add.show) return;
+          if (response?.data?.code !== 200) {
+            messageError(response?.data?.error || '创建应用失败，请重试');
+            return;
+          }
+          this.add.show = false;
+          await this.$router.push({ name: 'zpk-edit', query: { id, versionid: '1.0.0', type, create: '1' } });
+        } catch (error) {
+          if (!error?.response) messageError('创建应用失败，请检查网络后重试');
+        } finally {
           this.add.loading = false;
-        });
-      })
-    },
-    getInfo(id, callback, n) {
-      n = n || 0;
-      myAxios.get('/respo/v2/info/' + id + '/1.0.0').then(() => {
-        callback && callback();
-      }).catch(() => {
-        if (n > 10) { return }
-        setTimeout(() => {
-          this.getInfo(id, callback, n + 1);
-        }, 1000);
+        }
       });
     },
   }
@@ -403,6 +415,22 @@ export default {
 
 .content {
   padding: 20px;
+}
+
+.respo-type-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+
+.respo-type-links a {
+  color: var(--color-text-2);
+  text-decoration: none;
+}
+
+.respo-type-links a:hover {
+  color: rgb(var(--primary-6));
 }
 
 .respo-search-action {

@@ -1,6 +1,6 @@
 <template>
 	<div style="min-height:99%;">
-		<router-view :userInfo="userInfo"></router-view>
+		<router-view :key="$route.meta.applicationType" :userInfo="userInfo"></router-view>
 	</div>
 </template>
 
@@ -11,14 +11,18 @@ export default {
 		return { userInfo: {} }
 	},
 	async created() {
-		window.$wujie?.bus.$on("routeChange", (path) => {
-			this.$router.push(path)
-		});
+		window.$wujie?.bus.$on("routeChange", this.onRouteChange)
 
 		await this.loginWithWujieAccessToken()
 		await this.getUserInfo()
 	},
+	beforeUnmount() {
+		window.$wujie?.bus.$off("routeChange", this.onRouteChange)
+	},
 	methods: {
+		onRouteChange(path) {
+			this.$router.push(typeof path === 'string' ? path.replace(/^#/, '') : path)
+		},
 		async loginWithWujieAccessToken() {
 			await loginRequest()
 		},

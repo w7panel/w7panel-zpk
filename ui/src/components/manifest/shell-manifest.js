@@ -96,7 +96,7 @@ export const shellManifestMethods = {
     },
     getShellTaskStatus(record) {
         if (!record?.shell) return '未配置';
-        if (this.form.type == 'app-plugin') return '所选传统应用容器';
+        if (this.form.type == 'app-plugin') return '所选建站应用容器';
         return record.container || this.defaultShellContainer || '默认执行容器';
     },
     fillDefaultShellContainer() {

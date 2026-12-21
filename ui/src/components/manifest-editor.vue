@@ -6,13 +6,13 @@
                     <icon-arrow-left class="backicon" />
                 </span>
                 <a-breadcrumb>
-                    <a-breadcrumb-item><router-link to="/zpk" class="c-99 fw-400">应用管理</router-link></a-breadcrumb-item>
+                    <a-breadcrumb-item><router-link :to="applicationList.path" class="c-99 fw-400">{{ applicationList.label }}</router-link></a-breadcrumb-item>
                     <a-breadcrumb-item>
-                        <router-link :to="{ path: '/zpk-version', query: { id: identifie, title: vtitle } }"
+                        <router-link :to="{ path: '/zpk-version', query: { id: identifie, title: vtitle, type: $route.query.type } }"
                             class="c-99 fw-400">{{ vtitle || identifie }}</router-link>
                     </a-breadcrumb-item>
                     <a-breadcrumb-item>
-                        <router-link :to="{ path: '/zpk-edit', query: { id: identifie, versionid: version_id } }"
+                        <router-link :to="{ path: '/zpk-edit', query: { id: identifie, versionid: version_id, type: $route.query.type } }"
                             class="c-99 fw-400">应用基础信息修改</router-link>
                     </a-breadcrumb-item>
                     <a-breadcrumb-item><span class="c-33 fw-400">{{ title }}</span></a-breadcrumb-item>
@@ -21,12 +21,13 @@
                     <a-button type="outline" @click="openYamlPreview">预览 YAML</a-button>
                 </div>
             </div>
-            <files-manifest ref="form" :data="manifest" :option="{ pureManifest: true }" @complete="complete"></files-manifest>
+            <files-manifest ref="form" :data="manifest" :option="{ pureManifest: true, mainapp: title === 'manifest.yaml' }" @complete="complete"></files-manifest>
         </div>
     </div>
 </template>
 
 <script>
+import { developmentList } from '@/components/manifest/manifest-types';
 import myAxios from '@/utils';
 import { messageSuccess } from '@/utils/ui-feedback';
 const defaultManifest = `application:
@@ -72,6 +73,9 @@ export default {
     },
     mounted() {
         this.$refs.content.scrollTo(0, 0);
+    },
+    computed: {
+        applicationList() { return developmentList(this.$route.query.type); },
     },
     methods: {
         getFile() {

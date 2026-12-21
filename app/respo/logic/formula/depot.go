@@ -27,6 +27,7 @@ import (
 	permissionsdk "github.com/w7panel/w7panel-zpk/common/service/w7/permission"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 	"github.com/we7coreteam/w7-rangine-go/v2/src/core/err_handler"
+	"gorm.io/gorm"
 	"sigs.k8s.io/yaml"
 )
 
@@ -104,14 +105,44 @@ func (self *Depot) GetHelmLocalRelativePath(helm logic.Helm) string {
 }
 
 func (self *Depot) AddFormula(name string, version string, user *entity.RegistryUser) error {
+	return self.AddFormulaWithType(name, version, user, "")
+}
+
+func (self *Depot) AddFormulaWithType(name string, version string, user *entity.RegistryUser, kind string) error {
+	if kind != "" && !IsDevelopmentType(kind) {
+		return ErrUnsupportedDevelopmentType
+	}
 	if user == nil {
 		return errors.New("user 不能为空")
 	}
 
 	name = strings.ReplaceAll(name, "_", "-")
-	formulaData, _ := dao.Q.Formula.Where(dao.Q.Formula.Name.Eq(name)).First()
+	formulaData, err := dao.Q.Formula.Where(dao.Q.Formula.Name.Eq(name)).First()
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
 	if formulaData != nil {
-		latestVersion, _ := dao.Q.Version.Where(dao.Q.Version.FormulaID.Eq(formulaData.ID)).Where(dao.Q.Version.Name.Eq(version)).First()
+		if kind != "" && (formulaData.UserID != user.ID && !(logic.User{}).IsAdminUser(user) ||
+			formulaData.Setting != nil && formulaData.Setting.DocumentRef != "") {
+			return ErrFormulaTypeConflict
+		}
+		latestVersion, err := dao.Q.Version.Where(dao.Q.Version.FormulaID.Eq(formulaData.ID), dao.Q.Version.Name.Eq(version)).First()
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if kind != "" {
+			// A document initialization retry must never retype an existing artifact.
+			if latestVersion == nil || latestVersion.ID != formulaData.VersionLatestID {
+				return ErrFormulaTypeConflict
+			}
+			existing, err := self.developmentType(formulaData)
+			if err != nil {
+				return err
+			}
+			if existing != kind {
+				return ErrFormulaTypeConflict
+			}
+		}
 		if latestVersion != nil {
 			function.CreateDirIfNotExist(filepath.Join(self.basePath, GetFormulaRelativeDir(name, latestVersion.ID)), os.ModePerm)
 			return nil
@@ -133,7 +164,7 @@ func (self *Depot) AddFormula(name string, version string, user *entity.Registry
 	}
 	newCreate := false
 	versionId := int32(0)
-	err := dao.Q.Transaction(func(tx *dao.Query) error {
+	err = dao.Q.Transaction(func(tx *dao.Query) error {
 		versionData := &entity.Version{
 			Name:          version,
 			Description:   "",
@@ -175,21 +206,28 @@ func (self *Depot) AddFormula(name string, version string, user *entity.Registry
 	if newCreate {
 		type DefaultManifest struct {
 			logic.Application `json:"application"`
+			Platform          *logic.Platform `json:"platform,omitempty"`
 		}
 		manifest := &DefaultManifest{
 			Application: logic.Application{
-				Name:      name,
-				Identifie: name,
+				Name:            name,
+				Identifie:       name,
+				Type:            kind,
+				InstallOnlyOnce: kind == logic.GatewayPluginApp,
 			},
 		}
-		content, err := yaml.Marshal(manifest)
-		if err == nil {
-			_ = self.SaveManifestFile(&Formula{
-				Name:      name,
-				VersionId: versionId,
-			}, "manifest.yaml", string(content))
+		if kind == logic.GatewayPluginApp {
+			manifest.Platform = &logic.Platform{}
+			manifest.Platform.GatewayPlugin.Supports.Global = true
 		}
-
+		content, err := yaml.Marshal(manifest)
+		if err != nil {
+			return err
+		}
+		return self.SaveManifestFile(&Formula{
+			Name:      name,
+			VersionId: versionId,
+		}, "manifest.yaml", string(content))
 	}
 
 	return nil

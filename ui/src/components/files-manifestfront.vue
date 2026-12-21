@@ -42,7 +42,7 @@
                                             前端包上传
                                             <a-tooltip position="tl"
                                                 :content="form.type == 'tradition'
-                                                    ? '压缩包根目录就是前端构建产物目录，请进入构建产物目录后压缩，不要把外层目录一起压入。例如：cd dist && zip -r frontend.zip .。传统应用的菜单配置可以不设置。'
+                                                    ? '压缩包根目录就是前端构建产物目录，请进入构建产物目录后压缩，不要把外层目录一起压入。例如：cd dist && zip -r frontend.zip .。建站应用的菜单配置可以不设置。'
                                                     : '压缩包根目录就是前端构建产物目录，请进入构建产物目录后压缩，不要把外层目录一起压入。例如：cd dist && zip -r frontend.zip .'">
                                                 <ArcoIcon name="icon-41" :size="16" />
                                             </a-tooltip>

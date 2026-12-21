@@ -5,12 +5,12 @@
                 <icon-arrow-left class="backicon" />
             </span>
             <a-breadcrumb>
-                <a-breadcrumb-item><router-link to="/zpk" class="c-99 fw-400">应用管理</router-link></a-breadcrumb-item>
+                <a-breadcrumb-item><router-link :to="applicationList.path" class="c-99 fw-400">{{ applicationList.label }}</router-link></a-breadcrumb-item>
                 <a-breadcrumb-item>
-                    <router-link :to="{ path: '/zpk-version', query: { id: identifie, title: vtitle } }"
+                    <router-link :to="{ path: '/zpk-version', query: { id: identifie, title: vtitle, type: $route.query.type } }"
                         class="c-99 fw-400">{{ vtitle || identifie }}</router-link>
                 </a-breadcrumb-item>
-                <a-breadcrumb-item><span class="c-33 fw-400">应用基础信息修改</span></a-breadcrumb-item>
+                <a-breadcrumb-item><span class="c-33 fw-400">{{ creating ? '创建' + applicationList.label : '应用基础信息修改' }}</span></a-breadcrumb-item>
             </a-breadcrumb>
             <div class="zpk-page-header-actions">
                 <a-button type="outline" @click="openYamlPreview">预览 YAML</a-button>
@@ -80,7 +80,7 @@
                     </div>
                 </div>
                 <files-manifest v-show="dependsIndex == -1" :data="manifest" :version_id="version_id" ref="form"
-                    :option="{ edit: true, imginstall: true, mainapp: true, app_ports: this.app_ports }"
+                    :option="{ edit: true, imginstall: true, mainapp: true, creating, app_ports: this.app_ports }"
                     :identifie="identifie" :info="formulaInfo" @addfile="addfileInside" @complete="complete"
                     @category-sync="updateFormulaCategories"
                     @structure="structure"></files-manifest>
@@ -103,6 +103,7 @@
 </template>
 
 <script>
+import { developmentList } from '@/components/manifest/manifest-types';
 import myAxios from '@/utils';
 import filesManifest from '@/components/files-manifest.vue';
 import dependPicker from '@/components/depend-picker.vue';
@@ -195,6 +196,8 @@ export default {
         window.removeEventListener('message', this.winMessage);
     },
     computed: {
+        creating() { return this.$route.query.create === '1'; },
+        applicationList() { return developmentList(this.$route.query.type || this.json?.application?.type); },
         importedChildIdentifySet() {
             const identifies = new Set();
             this.depends
@@ -444,7 +447,7 @@ export default {
             const toolEntry = entries.find(entry =>
                 entry?.identifie == traditionToolDependency.identifie);
             if (!toolEntry) {
-                throw new Error('导入结果中缺少传统应用工具子应用 manifest');
+                throw new Error('导入结果中缺少建站应用工具子应用 manifest');
             }
             const replaceExisting = (this.depends || []).some(item =>
                 item?.identifie == traditionToolDependency.identifie)
@@ -726,7 +729,18 @@ export default {
             this.deleteLoading = true;
             return myAxios.get('/respo/v2/info/' + this.identifie + '/' + this.version_id).then(res => {
                 this.formulaInfo = res?.data?.data || null;
-                let nativeManifest = this.formulaInfo?.manifest
+                const nativeManifest = this.formulaInfo?.manifest;
+                if (this.creating && !nativeManifest) {
+                    messageError('初始版本加载失败，请从应用列表重新打开');
+                    this.$router.replace(this.applicationList.path);
+                    return;
+                }
+                if (this.creating && developmentList(this.formulaInfo.formula_type).path !== this.applicationList.path) {
+                    messageError('应用类型与创建入口不一致，请检查 ZPK 服务版本后重试');
+                    this.$router.replace(this.applicationList.path);
+                    return;
+                }
+                this.isCreate = this.isCreate || this.creating;
                 this.manifest = nativeManifest || defaultManifest;
 
                 this.json = jsyaml.load(this.manifest);
@@ -870,6 +884,7 @@ export default {
             return result;
         },
         complete(json, yaml, otherData, callback, errorCallback) {
+            const editorRoute = this.$route;
             const prepare = json?.application?.type == 'tradition'
                 ? this.ensureTraditionToolDependency().then(() => {
                     json = this.$refs.form?.json || json;
@@ -895,7 +910,10 @@ export default {
                 if (otherData?.editfile) {
                     (typeof callback == 'function') && callback();
                     if (/\.yaml$/.test(otherData.editfile)) {
-                        this.$router.push('/zpk-manifest-editor?version_id=' + this.version_id + '&identifie=' + this.identifie + '&filename=' + otherData.editfile + '&vtitle=' + this.vtitle);
+                        this.$router.push({ name: 'zpk-manifest-editor', query: {
+                            version_id: this.version_id, identifie: this.identifie, filename: otherData.editfile,
+                            vtitle: this.vtitle, type: this.$route.query.type,
+                        } });
                         return;
                     }
                 }
@@ -907,7 +925,12 @@ export default {
                 (typeof callback == 'function') && callback();
                 this.getInfo(this.identifie, () => {
                     this.publish(true).then(() => {
-                        this.$router.push('/zpk-version?id=' + this.identifie + '&title=' + (json?.application?.name) || '')
+                        if (this.$route !== editorRoute) return;
+                        const version = { name: 'zpk-version', query: {
+                            id: this.identifie, title: json?.application?.name, type: this.$route.query.type,
+                        } };
+                        if (this.creating) this.$router.replace(version);
+                        else this.$router.push(version);
                     });
                 });
             }).catch((error) => {

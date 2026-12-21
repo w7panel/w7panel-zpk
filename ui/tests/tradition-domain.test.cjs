@@ -40,7 +40,7 @@ test('traditional tool remains named and selectable without manifest ports, pres
     const ctx = editor();
     ctx.computedAppPort();
     const tool = ctx.app_names.find(item => item.id === 'w7-traditiontool');
-    assert.equal(tool.title, '传统应用工具');
+    assert.equal(tool.title, '建站应用工具');
     assert.deepEqual(clone(ctx.app_ports['w7-traditiontool']), ['80']);
     assert.deepEqual(clone(ctx.app_ports.php), ['9000']);
     ctx.option.app_ports = [{ name: 'w7-traditiontool', title: '自定义工具', port: [8080] }];

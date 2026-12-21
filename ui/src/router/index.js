@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
+import { manifestTypes, developmentList } from '@/components/manifest/manifest-types';
 
 const routes = [
     {
@@ -18,6 +19,12 @@ const routes = [
         name: 'zpk',
         component: () => import("../views/respo.vue"),
     },
+    ...manifestTypes.developmentTypes().map(({ type }) => ({
+        path: developmentList(type).path,
+        name: 'zpk-' + type,
+        meta: { applicationType: type },
+        component: () => import("../views/respo.vue"),
+    })),
     {
         path: '/zpk-version',
         name: 'zpk-version',

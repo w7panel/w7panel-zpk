@@ -7,7 +7,7 @@
             </span>
             <a-breadcrumb>
                 <a-breadcrumb-item>
-                    <router-link to="/zpk" class="c-99 fw-400">应用管理</router-link>
+                    <router-link :to="applicationList.path" class="c-99 fw-400">{{ applicationList.label }}</router-link>
                 </a-breadcrumb-item>
                 <a-breadcrumb-item>{{ title || identifie }}</a-breadcrumb-item>
             </a-breadcrumb>
@@ -394,6 +394,7 @@
 </template>
 
 <script>
+import { developmentList } from '@/components/manifest/manifest-types';
 import myAxios from '@/utils'
 import versionInfo from '@/components/version-info.vue';
 import ApplicationBaseInfoModal from '@/components/application-base-info-modal.vue';
@@ -407,6 +408,7 @@ import { messageError, messageSuccess } from '@/utils/ui-feedback';
 import { IconArrowLeft, IconArrowRight, IconPlus, IconCloud, IconEdit } from '@arco-design/web-vue/es/icon';
 
 export default {
+    name: 'ZpkVersion',
     components: {
         versionInfo,
         ApplicationBaseInfoModal,
@@ -528,6 +530,7 @@ export default {
         this.getFormulaSetting();
     },
     computed: {
+        applicationList() { return developmentList(this.$route.query.type || this.info?.formula_type); },
         currentAppName() {
             return this.info?.title || this.manifestAppName || this.title || this.identifie || '-';
         },
@@ -868,10 +871,10 @@ export default {
         },
 
         edit(item) {
-            this.$router.push('/zpk-edit?id=' + this.identifie + '&versionid=' + (item.name || ''));
+            this.$router.push({ name: 'zpk-edit', query: { id: this.identifie, versionid: item.name, type: this.$route.query.type } });
         },
         editfront(item) {
-            this.$router.push('/zpk-editfront?id=' + this.identifie + '&versionid=' + (item.name || ''));
+            this.$router.push({ name: 'zpk-editfront', query: { id: this.identifie, versionid: item.name, type: this.$route.query.type } });
         },
         getInfo() {
             myAxios.get('/respo/info/' + this.identifie).then(res => {

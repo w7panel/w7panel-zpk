@@ -95,9 +95,9 @@ export function withTraditionStartParams(
     const customParams = (startParams || [])
         .filter(item => !isTraditionBuiltInStartParamName(item?.name));
     return [
-        { mark: 'tradition', name: 'IMAGE_VERSION', title: '传统应用版本', required: true, options: [...(versions || [])], values_text: versions?.[0] || '', module_name: '', description: '选择要安装的传统应用版本', type: 'select' },
-        { mark: 'tradition-gateway', name: traditionGatewayStartParamName, title: '开启网关服务', required: true, values_text: String(Boolean(gatewayEnabled)), module_name: '', description: '启用传统应用网关服务', type: 'text', hidden: true },
-        { mark: 'tradition-plugin-policy', name: traditionPluginPolicyStartParamName, title: '插件文件优先级配置', required: true, values_text: traditionPluginPolicyValue(plugins), module_name: '', description: '供应用插件安装工具读取的 Base64 策略', type: 'text', hidden: true },
+        { mark: 'tradition', name: 'IMAGE_VERSION', title: '建站应用版本', required: true, options: [...(versions || [])], values_text: versions?.[0] || '', module_name: '', description: '选择要安装的建站应用版本', type: 'select' },
+        { mark: 'tradition-gateway', name: traditionGatewayStartParamName, title: '开启网关服务', required: true, values_text: String(Boolean(gatewayEnabled)), module_name: '', description: '启用建站应用网关服务', type: 'text', hidden: true },
+        { mark: 'tradition-plugin-policy', name: traditionPluginPolicyStartParamName, title: '插件文件优先级配置', required: true, values_text: traditionPluginPolicyValue(plugins), module_name: '', description: '供建站插件安装工具读取的 Base64 策略', type: 'text', hidden: true },
         { name: 'PVC_NAME', title: '存储', required: true, values_text: '%PVC_NAME%', module_name: '', description: '安装时选择的站点存储空间，代码按应用 Release 名称分开保存', type: 'text', hidden: false },
         ...customParams,
     ];
@@ -380,7 +380,7 @@ export function traditionValidationRules(component) {
         }],
         traditionImageVersion: [{
             required: true,
-            message: '请输入传统应用版本',
+            message: '请输入建站应用版本',
             trigger: 'change',
             validator: (value, callback) => component.validateTraditionImageVersions(value, callback),
         }],
@@ -624,7 +624,7 @@ export const traditionManifestMethods = {
     },
     validateTraditionImageVersions(value, callback) {
         const versions = this.normalizeApplicationVersions(value);
-        if (!versions.length) { callback('请输入至少一个传统应用版本'); return; }
+        if (!versions.length) { callback('请输入至少一个建站应用版本'); return; }
         const invalid = [...new Set(versions
             .filter(version => !/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.test(version)))];
         let invalidText = invalid.slice(0, 3).join('、');
@@ -740,7 +740,7 @@ export const traditionManifestMethods = {
 };
 
 export const traditionManifestType = {
-    type: 'tradition', label: '传统应用', category: '传统应用', once: false,
+    type: 'tradition', label: '建站应用', category: '传统应用', once: false,
     formDefaults: traditionFormDefaults, rules: traditionValidationRules, methods: traditionManifestMethods,
     sharedFormFields: ['traditionImageTemplate'],
     state: traditionManifestState, computed: traditionManifestComputed,
@@ -770,6 +770,6 @@ export const traditionManifestType = {
         isBuiltInParam: (c, name) => isTraditionBuiltInStartParamName(name),
         requiresSysbox: c => Boolean(c.json.platform?.tradition?.rootfs?.length),
         validate: c => c.validateSysboxContainerName(),
-        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '传统应用主容器名称不能为空',
+        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '建站应用主容器名称不能为空',
     },
 };

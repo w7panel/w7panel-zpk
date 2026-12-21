@@ -5,9 +5,9 @@
                 <icon-arrow-left class="backicon" />
             </span>
             <a-breadcrumb>
-                <a-breadcrumb-item><router-link to="/zpk" class="c-99 fw-400">应用管理</router-link></a-breadcrumb-item>
+                <a-breadcrumb-item><router-link :to="applicationList.path" class="c-99 fw-400">{{ applicationList.label }}</router-link></a-breadcrumb-item>
                 <a-breadcrumb-item>
-                    <router-link :to="{ path: '/zpk-version', query: { id: identifie, title: vtitle } }"
+                    <router-link :to="{ path: '/zpk-version', query: { id: identifie, title: vtitle, type: $route.query.type } }"
                         class="c-99 fw-400">{{ vtitle || identifie }}</router-link>
                 </a-breadcrumb-item>
                 <a-breadcrumb-item><span class="c-33 fw-400">编辑前端托管</span></a-breadcrumb-item>
@@ -43,6 +43,7 @@
 </template>
 
 <script>
+import { developmentList } from '@/components/manifest/manifest-types';
 import myAxios from '@/utils';
 import filesManifestfront from '@/components/files-manifestfront.vue';
 import jsyaml from "js-yaml";
@@ -110,6 +111,9 @@ export default {
             },
             deep: true,
         },
+    },
+    computed: {
+        applicationList() { return developmentList(this.$route.query.type || this.json?.application?.type); },
     },
     methods: {
         getManifestOrder(manifest) {
@@ -309,7 +313,10 @@ export default {
                 if (otherData?.editfile) {
                     (typeof callback == 'function') && callback();
                     if (/\.yaml$/.test(otherData.editfile)) {
-                        this.$router.push('/zpk-manifest-editor?version_id=' + this.version_id + '&identifie=' + this.identifie + '&filename=' + otherData.editfile + '&vtitle=' + this.vtitle);
+                        this.$router.push({ name: 'zpk-manifest-editor', query: {
+                            version_id: this.version_id, identifie: this.identifie, filename: otherData.editfile,
+                            vtitle: this.vtitle, type: this.$route.query.type,
+                        } });
                         return;
                     }
                 }
@@ -321,7 +328,9 @@ export default {
                 (typeof callback == 'function') && callback();
                 this.getInfo(this.identifie, () => {
                     this.publish(true).then(() => {
-                        this.$router.push('/zpk-version?id=' + this.identifie + '&title=' + (json?.application?.name) || '')
+                        this.$router.push({ name: 'zpk-version', query: {
+                            id: this.identifie, title: json?.application?.name, type: this.$route.query.type,
+                        } });
                     });
                 });
             }).catch((error) => {

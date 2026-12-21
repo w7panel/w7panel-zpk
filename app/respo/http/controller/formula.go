@@ -40,7 +40,8 @@ func formulaRuntimeContextResponse(title string, dynamicValues map[string]interf
 
 func (c Formula) Add(ctx *gin.Context) {
 	type ParamsValidate struct {
-		Identifie string `form:"identifie" binding:"required"`
+		Identifie   string `form:"identifie" json:"identifie" binding:"required"`
+		FormulaType string `form:"formula_type" json:"formula_type"`
 	}
 	params := ParamsValidate{}
 	if !c.Validate(ctx, &params) {
@@ -55,7 +56,15 @@ func (c Formula) Add(ctx *gin.Context) {
 	}
 
 	depotLogin := c.getDepot()
-	err := depotLogin.AddFormula(params.Identifie, "1.0.0", logic2.User{}.GetUser(ctx))
+	err := depotLogin.AddFormulaWithType(params.Identifie, "1.0.0", logic2.User{}.GetUser(ctx), params.FormulaType)
+	if errors.Is(err, formulalogic.ErrUnsupportedDevelopmentType) {
+		c.JsonResponseWithError(ctx, err, http.StatusBadRequest)
+		return
+	}
+	if errors.Is(err, formulalogic.ErrFormulaTypeConflict) {
+		c.JsonResponseWithError(ctx, err, http.StatusConflict)
+		return
+	}
 	if err != nil {
 		c.JsonResponseWithError(ctx, err, 500)
 		return
@@ -476,16 +485,21 @@ func (c Formula) SelectableList(ctx *gin.Context) {
 func (c Formula) List(ctx *gin.Context) {
 	depotLogin := c.getDepot()
 	type ParamsValidate struct {
-		Limit   int     `form:"limit,default=30" binding:"omitempty"`
-		Page    int     `form:"page,default=1" binding:"omitempty,gt=0"`
-		Tag     string  `form:"tag" binding:"omitempty"`
-		Keyword string  `form:"keyword" binding:"omitempty"`
-		Sort    string  `form:"sort,default=new" binding:"omitempty,oneof=hot new"`
-		Status  []int32 `form:"status"`
-		Owner   bool    `form:"owner"`
+		Limit       int     `form:"limit,default=30" binding:"omitempty"`
+		Page        int     `form:"page,default=1" binding:"omitempty,gt=0"`
+		Tag         string  `form:"tag" binding:"omitempty"`
+		Keyword     string  `form:"keyword" binding:"omitempty"`
+		Sort        string  `form:"sort,default=new" binding:"omitempty,oneof=hot new"`
+		Status      []int32 `form:"status"`
+		Owner       bool    `form:"owner"`
+		FormulaType string  `form:"formula_type"`
 	}
 	params := ParamsValidate{}
 	if !c.Validate(ctx, &params) {
+		return
+	}
+	if params.FormulaType != "" && !formulalogic.IsDevelopmentType(params.FormulaType) {
+		c.JsonResponseWithError(ctx, formulalogic.ErrUnsupportedDevelopmentType, http.StatusBadRequest)
 		return
 	}
 	if params.Page < 1 {
@@ -524,7 +538,7 @@ func (c Formula) List(ctx *gin.Context) {
 	}
 
 	var result []ResultNode
-	query := dao.Q.Formula.Preload(dao.Formula.Tag, dao.Formula.Version)
+	query := dao.Q.Formula.WithContext(ctx.Request.Context())
 	if params.Owner {
 		query = query.Where(
 			field.Or(
@@ -540,15 +554,10 @@ func (c Formula) List(ctx *gin.Context) {
 			c.JsonResponseWithError(ctx, errors.New("分类不存在"), 500)
 			return
 		}
-		formulaTagList, _, _ := dao.Q.TagFormula.Where(dao.Q.TagFormula.TagID.Eq(searchTag.ID)).
-			FindByPage((params.Page-1)*params.Limit, params.Limit)
-		if formulaTagList != nil {
-			var searchFormulaIds []int32
-			for _, tagItem := range formulaTagList {
-				searchFormulaIds = append(searchFormulaIds, tagItem.FormulaID)
-			}
-			query = query.Where(dao.Q.Formula.ID.In(searchFormulaIds...))
-		}
+		tags := dao.Q.TagFormula
+		query = query.Where(query.Columns(dao.Q.Formula.ID).In(
+			tags.Select(tags.FormulaID).Where(tags.TagID.Eq(searchTag.ID)),
+		))
 	}
 	if params.Keyword != "" {
 		query = query.Where(dao.Q.Formula.Title.Like("%" + params.Keyword + "%"))
@@ -567,7 +576,21 @@ func (c Formula) List(ctx *gin.Context) {
 		}
 	}
 
-	formulaList, total, _ := query.FindByPage((params.Page-1)*params.Limit, params.Limit)
+	var formulaList []*entity.Formula
+	var total int64
+	var err error
+	if params.FormulaType != "" {
+		if params.Limit < 1 {
+			params.Limit = 30
+		}
+		formulaList, total, err = depotLogin.ListByDevelopmentType(ctx.Request.Context(), query, params.FormulaType, params.Page, params.Limit)
+	} else {
+		formulaList, total, err = query.Preload(dao.Formula.Tag, dao.Formula.Version).FindByPage((params.Page-1)*params.Limit, params.Limit)
+	}
+	if err != nil {
+		c.JsonResponseWithError(ctx, err, http.StatusInternalServerError)
+		return
+	}
 	if formulaList != nil {
 		for _, item := range formulaList {
 			formula, err := depotLogin.GetFormula(item.Name, "", user)

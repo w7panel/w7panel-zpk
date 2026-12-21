@@ -99,10 +99,12 @@ export const manifestMetadataMethods = {
     },
     applyApplicationMetadata(application) {
         if (!application) return;
-        if (this.option?.pureManifest) {
+        if (this.option?.pureManifest || this.option?.creating) {
             application.name = this.form.name;
-            application.identifie = `${this.form.author}-${this.form.identifie}`;
             application.description = this.form.description;
+        }
+        if (this.option?.pureManifest) {
+            application.identifie = `${this.form.author}-${this.form.identifie}`;
         }
         application.author = this.form.author;
         application.theme = this.form.theme;
@@ -171,6 +173,7 @@ export const manifestMetadataMethods = {
         if (!baseInfo) throw new Error('制品基础信息加载失败');
         const nextBaseInfo = {
             ...baseInfo,
+            ...(this.option?.creating ? { name: this.form.name, description: this.form.description } : {}),
             once: getManifestType(this.form.type).once ?? Boolean(baseInfo.once),
         };
         await myAxios.post('/respo/setting/set', {

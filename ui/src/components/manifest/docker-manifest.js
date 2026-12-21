@@ -52,7 +52,7 @@ export const dockerManifestMethods = {
 };
 
 export const dockerManifestType = {
-    type: 'docker', label: '原生应用', methods: dockerManifestMethods,
+    type: 'docker', label: '云原生应用', modeLabel: '可视化配置', methods: dockerManifestMethods,
     capabilities: { storage: true, codePackage: false },
     hooks: {
         apply: c => c.applyDockerPlatform(),

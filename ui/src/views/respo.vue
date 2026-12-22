@@ -3,14 +3,9 @@
     <div style="height:100vh;box-sizing:border-box;">
       <div>
         <div class="bg-white bg-padding pb-24" style="border-top:1px solid #EEEEEE;">
-          <div v-if="!applicationType" class="respo-type-links">
-            <router-link v-for="item in developmentTypes" :key="item.path" :to="item.path">
-              {{ item.label }}
-            </router-link>
-          </div>
           <div class="zpk-page-toolbar">
             <div class="zpk-toolbar-left">
-              <a-button v-if="applicationType" type="primary" @click="add.show = true">
+              <a-button type="primary" @click="add.show = true">
                 <template #icon><icon-plus /></template>
                 创建{{ typeLabel }}
               </a-button>
@@ -102,7 +97,7 @@
         </div>
       </div>
     </div>
-    <a-modal v-if="applicationType" v-model:visible="add.show" :title="'创建' + typeLabel"
+    <a-modal v-model:visible="add.show" :title="'创建' + typeLabel"
       :width="540" :footer="false" :mask-closable="!add.loading" :closable="!add.loading" :esc-to-close="!add.loading">
       <a-spin :loading="add.loading">
       <a-form ref="form" :model="add" label-align="left" :label-col-props="{ span: 4, flex: '0 0 60px' }"
@@ -153,7 +148,7 @@
 
 <script>
 import myAxios from '@/utils';
-import { manifestTypes, developmentList } from '@/components/manifest/manifest-types';
+import { developmentList } from '@/components/manifest/manifest-types';
 import dfimg from '@/assets/img/dfimg.png';
 import w7Identifie from "@/components/w7-identifie.vue";
 import { alert as modalAlert, confirm as modalConfirm, messageError, messageSuccess, messageWarning } from '@/utils/ui-feedback';
@@ -196,7 +191,6 @@ export default {
   computed: {
     applicationType() { return this.$route.meta.applicationType; },
     typeLabel() { return developmentList(this.applicationType).label; },
-    developmentTypes() { return manifestTypes.developmentTypes().map(item => developmentList(item.type)); },
   },
   beforeUnmount() {
     this.listRequestId++;
@@ -415,22 +409,6 @@ export default {
 
 .content {
   padding: 20px;
-}
-
-.respo-type-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  margin-bottom: 20px;
-}
-
-.respo-type-links a {
-  color: var(--color-text-2);
-  text-decoration: none;
-}
-
-.respo-type-links a:hover {
-  color: rgb(var(--primary-6));
 }
 
 .respo-search-action {

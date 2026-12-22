@@ -21,5 +21,5 @@ export function developmentList(type) {
     const entry = manifestTypes.developmentType(type);
     return entry.type && !entry.hidden
         ? { path: '/zpk/' + entry.type, label: entry.label }
-        : { path: '/zpk', label: '应用管理' };
+        : { path: '/', label: '制品开发' };
 }

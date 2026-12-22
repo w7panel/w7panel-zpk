@@ -78,9 +78,15 @@ test('front package menus resolve to exactly seven lists without renaming market
         assert.equal(list.path, '/zpk/' + type);
         assert.equal(router.resolve(list.path).meta.applicationType, type);
     }
-    assert.equal(router.resolve('/zpk').name, 'zpk');
+    assert.equal(router.hasRoute('zpk'), false);
+    assert.equal(router.getRoutes().some(route => route.path === '/zpk'), false);
+    for (const path of ['/', '/zpk']) {
+        const redirect = router.resolve(path).matched.at(-1).redirect;
+        assert.equal(redirect, '/zpk/docker');
+        assert.equal(router.resolve(redirect).meta.applicationType, 'docker');
+    }
     assert.equal(types.developmentList('helm').path, '/zpk/docker');
-    assert.equal(types.developmentList('light').path, '/zpk');
+    assert.equal(types.developmentList('light').path, '/');
     assert.deepEqual(['tradition', 'app-plugin', 'system-image'].map(type => types.getManifestType(type).category),
         ['传统应用', '应用插件', '系统镜像']);
 });

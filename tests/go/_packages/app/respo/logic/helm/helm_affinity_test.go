@@ -51,7 +51,7 @@ func TestSharedStorageAffinityUsesHelmReleaseGroup(t *testing.T) {
 		t.Fatalf("helm template failed: %v\n%s", err, rendered)
 	}
 	content := string(rendered)
-	if strings.Count(content, "w7panel.com/group-name: parent-instance") < 3 {
+	if strings.Count(content, `w7panel.com/group-name: "parent-instance"`) < 3 {
 		t.Fatalf("parent, child, and child Job pods must carry the release group label:\n%s", content)
 	}
 	if !strings.Contains(content, "key: w7panel.com/group-name") || !strings.Contains(content, "- 'parent-instance'") {

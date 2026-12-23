@@ -8,7 +8,7 @@
 
 ## 资源启动参数（2026-12-17）
 
-普通安装只使用各应用启用的资源参数。Seller 交付的组总额由 `Install.spec.appGroupResources` 传入根 AppGroup。生成型 Deployment、StatefulSet、DaemonSet 和手动执行的 custom Job 在 `metadata.annotations["w7panel.com/group-name"]` 写入根 Release 名。标签继续用于收集和亲和性。面板对未显式归组的工作负载和业务任务使用 `meta.helm.sh/release-name` 匹配同空间的组。安装与升级等生命周期 Hook、安装时的源码构建 Job 保留归属标签，在 Job 和 Pod 模板注解上写入 `w7panel.com/skip-appgroup-scheduling: "true"`，并移除显式分组注解，避免安装任务占用业务额度。动态下载时为旧版生成型模板补齐标记。自带 Chart 需自行标记要排除的任务。
+普通安装只使用各应用启用的资源参数。Seller 交付的组总额由 `Install.spec.appGroupResources` 传入根 AppGroup。生成型 Deployment、StatefulSet、DaemonSet 和手动执行的 custom Job 在 `metadata.annotations["w7panel.com/group-name"]` 写入根应用的完整 AppGroup 名。默认空间使用发布名，其他空间使用 `<namespace>.<release>`。标签继续用于收集和亲和性。面板对未显式归组的工作负载和业务任务使用 `meta.helm.sh/release-name` 匹配同空间的组。安装与升级等生命周期 Hook、安装时的源码构建 Job 保留归属标签，在 Job 和 Pod 模板注解上写入 `w7panel.com/skip-appgroup-scheduling: "true"`，并移除显式分组注解，避免安装任务占用业务额度。动态下载时为旧版生成型模板补齐标记。自带 Chart 需自行标记要排除的任务。
 
 启动参数的独立“资源配置”使用现有 `platform.startParams`，以 `type` 区分 `resource-cpu`、`resource-memory`、`resource-gpu`、`resource-bandwidth`，单位分别为核、MiB、个、Mbps。GPU 对应应用配置中的物理卡数量；算力百分比与显存 MB 为应用配置中的其他字段。资源配置中填写正数即生成对应参数，GPU 必须为正整数；留空不生成参数，也不在安装界面显示。原生应用确认“应用配置”时，按普通容器 limits 合计自动开启 CPU、内存、GPU 对应资源类型并填充默认值；初始化容器不计入，带宽不从容器推导。已有参数与修改前普通容器 limits 合计相同时同步更新，已手工修改为不同值的默认值保留。单独在资源配置中清空类型后，普通保存和重新加载不会自动开启；再次确认含有限制的应用配置时会重新开启。自动开启遇到同名普通启动参数时提示冲突并保留原参数，不创建重名参数。
 
@@ -257,8 +257,9 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 ### 4.4 Workload、服务和 Ingress
 
 - Workload 类型严格按 `Deployment`、`StatefulSet`、`DaemonSet` 判断。
-- 过渡期在生成的 Workload Pod 上同时提供同值的 `w7.cc/group-name`、`w7.cc/identifie`，新亲和条件只用新键。Job Pod 仅补已有的分组键。所有 Workload Pod 都带 `w7panel.com/identifie` 和 `w7panel.com/group-name={{ .Release.Name }}`。
+- 过渡期在生成的 Workload Pod 上同时提供同值的 `w7.cc/group-name`、`w7.cc/identifie`，新亲和条件只用新键。Job Pod 仅补已有的分组键。所有生成型 Workload Pod 都带 `w7panel.com/identifie` 和 `w7panel.com/group-name`，后者与所属应用的完整 AppGroup 名相同。
 - Service 聚合所有 `container-v2` 端口。
+- `_w7panel-appgroup.tpl` 提供统一的 `w7panel.appGroupName`。普通 Service、后缀为 `-lb` 的 Service、Ingress、脚本和构建 Job 及其 Pod 均与工作负载使用相同的 `w7panel.com/group-name` 和 `w7.cc/group-name`。原有的 `group` 标签同步该值。分组标签只写入元数据，Service 选择器与 Helm 发布身份保持原值。
 - 只要启动参数中存在域名占位符就会启用域名逻辑；没有显式 ingress 时，默认路由到第一个容器的第一个端口。
 - Ingress class 固定为 `higress`，支持 Higress Header、Query、Method 匹配和 host/path rewrite 注解。
 - 域名组支持 `sslPassthrough: true`（默认关闭）。编辑器勾选“SSL透传”后取消并禁用自动 SSL，取消透传不会自动恢复勾选。打包时开启透传输出 `w7panel.com/tls-route: passthrough`，关闭透传（含未设置该字段）显式输出 `w7panel.com/tls-route: termination`，由面板 Webhook 据此切换模式。开启透传时清除证书签发、DNS 授权及 SSL 跳转注解，并禁止生成 `spec.tls`，即使安装 values 开启自动 SSL 也不生成证书引用。面板按实际 Ingress 后端同步 TLSRoute，需集群具有 Gateway API TLSRoute 和 `higress-system/gateway` 的 TLS Passthrough Listener；后端服务自行提供 TLS。透传按域名匹配，HTTP 路径匹配、重写等策略不作用于透传流量。同域名应指向同一个后端；旧面板不支持此注解时不能实现透传，需先更新面板。旧 manifest 未设置该字段时按非透传模式输出 `termination`，其余行为保持不变，无需新增面板协议字段。
@@ -268,6 +269,10 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 - 模板 lookup 同名 Ingress 并保留上述注解，仅应用 Service 名称/端口覆盖；域名、路径、TLS、其他注解和未匹配后端仍由新版 Chart 生成。未开启保留或未设置运行标记时，按发布配置正常渲染；仅在 values 中配置同名注解不会自动启用保留，空对象表示无保留规则。修改工具须将转发目标与注解在同一次带资源版本校验的 Patch 中写入，单独修改 spec 不会自动记录保留意图。该记录随 Ingress 卸载删除，无额外资源；离线 `helm template` 无法读取运行中的注解，使用升级时的集群 lookup 生效。
 
 ### 4.5 Shell 生命周期
+
+`platform.shells` 只生成 `batch/v1 Job`。CronJob 的 `spec.concurrencyPolicy` 对这些任务无效，手动触发的不同 Job 之间也没有自动互斥保证。
+
+主、子应用的脚本使用相同的根发布身份。例如安装到 `team` 空间、发布名为 `shop` 时，工作负载、脚本 Job 和对应的 Pod 模板都标记为 `team.shop`。手动脚本使用同名分组注解参加调度。安装、升级和卸载 Hook 保留分组标签并跳过业务配额。建站插件的脚本归属插件自身，使用共享存储时的亲和性目标仍为所选建站应用，挂载目录沿用原始发布名。分组规则由新生成的模板提供，旧包需重新打包。
 
 生成的脚本 Job 使用 `metadata.annotations["w7panel.com/title"]` 保存脚本标题（`platform.shells[].title`），未填写标题时使用生成的任务名称；标题支持中文，通过 YAML 字符串转义保存。该规则同时适用于系统生成的包任务和手动触发脚本。
 
@@ -340,13 +345,15 @@ platform:
 
 `MicroApp` 中保存：
 
-- 应用名称、标识、版本、manifest 类型和 release 分组标签；
+- 应用名称、标识、版本、manifest 类型和根应用的完整 AppGroup 分组标签。
 - `/ui/microapp/<identify>/<version>/index.html` 前端地址；
 - 菜单、角色、加载方式；
 - internal/external/iframe 后端地址、端口；
 - proxy headers/query 和 frontend props。
 
-`${VALUE_NAME}` 会在打包时转为 `{{ .Values.VALUE_NAME }}`；`${system.xxx}` 保持原样。子应用的 MicroApp 名称使用子 Chart fullname，根应用使用 release name。角色的 `frontend_props.url` 使用同一个 MicroApp 资源名生成 `/panel-api/v1/microapp/<metadata.name>/proxy`；`frontend_props.group` 仍使用父级 release name。子应用不会借用父应用的后端代理。修改后须重新生成制品包并升级安装，已有包不会自动改变。
+`${VALUE_NAME}` 会在打包时转为 `{{ .Values.VALUE_NAME }}`；`${system.xxx}` 保持原样。子应用的 MicroApp 名称使用子 Chart fullname，根应用使用 release name。角色的 `frontend_props.url` 使用同一个 MicroApp 资源名生成 `/panel-api/v1/microapp/<metadata.name>/proxy`；`frontend_props.group` 使用根发布对应的完整 AppGroup 名。子应用不会借用父应用的后端代理。修改后须重新生成制品包并升级安装，已有包不会自动改变。
+
+例如将 `contract` 发布到 `team` 空间，微应用的分组标签、角色参数 `frontend_props.group` 和 Site 的 `spec.target.name` 都是 `team.contract`。Site 的目标空间是 `team`。网关插件的 WasmPlugin 部署在 `higress-system`，使用安装空间计算组名，与配置微应用保持一致。独立生成的动态 MicroApp 子 Chart 自带分组模板。用户自带的资源沿用原始模板，ZPK 附加的微应用和站点使用上述规则。
 
 动态 MicroApp 子 Chart 可以声明展示协议：`metadata.labels["w7panel.com/presentation-key"]` 表示能力类型，`metadata.annotations["w7panel.com/presentation-mode"]` 表示同一能力按 `singleton` 只展示一个或按 `multiple` 展示多个。ZPK Market 动态 MicroApp 使用 `presentation-key=zpk-market`、`presentation-mode=singleton`；应用插件也生成该 MicroApp，由面板沿用 AppGroup 依赖关系聚合，并按现有 MicroApp 显示顺序只展示第一个市场入口。
 

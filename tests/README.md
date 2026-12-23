@@ -56,6 +56,6 @@ Helm 测试 Hook 不再包含在正式服务 Chart 的模板目录中；Go 测�
 
 应用分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestDynamicPackage|TestInstallResource|TestGeneratedWorkloadKindsAndStorageContract' -count=1`。检查主子应用的归组注解、容器资源分配、动态下载转换，以及手动 Job 和安装 Hook 的区别。
 
-制品分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallBuildJobStaysOutsideScheduling|TestInstallResourceJobMembership|TestDynamicPackageGeneratedTemplateAnnotations' -count=1`。本地 Helm 渲染检查新包、旧版生成模板下载转换和重复转换。安装构建 Job 和 Hook 在任务与 Pod 模板上都有跳过调度的标记，清除继承的分组注解。手动业务 Job 使用发布名归组。
+制品分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallBuildJobStaysOutsideScheduling|TestInstallResourceJobMembership|TestDynamicPackageGeneratedTemplateAnnotations|TestShellJobsShareApplicationGroup|TestSiblingAffinityRendersAllTargets|TestPluginMicroAppRendersTraditionModuleValues|TestGeneratedApplicationResourceGroups|TestWithMicroAppSubchartAddsIndependentChart|TestPackGatewayPluginToHelm' -count=1`。本地 Helm 渲染检查新包、旧版生成模板下载转换和重复转换。安装构建 Job 和 Hook 在任务与 Pod 模板上都有跳过调度的标记，清除继承的分组注解。手动业务 Job 按根应用的完整 AppGroup 名归组。验证默认和非默认空间、主子应用、建站插件与宿主亲和性，确保普通 Job 不含 CronJob 的并发策略字段。检查普通服务和负载均衡服务、Ingress、微应用及前端参数、网关插件和站点目标共用完整组名，保留原始发布名和服务选择器。
 
 用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallResource' -count=1` 运行 Kubernetes 1.34 模板回归。覆盖 CPU、内存、带宽按副本均分与取整、零副本、DaemonSet 每节点整份、初始化容器和普通容器共享 Pod 限额、GPU 保留容器配置、业务 Job 保留执行容器资源、旧下载模板转换和重复转换。

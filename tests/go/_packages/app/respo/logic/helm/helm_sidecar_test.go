@@ -387,6 +387,9 @@ annotations:
 		t.Fatal(err)
 	}
 	writeTestFile(filepath.Join(chartDir, "templates", "site-shell-job.yaml"), shellJob)
+	if err := ensureAppGroupHelper(filepath.Join(chartDir, "templates")); err != nil {
+		t.Fatal(err)
+	}
 	helper, err := loadHelmTemplate("_w7panel-sidecars.tpl")
 	if err != nil {
 		t.Fatal(err)

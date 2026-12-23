@@ -36,6 +36,10 @@ openssl req -new -x509 -key registry-key.pem -out registry-cert.pem -days 365 -s
 
 CPU 和内存使用 Kubernetes 1.34 的 PodLevelResources。Deployment、StatefulSet 在安装或升级时按每个应用的副本数均分 CPU、内存和带宽，DaemonSet 每个节点一份。自定义脚本使用所选容器资源。带有旧资源参数模板的生成型 Chart 在下载副本中更新，原归档不变。部署顺序及分组约定见[制品打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
 
+生成型 Chart 的主子应用使用同一个 AppGroup。默认空间使用发布名，其他空间使用 `<namespace>.<release>`。工作负载、脚本与构建 Job、Service、Ingress、MicroApp、WasmPlugin 和 Site 使用同一分组规则。微应用的前端参数和站点引用也使用完整组名。Helm 操作继续使用发布名。
+
+脚本生成普通 Job。手动脚本按应用配额调度，生命周期脚本保留同组标签并跳过业务配额。CronJob 的并发策略不适用于这些脚本。旧包需重新打包并更新应用，详见[脚本任务](docs/artifacts/APPLICATION_HELM_PACKAGING.md#45-shell-生命周期)。
+
 ## 已发布制品的 AppGroup 属性
 
 升级前备份历史 AppGroup。普通面板和子面板升级时会自动迁移 AppGroup 元数据，确认升级成功后再更新 ZPK。旧版本制品无需重新发布。安装或升级时，`respo/info` 在返回的 manifest 中将历史标记转换为独立的 `w7panel.com/core-app`、`w7panel.com/deny-delete`、`w7panel.com/official-app`。面板将启用项写成 AppGroup Label，应用类型取自 `application.type`，写入 `w7panel.com/addon-type`。仅扩展属性保留在 `w7panel.com/app-attribute`。完整导入继续返回原 manifest。下载时在临时副本中清理误入 Pod 的应用属性，并更新 ZPK 生成的主、子 Chart 中工作负载、脚本 Job 和 MicroApp 的旧注解，保留原始 tgz 和版本号。面板只按 `w7panel.com/addon-type` 标签读取应用类型，升级脚本自动调用面板仓库的 `w7panel-server/kodata/shell/migrate-appgroup-metadata.sh --apply`，成功后记录完成标记。单独手动运行该脚本时默认只预览。在同一维护窗口用该脚本的 `--resources` 模式迁移存量资源注解，并用 `--helm-releases` 迁移 Helm 3 Secret 的历史标签和 Chart 元数据。执行前备份目标对象，以上模式不改 Pod 模板。先用 `--resources` 为已有 Pod 补齐新标签，再用 `--pod-templates` 迁移 Pod 模板和调度条件，应用模板变更可能触发滚动更新。网关插件需在 higress-system 命名空间另行使用 `--gateway`。

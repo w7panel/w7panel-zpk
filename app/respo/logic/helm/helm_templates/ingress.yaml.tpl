@@ -25,7 +25,7 @@
 {{- $passthrough := eq (get $annotations "w7panel.com/tls-route") "passthrough" -}}
 {{- $https = and (or $https $requireHTTPS) (not $passthrough) (not (hasSuffix ".invalid" $domain)) -}}
 {{- $appName := .Values.global.name -}}
-{{- $releaseName := .Release.Name -}}
+{{- $appGroup := include "w7panel.appGroupName" .Release -}}
 {{- $backends := include "common.runtimeIngressBackends" (dict "root" . "name" (print $fullName "-__INGRESS_NAME__")) | fromJson -}}
 {{- if semverCompare ">=1.19-0" .Capabilities.KubeVersion.GitVersion -}}
 apiVersion: networking.k8s.io/v1
@@ -39,9 +39,9 @@ metadata:
   name: {{ $fullName }}-__INGRESS_NAME__
   labels:
     {{- include "common.labels" . | nindent 4 }}
-    group: {{ $releaseName }}
-    w7panel.com/group-name: {{ $releaseName }}
-    w7.cc/group-name: {{ $releaseName }}
+    group: {{ $appGroup | quote }}
+    w7panel.com/group-name: {{ $appGroup | quote }}
+    w7.cc/group-name: {{ $appGroup | quote }}
     __PARENT_INGRESS_LABEL__
   annotations:
   {{- if $backends }}

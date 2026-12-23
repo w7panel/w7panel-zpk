@@ -69,7 +69,7 @@ func WithPresentedMicroAppSubchart(chartName string, application logic2.Applicat
 		Bindings       []logic2.Bindings      `json:"bindings"`
 		Presentation   MicroAppPresentation   `json:"presentation"`
 	}{
-		Kind:           "microapp-subchart-v4",
+		Kind:           "microapp-subchart-v5",
 		ChartName:      chartName,
 		TemplateConfig: templateConfig,
 		Bindings:       bindingsCopy,

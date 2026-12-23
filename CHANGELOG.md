@@ -230,3 +230,7 @@
 - 2026-12-18 生成型工作负载使用 Kubernetes 1.34 Pod 级 CPU、内存限制，随初始副本数均分 CPU、内存和带宽。DaemonSet 按节点申请，业务脚本 Job 保留执行容器配置。安装任务和 Pod 由模板标记跳过组调度，下载副本同步更新。LOCAL_MOCK 下 Helm 包构建及除 TestHelmConfigOverridesRejectInvalidInputWithoutWriting 外的 Helm 包测试通过，原提交也有该测试的 4 个失败子用例。未部署。
 
 - 2026-12-18 修正制品打包文档中 custom 脚本任务的准入时机。暂停的任务可以随制品安装，执行时再检查组限制的 CPU、内存和带宽。LOCAL_MOCK 下 Helm 包的 TestInstallResource 系列测试通过，未部署。
+
+- 2026-12-23 生成型 Chart 的工作负载和脚本 Job 在非默认空间使用完整 AppGroup 名，同步 Pod 标签、脚本与共享存储的亲和条件。手动脚本参加组调度，生命周期 Hook 继续跳过调度。LOCAL_MOCK 下 Go 构建和 25 项定向测试通过。使用新旧模板对照验证了 default 和 team 的打包、动态下载与 Helm 渲染。Helm 全包仍有 TestHelmConfigOverridesRejectInvalidInputWithoutWriting 的 4 个原有子用例失败。未部署。
+
+- 2026-12-23 ZPK 生成的 Service、负载均衡 Service、Ingress、构建 Job 及 Pod、MicroApp、WasmPlugin 和 Site 统一使用根发布的完整 AppGroup 名。同步微应用前端参数和站点引用。独立微应用子 Chart 自带分组模板并更新动态包缓存版本。保留原发布名、资源名、选择器和存储路径。LOCAL_MOCK 下 Go 构建与 80 项定向回归通过，Helm 全包 128 项通过，TestHelmConfigOverridesRejectInvalidInputWithoutWriting 仍有 4 个原有子用例失败。未部署。

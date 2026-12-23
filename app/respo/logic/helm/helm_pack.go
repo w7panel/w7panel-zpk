@@ -35,6 +35,7 @@ type Maintainer struct {
 }
 
 const (
+	appGroupNameTemplate             = `{{ include "w7panel.appGroupName" .Release }}`
 	internalPostDeleteShellType      = "internal-post-delete"
 	internalFinalPostDeleteShellType = "internal-final-post-delete"
 )
@@ -479,6 +480,9 @@ func (hc *HelmPack) generateChartYaml(rootDir string) error {
 
 // generateHelpersTpl 生成 _helpers.tpl
 func (hc *HelmPack) generateHelpersTpl(rootDir string, identify string) error {
+	if err := ensureAppGroupHelper(rootDir); err != nil {
+		return err
+	}
 	helpersTemplate, err := loadHelmTemplate("_helpers.tpl")
 	if err != nil {
 		return err
@@ -603,9 +607,14 @@ func (hc *HelmPack) sharedStorageAffinityTerms() []interface{} {
 	if len(targets) == 0 && hc.SharedStorageTargetApp != "" {
 		targets = []string{hc.SharedStorageTargetApp}
 	}
+	groupName := appGroupNameTemplate
+	if hc.isHelmPackage() {
+		// 自带 Chart 不依赖 ZPK 的模板函数，保留其原有分组约定。
+		groupName = "{{ .Release.Name }}"
+	}
 	var terms []interface{}
 	for _, target := range targets {
-		terms = append(terms, podAffinityTermByGroupName("{{ .Release.Name }}", target))
+		terms = append(terms, podAffinityTermByGroupName(groupName, target))
 	}
 	return terms
 }
@@ -622,11 +631,11 @@ func (hc *HelmPack) getDefaultJobAffinityValues() map[string]interface{} {
 	// Jobs use the same release-scoped grouping as workload affinity. Keep the
 	// application identifier as the second expression so a release containing
 	// multiple child applications does not match the wrong workload.
-	return podAffinityByGroupName("{{ .Release.Name }}", hc.Manifest.Application.Identifie)
+	return podAffinityByGroupName(appGroupNameTemplate, hc.Manifest.Application.Identifie)
 }
 
 func (hc *HelmPack) getDefaultJobPreferredAffinityValues() map[string]interface{} {
-	return preferredPodAffinityByGroupName("{{ .Release.Name }}", hc.Manifest.Application.Identifie)
+	return preferredPodAffinityByGroupName(appGroupNameTemplate, hc.Manifest.Application.Identifie)
 }
 
 func podAffinityTermByGroupName(groupName string, identifies ...string) map[string]interface{} {
@@ -927,6 +936,9 @@ func (hc *HelmPack) generateRegisterSiteJobTemplate(rootDir string, manifest log
 		return nil
 	}
 
+	if err := ensureAppGroupHelper(rootDir); err != nil {
+		return err
+	}
 	siteTemplate, err := loadHelmTemplate("site-register-site.yaml.tpl")
 	if err != nil {
 		return err
@@ -998,6 +1010,9 @@ func writeMicroAppTemplate(rootDir string, application logic2.Application, isSub
 		manifestType = "native"
 	}
 
+	if err := ensureAppGroupHelper(rootDir); err != nil {
+		return err
+	}
 	microAppTemplate, err := loadHelmTemplate("microapp.yaml.tpl")
 	if err != nil {
 		return err

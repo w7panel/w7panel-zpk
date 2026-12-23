@@ -4,6 +4,7 @@
 {{- $defaultPort = .Values.service.port -}}
 {{- end -}}
 {{- $releaseName := .Release.Name -}}
+{{- $group := include "w7panel.appGroupName" .Release -}}
 {{- $applicationType := "__APPLICATION_TYPE__" -}}
 {{- $applicationIdentify := "__APPLICATION_IDENTIFY__" -}}
 
@@ -30,8 +31,8 @@ metadata:
     w7panel.com/identifie: "__APPLICATION_IDENTIFY__"
     w7panel.com/version: "__APPLICATION_VERSION__"
     w7panel.com/order: "__MICROAPP_ORDER__"
-    w7panel.com/group-name: {{ $releaseName }}
-    w7.cc/group-name: {{ $releaseName }}
+    w7panel.com/group-name: {{ $group | quote }}
+    w7.cc/group-name: {{ $group | quote }}
     {{- range .Values.backend_config }}
     role.w7.cc/{{ .role }}: "true"
     {{- end }}
@@ -79,10 +80,10 @@ spec:
               {{- end }}
             {{- end }}
           frontend_props:
-            {{- range $fkey, $fvalue := .frontend_props }}
+            {{- range $fkey, $fvalue := omit (.frontend_props | default dict) "group" }}
             {{ $fkey }}: {{ tpl $fvalue $ }}
             {{- end }}
-            group: {{ $releaseName }}
+            group: {{ $group | quote }}
             url: /panel-api/v1/microapp/__MICROAPP_RESOURCE_NAME__/proxy
         {{- end }}
   bindings:

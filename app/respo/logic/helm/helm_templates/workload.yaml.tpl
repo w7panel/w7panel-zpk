@@ -1,3 +1,4 @@
+{{- $group := include "w7panel.appGroupName" .Release -}}
 {{- $runtimeConfig := include "common.runtimeConfig" . | fromJson -}}
 {{- $resourceLimits := include "common.installResourceLimits" . | fromJson -}}
 {{- $rootCtx := dict "Values" (deepCopy .Values) "Chart" .Chart "Release" .Release "Capabilities" .Capabilities "Template" .Template "Files" .Files "Subcharts" .Subcharts -}}
@@ -15,11 +16,11 @@ metadata:
   name: {{ include "common.fullname" . }}
   labels:
     {{- include "common.labels" . | nindent 4 }}
-    w7panel.com/group-name: {{ .Release.Name }}
-    w7.cc/group-name: {{ .Release.Name }}
+    w7panel.com/group-name: {{ $group | quote }}
+    w7.cc/group-name: {{ $group | quote }}
   annotations:
-    w7panel.com/group-name: {{ .Release.Name }}
-    w7.cc/group-name: {{ .Release.Name }}
+    w7panel.com/group-name: {{ $group | quote }}
+    w7.cc/group-name: {{ $group | quote }}
     {{- if $runtimeConfig.selection }}
     w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
     {{- end }}
@@ -69,8 +70,8 @@ spec:
         {{- include "common.selectorLabels" . | nindent 8 }}
         w7panel.com/identifie: {{ .Values.app.identify | quote }}
         w7.cc/identifie: {{ .Values.app.identify | quote }}
-        w7panel.com/group-name: {{ .Release.Name }}
-        w7.cc/group-name: {{ .Release.Name }}
+        w7panel.com/group-name: {{ $group | quote }}
+        w7.cc/group-name: {{ $group | quote }}
     spec:
       {{- with $resourceLimits.podLimits }}
       resources:

@@ -31,6 +31,9 @@ func TestIngressRuntimeBackends(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "templates"), 0755); err != nil {
 		t.Fatal(err)
 	}
+	if err := ensureAppGroupHelper(filepath.Join(dir, "templates")); err != nil {
+		t.Fatal(err)
+	}
 	files := map[string]string{
 		"Chart.yaml":             "apiVersion: v2\nname: app\nversion: 0.1.0\n",
 		"templates/_helpers.tpl": strings.ReplaceAll(string(helpers), `lookup $apiVersion "Ingress" $root.Release.Namespace .name`, `(required "unexpected Ingress lookup" $root.Values.fixtureIngress)`),

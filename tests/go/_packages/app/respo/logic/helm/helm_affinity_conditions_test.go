@@ -245,12 +245,16 @@ spec:
 				if len(terms) != 2 {
 					t.Fatalf("terms %v, want both targets", terms)
 				}
+				expectedGroup := "isolated.contract"
+				if helm {
+					expectedGroup = "contract" // 自带模板仍使用原始 Release 名作为标签。
+				}
 				for index, target := range []string{"storage-a", "storage-b"} {
 					term := terms[index]
 					if term.TopologyKey != "kubernetes.io/hostname" || len(term.LabelSelector.MatchExpressions) != 2 {
 						t.Fatalf("unexpected term %v", term)
 					}
-					if term.LabelSelector.MatchExpressions[0].Values[0] != "contract" || term.LabelSelector.MatchExpressions[1].Values[0] != target {
+					if term.LabelSelector.MatchExpressions[0].Values[0] != expectedGroup || term.LabelSelector.MatchExpressions[1].Values[0] != target {
 						t.Fatalf("wrong target %v", term)
 					}
 				}

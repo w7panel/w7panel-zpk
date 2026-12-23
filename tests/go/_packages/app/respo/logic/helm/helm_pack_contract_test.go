@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/w7panel/w7panel-zpk/common/function"
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
@@ -112,7 +113,7 @@ func TestGeneratedWorkloadKindsAndStorageContract(t *testing.T) {
 				t.Fatalf("%s count = %d", kind, len(workloads))
 			}
 			object := workloads[0]
-			if object.GetAnnotations()["w7panel.com/group-name"] != "contract" {
+			if object.GetAnnotations()["w7panel.com/group-name"] != "isolated.contract" {
 				t.Fatalf("%s must join the root release group", kind)
 			}
 			if len(contractObjectsOfKind(objects, "PersistentVolumeClaim")) != 0 {
@@ -302,8 +303,12 @@ func TestInstallBuildJobStaysOutsideScheduling(t *testing.T) {
 		}
 		job := jobs[0]
 		labels, _, err := unstructured.NestedStringMap(job.Object, "spec", "template", "metadata", "labels")
-		if err != nil || labels["w7.cc/job-source"] != "appgroup" || labels["w7panel.com/group-name"] != "contract" ||
-			job.GetLabels()["w7panel.com/group-name"] != "contract" ||
+		for _, key := range []string{"group", "w7.cc/group-name", "w7panel.com/group-name"} {
+			if labels[key] != "isolated.contract" || job.GetLabels()[key] != "isolated.contract" {
+				t.Errorf("%s: build Job and Pod must share the group label %s", mode, key)
+			}
+		}
+		if err != nil || labels["w7.cc/job-source"] != "appgroup" ||
 			job.GetAnnotations()["w7panel.com/group-name"] != "" || job.GetAnnotations()["w7panel.com/skip-appgroup-scheduling"] != "true" {
 			t.Fatalf("%s: invalid build metadata: %v %v %v %v", mode, job.GetLabels(), job.GetAnnotations(), labels, err)
 		}
@@ -313,5 +318,70 @@ func TestInstallBuildJobStaysOutsideScheduling(t *testing.T) {
 		if value, _, err := unstructured.NestedString(job.Object, "spec", "template", "metadata", "annotations", "w7panel.com/group-name"); err != nil || value != "" {
 			t.Fatalf("%s: unexpected build Pod scheduling annotation: %q, err %v", mode, value, err)
 		}
+	}
+}
+
+func TestGeneratedApplicationResourceGroups(t *testing.T) {
+	manifest := contractManifest()
+	manifest.Web.Url = "https://example.invalid/web.zip"
+	manifest.Bindings = []commonlogic.Bindings{{Name: "founder", LoadMode: "static_hosting", BackendConfig: commonlogic.BackendConfig{
+		Type: "internal", BackendUrl: manifest.Application.Identifie, BackendPort: 8080, FrontendProps: map[string]string{"group": "stale"},
+	}}}
+	manifest.Platform.ContainerV2s[0].Ports[0].HostPort = 30080
+	manifest.Platform.StartParams = []commonlogic.StartParams{{Name: "DOMAIN_URL", ValuesText: "%DOMAIN_URL%"}}
+	chart := packContractChart(t, manifest)
+	// Exercise the generated Site without fetching its remote sidecar.
+	manifest.Application.RegisterSite = true
+	if err := (&HelmPack{}).generateRegisterSiteJobTemplate(filepath.Join(chart, "templates"), manifest); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "app.tgz")
+	if err := function.ZipHelmChart(chart, archive); err != nil {
+		t.Fatal(err)
+	}
+	download, err := BuildDynamicHelmPackage(archive, WithResourceMetadataMigration(manifest, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]any{"DOMAIN_URL": "contract.example.test", "global": map[string]any{"panel": map[string]any{"userName": "demo"}}}
+	for _, tc := range []struct{ namespace, group string }{{"default", "contract"}, {"team", "team.contract"}} {
+		t.Run(tc.namespace, func(t *testing.T) {
+			objects := renderContractChart(t, download, values, "--namespace", tc.namespace)
+			for kind, count := range map[string]int{"Service": 2, "Ingress": 1, "Deployment": 1, "MicroApp": 1, "Site": 1} {
+				items := contractObjectsOfKind(objects, kind)
+				if len(items) != count {
+					t.Fatalf("%s count=%d, want %d", kind, len(items), count)
+				}
+				for _, item := range items {
+					labels := item.GetLabels()
+					if labels["w7panel.com/group-name"] != tc.group || labels["w7.cc/group-name"] != tc.group {
+						t.Errorf("%s %s: invalid labels %v", kind, item.GetName(), labels)
+					}
+					switch kind {
+					case "Ingress":
+						if labels["group"] != tc.group {
+							t.Error("legacy Ingress group mismatch")
+						}
+					case "Service":
+						if item.GetName() == "contract-contract-app" && item.GetAnnotations()["meta.helm.sh/release-name"] != "contract" {
+							t.Error("Helm release name changed")
+						}
+						if selector, _, _ := unstructured.NestedStringMap(item.Object, "spec", "selector"); len(selector) != 1 || selector["app"] != "contract-contract-app" {
+							t.Errorf("service selector changed: %v", selector)
+						}
+					case "MicroApp":
+						props, _, _ := unstructured.NestedStringMap(item.Object, "spec", "config-v2", "props", "roleConfig", "founder", "frontend_props")
+						if item.GetName() != "contract" || props["group"] != tc.group || props["url"] != "/panel-api/v1/microapp/contract/proxy" {
+							t.Errorf("MicroApp props=%v", props)
+						}
+					case "Site":
+						target, _, _ := unstructured.NestedStringMap(item.Object, "spec", "target")
+						if item.GetName() != "contract" || target["name"] != tc.group || target["namespace"] != tc.namespace {
+							t.Errorf("Site target=%v", target)
+						}
+					}
+				}
+			}
+		})
 	}
 }

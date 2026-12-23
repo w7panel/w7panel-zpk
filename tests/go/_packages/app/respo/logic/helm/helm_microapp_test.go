@@ -76,14 +76,20 @@ func TestWithMicroAppSubchartAddsIndependentChart(t *testing.T) {
 		`w7panel.com/version: "1.2.3"`,
 		`w7panel.com/manifest-type: "native"`,
 		`w7.cc/manifest-type: "native"`,
-		`w7panel.com/group-name: {{ $releaseName }}`,
-		`w7.cc/group-name: {{ $releaseName }}`,
+		`w7panel.com/group-name: {{ $group | quote }}`,
+		`w7.cc/group-name: {{ $group | quote }}`,
 		`title: "Demo App"`,
 		`w7panel.com/order: "7"`,
 	} {
 		if !strings.Contains(string(templateContent), expected) {
 			t.Fatalf("MicroApp template does not contain %q:\n%s", expected, templateContent)
 		}
+	}
+
+	// 独立市场子 Chart 不能依赖宿主的 _helpers.tpl。
+	apps := contractObjectsOfKind(renderContractChart(t, subchartDir, nil), "MicroApp")
+	if len(apps) != 1 || apps[0].GetLabels()["w7panel.com/group-name"] != "isolated.contract" {
+		t.Fatalf("independent MicroApp group: %v", apps)
 	}
 }
 

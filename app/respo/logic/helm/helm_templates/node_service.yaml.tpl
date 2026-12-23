@@ -5,6 +5,7 @@ metadata:
   name: {{ include "common.fullname" . }}-lb
   labels:
     {{- include "common.labels" . | nindent 4 }}
+    {{- include "w7panel.appGroupLabels" .Release | nindent 4 }}
 spec:
   type: {{ .Values.node_service.type }}
   selector:

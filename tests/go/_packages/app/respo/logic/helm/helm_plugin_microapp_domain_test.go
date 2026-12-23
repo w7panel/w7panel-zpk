@@ -83,6 +83,7 @@ func TestPluginMicroAppRendersTraditionModuleValues(t *testing.T) {
 
 	rendered, err := exec.Command(
 		"helm", "template", "traditional-release", chartDir,
+		"--namespace", "isolated",
 		"--set-string", "DOMAIN_URL=environment.example.test",
 		"--set-string", "PVC_NAME=environment-site-pvc",
 		"--set-string", "PHP_ENV_RELEASE_NAME=php-env-release",
@@ -95,6 +96,10 @@ func TestPluginMicroAppRendersTraditionModuleValues(t *testing.T) {
 	}
 	if !strings.Contains(string(rendered), `claimName: "environment-site-pvc"`) {
 		t.Fatalf("traditional jobs did not use the environment module PVC:\n%s", rendered)
+	}
+	if !strings.Contains(string(rendered), `w7panel.com/group-name: "isolated.traditional-release"`) ||
+		!strings.Contains(string(rendered), "isolated.php-env-release") {
+		t.Fatal("plugin Jobs must belong to the plugin group and target the host group for affinity")
 	}
 	if !strings.Contains(string(rendered), `mountPath: /www/wwwroot`) ||
 		!strings.Contains(string(rendered), `subPath: www/php-env-release/wwwroot`) {

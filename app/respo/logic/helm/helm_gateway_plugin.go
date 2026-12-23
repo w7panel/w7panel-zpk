@@ -120,6 +120,9 @@ func (hc *HelmPack) generateGatewayPluginValuesYaml(rootDir string, renderer gat
 }
 
 func (hc *HelmPack) generateGatewayPluginTemplate(rootDir string, renderer gatewayPluginRenderer) error {
+	if err := ensureAppGroupHelper(rootDir); err != nil {
+		return err
+	}
 	template, err := loadHelmTemplate(renderer.TemplateName())
 	if err != nil {
 		return err

@@ -22,7 +22,7 @@ metadata:
     w7panel.com/group-name: {{ $group | quote }}
     w7.cc/group-name: {{ $group | quote }}
     {{- if $runtimeConfig.selection }}
-    w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
+    addon.w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
     {{- end }}
     title: {{ .Values.app.title | quote }}
     w7panel.com/title: {{ .Values.app.title | quote }}
@@ -47,7 +47,7 @@ spec:
     metadata:
       {{- $podAnnotations := include "w7panel.podAnnotations" $rootCtx | fromYaml | default dict }}
       {{- if .Values.workload.traditionTool }}
-        {{- $_ := set $podAnnotations "w7panel.com/tradition-tool-restart-revision" (toString .Release.Revision) }}
+        {{- $_ := set $podAnnotations "app.w7panel.com/tradition-tool-restart-revision" (toString .Release.Revision) }}
       {{- end }}
       {{- with $rootCtx.Values.workload.rootfs }}
         {{- range $layer := . }}

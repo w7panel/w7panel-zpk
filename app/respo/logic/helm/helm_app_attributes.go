@@ -9,15 +9,17 @@ import (
 	"slices"
 	"strings"
 
+	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
 	"github.com/w7panel/w7panel-zpk/common/logic"
 	"go.yaml.in/yaml/v3"
 )
 
 func appGroupOnlyAnnotation(key string) bool {
+	if strings.HasPrefix(key, formulalogic.AddonPrefix) {
+		return true
+	}
 	switch key {
-	case "w7panel.com/app-attribute", "w7.cc/core-app", "w7.cc/deny-delete", "w7.cc/official-app",
-		"w7panel.com/core-app", "w7panel.com/deny-delete", "w7panel.com/official-app",
-		"w7.cc/parent", "w7panel.com/parent":
+	case "w7.cc/core-app", "w7.cc/deny-delete", "w7.cc/official-app", "w7.cc/parent":
 		return true
 	}
 	return false
@@ -60,7 +62,7 @@ func WithResourceMetadataMigration(root logic.Manifest, manifests []*logic.Manif
 		cacheValue := struct {
 			Kind    string
 			Targets map[string]annotationTarget
-		}{"resource-metadata-v13", targets}
+		}{"resource-metadata-v16", targets}
 		return options.addTransform(cacheValue, func(chartDir string) error {
 			for path, target := range targets {
 				values := filepath.Join(chartDir, path)
@@ -138,21 +140,7 @@ func migrateChartAnnotations(path string, target annotationTarget) error {
 	changed := false
 	for _, key := range []string{"annotations", "podAnnotations"} {
 		annotations := mappingField(root, key)
-		changed = syncRootCAKeys(annotations) || changed
-		if target.Custom {
-			continue
-		}
-		changed = moveKeys(annotations, "nginx-gateway", "nginx_vhost_template", "tradition-tool-restart-revision", "image_language", "image_version", "image_template", "system_image_category") || changed
-		if annotations == nil || annotations.Kind != yaml.MappingNode {
-			continue
-		}
-		for j := len(annotations.Content) - 2; j >= 0; j -= 2 {
-			name := annotations.Content[j].Value
-			if appGroupOnlyAnnotation(name) {
-				annotations.Content = slices.Delete(annotations.Content, j, j+2)
-				changed = true
-			}
-		}
+		changed = migratePodAnnotations(annotations, key == "annotations", target.Custom) || changed
 	}
 	if !target.Custom {
 		changed = migrateAffinity(mappingField(mappingField(root, "affinity"), "podAffinity")) || changed
@@ -161,8 +149,11 @@ func migrateChartAnnotations(path string, target annotationTarget) error {
 			changed = migrateAffinity(mappingField(mappingField(job, key), "podAffinity")) || changed
 		}
 		if ingress := mappingField(root, "ingress"); ingress != nil && ingress.Kind == yaml.MappingNode {
+			keys := []string{"deny-delete", "require-https", "ssl-redirect", "ingress-backends"}
 			for j := 1; j < len(ingress.Content); j += 2 {
-				changed = moveKeys(mappingField(ingress.Content[j], "annotations"), "deny-delete", "require-https", "ssl-redirect") || changed
+				annotations := mappingField(ingress.Content[j], "annotations")
+				changed = renameKeys(annotations, "w7panel.com/", formulalogic.AddonPrefix, "tls-route") || changed
+				changed = renameKeys(annotations, "w7.cc/", formulalogic.AddonPrefix, keys...) || changed
 			}
 		}
 	}
@@ -183,41 +174,42 @@ func mappingField(node *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// Keep old and new panels in agreement, including explicit false values.
-func syncRootCAKeys(node *yaml.Node) bool {
-	const current, legacy = "w7panel.com/inject-root-ca", "w7.cc/inject-root-ca"
-	value, other := mappingField(node, current), mappingField(node, legacy)
-	missing := legacy
-	if value == nil {
-		value, other, missing = other, nil, current
-	}
-	if value == nil {
+// Convert aliases in place without parsing templated values. Custom Chart
+// values belong to the author, except for the managed site CA.
+func migratePodAnnotations(node *yaml.Node, application, custom bool) bool {
+	if node == nil || node.Kind != yaml.MappingNode {
 		return false
 	}
-	if other != nil {
-		if other.Value == value.Value && other.Tag == value.Tag {
-			return false
-		}
-		*other = *value
-	} else {
-		copyValue := *value
-		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: missing}, &copyValue)
+	keys := []string{"inject-root-ca"}
+	if !custom {
+		keys = formulalogic.PodSettings
 	}
-	return true
+	changed := renameKeys(node, "w7.cc/", formulalogic.AppPrefix, keys...)
+	if custom {
+		return changed
+	}
+	for i := len(node.Content) - 2; i >= 0; i -= 2 {
+		key := node.Content[i].Value
+		if (application && !formulalogic.IsPodAnnotation(key)) || appGroupOnlyAnnotation(key) {
+			node.Content = slices.Delete(node.Content, i, i+2)
+			changed = true
+		}
+	}
+	return changed
 }
 
 // Rename mapping keys without converting scalar values or rewriting unrelated fields.
-func moveKeys(node *yaml.Node, names ...string) bool {
+func renameKeys(node *yaml.Node, from, to string, names ...string) bool {
 	if node == nil || node.Kind != yaml.MappingNode {
 		return false
 	}
 	changed := false
 	for i := len(node.Content) - 2; i >= 0; i -= 2 {
-		name, old := strings.CutPrefix(node.Content[i].Value, "w7.cc/")
+		name, old := strings.CutPrefix(node.Content[i].Value, from)
 		if !old || !slices.Contains(names, name) {
 			continue
 		}
-		next := "w7panel.com/" + name
+		next := to + name
 		if mappingField(node, next) != nil {
 			node.Content = slices.Delete(node.Content, i, i+2)
 		} else {
@@ -241,7 +233,7 @@ func migrateSidecarChart(dir string) error {
 	if len(doc.Content) == 0 {
 		return errors.New("empty Sidecar Chart.yaml")
 	}
-	if !moveKeys(mappingField(doc.Content[0], "annotations"), "sidecar-pod-annotations-template", "sidecar-job-container-template", "sidecar-host-aliases-template", "sidecar-volumes-template", "sidecar-init-template", "sidecar-container-template", "sidecar-resources-template") {
+	if !renameKeys(mappingField(doc.Content[0], "annotations"), "w7.cc/", "w7panel.com/", "sidecar-pod-annotations-template", "sidecar-job-container-template", "sidecar-host-aliases-template", "sidecar-volumes-template", "sidecar-init-template", "sidecar-container-template", "sidecar-resources-template") {
 		return nil
 	}
 	return writeMetadataYAML(path, &doc)
@@ -351,7 +343,11 @@ func migrateResourceTemplate(dir, file, id string) error {
 			line = generatedLookups.Replace(line)
 		} else if m := generatedKey.FindStringSubmatch(line); m != nil {
 			indent, suffix, value := m[1], m[2], line[len(m[0]):]
-			current := indent + "w7panel.com/" + suffix + ":"
+			prefix := "w7panel.com/"
+			if m[3] != "" {
+				prefix, suffix = formulalogic.AddonPrefix, m[3]
+			}
+			current := indent + prefix + suffix + ":"
 			// Prefer the new key even when a stale legacy value appears first.
 			if seen[current] || (m[0] != current && strings.Contains("\n"+text, "\n"+current)) {
 				continue
@@ -382,13 +378,20 @@ func migrateResourceTemplate(dir, file, id string) error {
 	return os.WriteFile(path, []byte(updated), 0600)
 }
 
-var generatedKey = regexp.MustCompile(`^((?:    ){0,2})(?:w7[.]cc(?:[.]app)?|w7panel[.]com)/(group-name|identifie|title|version|order|presentation-key|manifest-type|presentation-mode|custom-hook|plugin-support-global|plugin-support-rule|tradition-runtime-config|storage-owner):`)
+var generatedKey = regexp.MustCompile(
+	`^((?:    ){0,2})(?:` +
+		`(?:w7[.]cc(?:[.]app)?|w7panel[.]com)/(group-name|job-source|job-source-name|job-source-title|identifie|title|version|order|storage-owner)|` +
+		`(?:w7[.]cc|addon[.]w7panel[.]com)/(presentation-key|manifest-type|presentation-mode|custom-hook|plugin-support-global|plugin-support-rule|tradition-runtime-config)):`,
+)
 
 var generatedLookups = strings.NewReplacer(
+	`"w7.cc/tradition-tool-restart-revision"`, `"app.w7panel.com/tradition-tool-restart-revision"`,
 	`"w7.cc/group-name"`, `"w7panel.com/group-name"`,
-	`"w7.cc/ingress-backends`, `"w7panel.com/ingress-backends`,
-	`"w7.cc/tradition-runtime-config"`, `"w7panel.com/tradition-runtime-config"`,
-	`"w7.cc/require-https"`, `"w7panel.com/require-https"`,
+	`"w7.cc/ingress-backends must`, `"addon.w7panel.com/ingress-backends must`,
+	`"w7.cc/ingress-backends"`, `"addon.w7panel.com/ingress-backends"`,
+	`"w7.cc/tradition-runtime-config"`, `"addon.w7panel.com/tradition-runtime-config"`,
+	`"w7.cc/require-https"`, `"addon.w7panel.com/require-https"`,
+	`"w7panel.com/tls-route"`, `"addon.w7panel.com/tls-route"`,
 	`"w7.cc/storage-owner"`, `"w7panel.com/storage-owner"`,
 	`"w7.cc/sidecar-`, `"w7panel.com/sidecar-`,
 )

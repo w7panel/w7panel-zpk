@@ -47,7 +47,7 @@ func prepareOCIManifests(files map[string]string, formula *Formula) error {
 	for name, content := range files {
 		var root *Formula
 		if name == "manifest.yaml" && formula.Setting != nil && formula.Setting.BaseInfo != nil {
-			root = formula
+			root = &Formula{Setting: formula.Setting}
 		}
 		var raw logic.Manifest
 		if err := yaml.Unmarshal([]byte(content), &raw); err != nil {

@@ -1,5 +1,16 @@
 # 测试入口与目录约定
 
+## AppGroup 与 Pod 注解回归
+
+在项目根目录运行以下命令，检查安装响应、旧包下载副本、生成型主子 Chart、注册站点和编辑器。安装 Helm 3 后运行模板用例。检查 `addon.w7panel.com/` 扩展不进入 Pod，`app.w7panel.com/` 运行配置能进入模板，新键显式关闭优先于旧值。验证读取 manifest 与动态下载已有 Chart 时从历史键直接转换，编辑器只读最终键，`app-attribute` 不参与开关判断。
+
+基础信息用例验证制品级设置优先于版本注解，读取和再次应用基础信息时复用已转换的键，OCI 归档不改写原制品设置。
+
+```sh
+LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/formula ./app/respo/logic/helm ./app/respo/http/controller -run 'BaseInfo|PlatformRuntime|Annotation|Attributes|DynamicPackage|RegisteredSite|Sidecar|Reboot|TraditionSite|ShellJob|BuildImage' -count=1
+(cd ui && LOCAL_MOCK=true node --test tests/app-attributes.test.cjs)
+```
+
 所有命令从仓库根目录执行，要求 Python 3、Go 1.25 和 Node.js 20 或更新版本。涉及模板渲染时安装 Helm 3；缺少 Helm 会使部分用例跳过。
 
 ## 目录归属

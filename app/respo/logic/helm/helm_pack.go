@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -253,15 +254,14 @@ func (hc *HelmPack) PackToHelm() error {
 
 func withRegisterSite(manifest logic2.Manifest, enabled bool) logic2.Manifest {
 	manifest.Application.RegisterSite = enabled && manifest.Application.Type != logic2.GatewayPluginApp
-	annotations := make(map[string]interface{}, len(manifest.Application.Annotation)+1)
-	for key, value := range manifest.Application.Annotation {
-		annotations[key] = value
-	}
-	delete(annotations, "w7.cc/inject-root-ca")
+	annotations := maps.Clone(manifest.Application.Annotation)
 	if manifest.Application.RegisterSite {
-		annotations["w7panel.com/inject-root-ca"] = "true"
+		if annotations == nil {
+			annotations = make(map[string]interface{})
+		}
+		annotations[formulalogic.AppPrefix+"inject-root-ca"] = "true"
 	} else {
-		delete(annotations, "w7panel.com/inject-root-ca")
+		delete(annotations, formulalogic.AppPrefix+"inject-root-ca")
 	}
 	manifest.Application.Annotation = annotations
 	return manifest
@@ -908,8 +908,7 @@ func renderHelmValuesPlaceholdersMap(values map[string]string) map[string]string
 func renderHelmValuesPlaceholdersInAnnotations(values map[string]interface{}) map[string]interface{} {
 	rendered := make(map[string]interface{}, len(values))
 	for key, value := range values {
-		// Application flags belong to AppGroup, not workload or Job Pods.
-		if appGroupOnlyAnnotation(key) {
+		if !formulalogic.IsPodAnnotation(key) {
 			continue
 		}
 		if stringValue, ok := value.(string); ok {
@@ -917,11 +916,6 @@ func renderHelmValuesPlaceholdersInAnnotations(values map[string]interface{}) ma
 			continue
 		}
 		rendered[key] = value
-	}
-	if value, ok := rendered["w7panel.com/inject-root-ca"]; ok {
-		rendered["w7.cc/inject-root-ca"] = value
-	} else if value, ok := rendered["w7.cc/inject-root-ca"]; ok {
-		rendered["w7panel.com/inject-root-ca"] = value
 	}
 	return rendered
 }
@@ -1024,8 +1018,8 @@ func writeMicroAppTemplate(rootDir string, application logic2.Application, isSub
 	presentationLabel := ""
 	presentationAnnotation := ""
 	if presentation.Key != "" {
-		presentationLabel = fmt.Sprintf("    w7panel.com/presentation-key: %s", strconv.Quote(presentation.Key))
-		presentationAnnotation = fmt.Sprintf("    w7panel.com/presentation-mode: %s", strconv.Quote(presentation.Mode))
+		presentationLabel = fmt.Sprintf("    addon.w7panel.com/presentation-key: %s", strconv.Quote(presentation.Key))
+		presentationAnnotation = fmt.Sprintf("    addon.w7panel.com/presentation-mode: %s", strconv.Quote(presentation.Mode))
 	}
 	microAppTemplate = renderHelmTemplatePlaceholders(microAppTemplate, map[string]string{
 		"__APPLICATION_TYPE__":        application.Type,
@@ -1362,47 +1356,35 @@ func (hc *HelmPack) getIngressValues(platform logic2.Platform, application logic
 			// 添加重写规则
 			hc.addIngressRewriteAnnotations(ingressAnnotations, route)
 
-			if route.Backend.Strategy != nil {
-				for key, val := range route.Backend.Strategy {
-					ingressAnnotations[key] = val
-				}
-				for _, name := range []string{"deny-delete", "require-https", "ssl-redirect"} {
-					if v, ok := ingressAnnotations["w7.cc/"+name]; ok {
-						if _, exists := ingressAnnotations["w7panel.com/"+name]; !exists {
-							ingressAnnotations["w7panel.com/"+name] = v
-						}
-						delete(ingressAnnotations, "w7.cc/"+name)
-					}
-				}
-			}
+			maps.Copy(ingressAnnotations, route.Backend.Strategy)
 			if ingress.DomainParam != "" {
 				required := ingressIndex == 0
 				if ingress.Required != nil {
 					required = *ingress.Required
 				}
-				ingressAnnotations["w7panel.com/deny-delete"] = strconv.FormatBool(required)
-				ingressAnnotations["w7panel.com/require-https"] = strconv.FormatBool(ingress.AutoSSL)
+				ingressAnnotations["addon.w7panel.com/deny-delete"] = strconv.FormatBool(required)
+				ingressAnnotations["addon.w7panel.com/require-https"] = strconv.FormatBool(ingress.AutoSSL)
 			}
 			if autoSSL && !ingress.SSLPassthrough {
-				redirect := ingressAnnotations["w7panel.com/ssl-redirect"]
+				redirect := ingressAnnotations["addon.w7panel.com/ssl-redirect"]
 				if redirect == nil {
 					redirect = ingressAnnotations["higress.io/ssl-redirect"]
 				}
 				if redirect == nil || ingress.AutoSSL {
 					redirect = "true"
 				}
-				ingressAnnotations["w7panel.com/ssl-redirect"] = fmt.Sprint(redirect)
+				ingressAnnotations["addon.w7panel.com/ssl-redirect"] = fmt.Sprint(redirect)
 				ingressAnnotations["higress.io/ssl-redirect"] = fmt.Sprint(redirect)
 			}
 
 			if ingress.SSLPassthrough {
-				ingressAnnotations["w7panel.com/tls-route"] = "passthrough"
-				ingressAnnotations["w7panel.com/require-https"] = "false"
-				for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "w7panel.com/ssl-redirect", "higress.io/ssl-redirect"} {
+				ingressAnnotations["addon.w7panel.com/tls-route"] = "passthrough"
+				ingressAnnotations["addon.w7panel.com/require-https"] = "false"
+				for _, key := range []string{"cert-manager.io/cluster-issuer", "cert-manager.io/issuer", "cert-manager.io/renew-before", "w7.cc/dns-profile", "w7.cc/dns-grant", "addon.w7panel.com/ssl-redirect", "higress.io/ssl-redirect"} {
 					delete(ingressAnnotations, key)
 				}
 			} else {
-				ingressAnnotations["w7panel.com/tls-route"] = "termination"
+				ingressAnnotations["addon.w7panel.com/tls-route"] = "termination"
 			}
 
 			hc.IngressNames[serviceKey] = parent

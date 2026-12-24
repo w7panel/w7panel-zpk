@@ -308,7 +308,7 @@ func TestInstallBuildJobStaysOutsideScheduling(t *testing.T) {
 				t.Errorf("%s: build Job and Pod must share the group label %s", mode, key)
 			}
 		}
-		if err != nil || labels["w7.cc/job-source"] != "appgroup" ||
+		if err != nil || labels["w7panel.com/job-source"] != "appgroup" ||
 			job.GetAnnotations()["w7panel.com/group-name"] != "" || job.GetAnnotations()["w7panel.com/skip-appgroup-scheduling"] != "true" {
 			t.Fatalf("%s: invalid build metadata: %v %v %v %v", mode, job.GetLabels(), job.GetAnnotations(), labels, err)
 		}

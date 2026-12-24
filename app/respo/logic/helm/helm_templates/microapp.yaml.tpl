@@ -38,7 +38,7 @@ metadata:
     {{- end }}
 __PRESENTATION_LABEL__
   annotations:
-    w7panel.com/manifest-type: "__MANIFEST_TYPE__"
+    addon.w7panel.com/manifest-type: "__MANIFEST_TYPE__"
     w7.cc/manifest-type: "__MANIFEST_TYPE__"
 __PRESENTATION_ANNOTATION__
 spec:

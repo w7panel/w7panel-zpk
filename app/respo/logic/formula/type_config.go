@@ -15,20 +15,11 @@ const sysboxRootFSKey = "sysbox/rootfs-rw-layer"
 // Only keys owned by the editor are reserved. In particular, an arbitrary
 // plugin-* or image_* key supplied by the user is not a built-in setting.
 func typeAnnotation(key string) bool {
-	if key == sysboxRootFSKey {
-		return true
-	}
-	name, ok := strings.CutPrefix(key, "w7panel.com/")
-	if !ok {
-		name, ok = strings.CutPrefix(key, "w7.cc/")
-	}
-	if !ok {
-		return false
-	}
-	switch name {
-	case "image_language", "image_template", "image_version", "system_image_category",
-		"nginx_vhost_template", "nginx-gateway", "system-reboot-restore", "tradition-tool-restart-revision",
-		"plugin-enabled", "plugin-support-global", "plugin-support-rule", "plugin-microapp":
+	switch key {
+	case sysboxRootFSKey, AppPrefix + "system-reboot-restore", AppPrefix + "tradition-tool-restart-revision",
+		"w7panel.com/image_language", "w7panel.com/image_template", "w7panel.com/image_version", "w7panel.com/system_image_category",
+		"w7panel.com/nginx_vhost_template", "w7panel.com/nginx-gateway",
+		"w7.cc/plugin-enabled", "w7.cc/plugin-support-global", "w7.cc/plugin-support-rule", "w7.cc/plugin-microapp":
 		return true
 	}
 	return false
@@ -42,13 +33,10 @@ func supportsTypeConfig(kind string) bool {
 	return false
 }
 
-func sharedAnnotations(kind string, source map[string]interface{}) map[string]interface{} {
-	if !supportsTypeConfig(kind) {
-		return source
+func removeTypeAnnotations(kind string, annotations map[string]interface{}) {
+	if supportsTypeConfig(kind) {
+		maps.DeleteFunc(annotations, func(key string, _ interface{}) bool { return typeAnnotation(key) })
 	}
-	out := maps.Clone(source)
-	maps.DeleteFunc(out, func(key string, _ interface{}) bool { return typeAnnotation(key) })
-	return out
 }
 
 func hasTraditionRuntime(t *logic.Tradition) bool {
@@ -61,14 +49,23 @@ func hasTraditionRuntime(t *logic.Tradition) bool {
 func loadManifest(m logic.Manifest, root *Formula) (*logic.Manifest, error) {
 	kind := m.Application.Type
 	legacy := NormalizeArtifactAnnotations(m.Application.Annotation)
+	m.Platform.Ingress = normalizeIngressStrategies(m.Platform.Ingress)
 	if root != nil && root.Setting != nil && root.Setting.BaseInfo != nil {
+		// Keep the normalized settings on this formula without changing the source record.
+		setting := *root.Setting
+		base := *setting.BaseInfo
+		base.Annotation = NormalizeArtifactAnnotations(base.Annotation)
+		setting.BaseInfo = &base
+		root.Setting = &setting
 		if legacy == nil {
 			legacy = map[string]interface{}{}
 		}
-		maps.Copy(legacy, NormalizeArtifactAnnotations(root.Setting.BaseInfo.Annotation))
+		maps.Copy(legacy, base.Annotation)
 		root.ApplyBaseInfo(&m)
 	} else {
-		m.Application.Annotation = sharedAnnotations(kind, m.Application.Annotation)
+		m.Application.Annotation = legacy
+		// Type conversion below still needs the original fields.
+		defer removeTypeAnnotations(kind, legacy)
 	}
 	p := &m.Platform
 	switch kind {

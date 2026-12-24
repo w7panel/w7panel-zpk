@@ -1,11 +1,45 @@
 package formula
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/w7panel/w7panel-zpk/common/accessor"
 	logic2 "github.com/w7panel/w7panel-zpk/common/logic"
 )
+
+func TestLoadedBaseInfoAnnotations(t *testing.T) {
+	source := map[string]any{
+		"w7.cc/parent": "suite", "w7.cc/image_language": "php",
+		"w7.cc/inject-root-ca": "true", yamlCopyAnnotationKey: "rules",
+	}
+	stored := &accessor.FormulaSettingOption{BaseInfo: &accessor.FormulaBaseInfoOption{Annotation: source}}
+	f := Formula{Setting: stored}
+	m, err := loadManifest(logic2.Manifest{Application: logic2.Application{
+		Type: logic2.TraditionApp, Annotation: map[string]any{"w7.cc/image_language": "java", "version-only": "value"},
+	}}, &f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Manifest = m
+	if m.Platform.Tradition == nil || m.Platform.Tradition.ImageLanguage != "php" {
+		t.Fatalf("lost BaseInfo type configuration: %#v", m.Platform.Tradition)
+	}
+	want := map[string]any{AddonPrefix + "parent": "suite"}
+	info := f.GetBaseInfo()
+	if !maps.Equal(m.Application.Annotation, want) || !maps.Equal(info.Annotation, want) {
+		t.Fatalf("manifest=%v settings=%v", m.Application.Annotation, info.Annotation)
+	}
+	info.Annotation[AddonPrefix+"parent"] = "edited"
+	delete(m.Application.Annotation, AddonPrefix+"parent")
+	f.ApplyBaseInfo(m)
+	if !maps.Equal(m.Application.Annotation, want) || f.Setting.BaseInfo.Annotation[AddonPrefix+"parent"] != "suite" {
+		t.Fatal("applying BaseInfo must reuse the loaded settings and isolate output changes")
+	}
+	if stored.BaseInfo.Annotation["w7.cc/parent"] != "suite" || source["w7.cc/inject-root-ca"] != "true" || len(source) != 4 {
+		t.Fatalf("source settings changed: %v", stored.BaseInfo.Annotation)
+	}
+}
 
 func TestFormulaApplyBaseInfo(t *testing.T) {
 	formula := &Formula{Setting: &accessor.FormulaSettingOption{

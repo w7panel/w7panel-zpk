@@ -21,11 +21,11 @@ const (
 // ZPK 仅输出展示元数据，具体菜单归组和入口选择由面板实现。
 // Key 和 Mode 都为空时，不输出展示元数据，沿用面板默认行为。
 type MicroAppPresentation struct {
-	// Key 写入 w7panel.com/presentation-key label，作为菜单展示分组标识；
+	// Key 写入 addon.w7panel.com/presentation-key label，作为菜单展示分组标识；
 	// 不替代 MicroApp 的 name 或依赖关系。
 	Key string `json:"key"`
 
-	// Mode 写入 w7panel.com/presentation-mode annotation：
+	// Mode 写入 addon.w7panel.com/presentation-mode annotation：
 	// singleton 表示组内只显示一个入口，multiple 表示全部显示。
 	Mode string `json:"mode"`
 }

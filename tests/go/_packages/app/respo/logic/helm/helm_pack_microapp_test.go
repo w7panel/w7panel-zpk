@@ -29,6 +29,7 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 	}
 
 	for _, manifest := range []*commonlogic.Manifest{&parent, child} {
+		manifest.Application.Type = "native"
 		manifest.Bindings = []commonlogic.Bindings{{
 			Name: "founder", LoadMode: "static_hosting",
 			BackendConfig: commonlogic.BackendConfig{Type: "internal", BackendUrl: manifest.Application.Identifie, BackendPort: 8080},
@@ -98,9 +99,10 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 		if microApp.Metadata.Labels["w7panel.com/group-name"] != "parent-instance" || microApp.Metadata.Labels["w7.cc/group-name"] != "parent-instance" {
 			t.Fatalf("MicroApp does not retain the parent release group label:\n%s", document)
 		}
-		current, ok := microApp.Metadata.Annotations["w7panel.com/manifest-type"]
-		legacy, oldOK := microApp.Metadata.Annotations["w7.cc/manifest-type"]
-		if !ok || !oldOK || legacy != current {
+		current, ok := microApp.Metadata.Annotations["addon.w7panel.com/manifest-type"]
+		legacy := microApp.Metadata.Annotations["w7.cc/manifest-type"]
+		_, panelOK := microApp.Metadata.Annotations["w7panel.com/manifest-type"]
+		if !ok || current != "native" || legacy != current || panelOK {
 			t.Fatalf("inconsistent MicroApp type: %v", microApp.Metadata.Annotations)
 		}
 	}

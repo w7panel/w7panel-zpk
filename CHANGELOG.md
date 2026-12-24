@@ -234,3 +234,13 @@
 - 2026-12-23 生成型 Chart 的工作负载和脚本 Job 在非默认空间使用完整 AppGroup 名，同步 Pod 标签、脚本与共享存储的亲和条件。手动脚本参加组调度，生命周期 Hook 继续跳过调度。LOCAL_MOCK 下 Go 构建和 25 项定向测试通过。使用新旧模板对照验证了 default 和 team 的打包、动态下载与 Helm 渲染。Helm 全包仍有 TestHelmConfigOverridesRejectInvalidInputWithoutWriting 的 4 个原有子用例失败。未部署。
 
 - 2026-12-23 ZPK 生成的 Service、负载均衡 Service、Ingress、构建 Job 及 Pod、MicroApp、WasmPlugin 和 Site 统一使用根发布的完整 AppGroup 名。同步微应用前端参数和站点引用。独立微应用子 Chart 自带分组模板并更新动态包缓存版本。保留原发布名、资源名、选择器和存储路径。LOCAL_MOCK 下 Go 构建与 80 项定向回归通过，Helm 全包 128 项通过，TestHelmConfigOverridesRejectInvalidInputWithoutWriting 仍有 4 个原有子用例失败。未部署。
+
+- 2026-12-23 编辑器、安装响应、生成型 Chart 和历史包下载副本区分 addon.w7panel.com/ 扩展与 app.w7panel.com/ 运行配置。保留 Helm 恢复需要的应用属性，防止 Pod 模板通过覆盖值或 Sidecar 引入应用属性和分组控制。LOCAL_MOCK 下两端构建、前端 lint、3 项编辑器测试和 Helm 渲染回归通过。排除原版本也失败的 TestHelmConfigOverridesRejectInvalidInputWithoutWriting 后，3 个 Go 包通过。控制器测试曾出现异步读取 OCI 图标时数据库为空，单包重跑和最后一轮均通过。未部署。
+
+- 2026-12-23 从改名前的原始键直接转换到最终键。转换集中在读取 manifest 和已有 Helm 包动态下载，安装响应只格式化独立开关。新模板和编辑器使用最终键，保留原有分组、Pod 标识和 MicroApp 类型双写。生成 Chart.yaml 时不复制应用扩展。LOCAL_MOCK 下两端构建、编辑器 lint 与 3 项测试、9 个原始模板的重复转换检查通过。排除基线失败的 TestHelmConfigOverridesRejectInvalidInputWithoutWriting 后，3 个 Go 包通过。未部署。
+
+- 2026-12-24 读取 manifest 时，版本与制品级基础信息的注解各转换一次。GetBaseInfo 和 ApplyBaseInfo 复用转换结果，保留制品级设置优先级，归档不改写原设置。LOCAL_MOCK 下 Go 构建、Formula 和 Controller 全包测试及 Helm 注解与打包专项通过。市场商品可见性测试 TestPublishedGoodsVisibilityFollowsPrice 仍失败，原版也可复现。未部署。
+
+- 2026-12-24 同步 README 的面板迁移说明，网关插件随升级自动处理，业务 Pod 模板保持原样。已对照面板脚本帮助和离线回归核对迁移选项，未修改制品代码。
+
+- 2026-12-24 README 说明节点驱逐页面兼容旧 Pod 删除保护，删除已取消的存量标签和 PVC 批量迁移指引。已核对面板迁移脚本和前端回归，未改制品代码。

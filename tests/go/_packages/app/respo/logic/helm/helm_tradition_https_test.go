@@ -43,10 +43,10 @@ func TestTraditionDomainGroupAutoSSLProducesTLS(t *testing.T) {
 				t.Fatalf("TLS = %#v, autoSSL = %v", tls, ssl)
 			}
 			annotations := ingress.GetAnnotations()
-			if ssl && (annotations["w7panel.com/require-https"] != "true" || annotations["w7panel.com/ssl-redirect"] != "true") {
+			if ssl && (annotations["addon.w7panel.com/require-https"] != "true" || annotations["addon.w7panel.com/ssl-redirect"] != "true") {
 				t.Fatalf("SSL requirements missing: %#v", annotations)
 			}
-			if !ssl && annotations["w7panel.com/require-https"] == "true" {
+			if !ssl && annotations["addon.w7panel.com/require-https"] == "true" {
 				t.Fatal("HTTP unexpectedly requires SSL")
 			}
 		})

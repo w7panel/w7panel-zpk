@@ -23,8 +23,7 @@ spec:
   template:
     metadata:
       {{- $podAnnotations := deepCopy (.Values.podAnnotations | default dict) }}
-      {{- $_ := set $podAnnotations "w7panel.com/inject-root-ca" "false" }}
-      {{- $_ := set $podAnnotations "w7.cc/inject-root-ca" "false" }}
+      {{- $_ := set $podAnnotations "app.w7panel.com/inject-root-ca" "false" }}
       {{- $_ := set $podAnnotations "zpk.w7.cc/registry-jwt-rotate-nonce" (default "" .Values.global.registryJwt.rotateNonce) }}
       annotations:
         {{- toYaml $podAnnotations | nindent 8 }}

@@ -49,7 +49,7 @@ func TestResourceSellerMenuPreservesExistingMenusAndHasFixedSource(t *testing.T)
 	}
 	var found bool
 	for _, app := range apps {
-		if app.GetLabels()["w7panel.com/presentation-key"] != resourceSellerChartName {
+		if app.GetLabels()["addon.w7panel.com/presentation-key"] != resourceSellerChartName {
 			continue
 		}
 		found = true
@@ -158,7 +158,7 @@ func TestLibraryChartSkipsDynamicMenusWhenEmbedded(t *testing.T) {
 	apps := contractObjectsOfKind(renderContractChart(t, build(host, "contract-app"), nil), "MicroApp")
 	counts := map[string]int{}
 	for _, app := range apps {
-		counts[app.GetLabels()["w7panel.com/presentation-key"]]++
+		counts[app.GetLabels()["addon.w7panel.com/presentation-key"]]++
 	}
 	if len(apps) != 2 || counts[resourceSellerChartName] != 1 || counts["zpk-market"] != 1 {
 		t.Fatalf("expected one of each menu on the host, got %v", counts)

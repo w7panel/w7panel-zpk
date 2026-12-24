@@ -12,7 +12,7 @@ metadata:
     group: {{ $group | quote }}
     w7panel.com/group-name: {{ $group | quote }}
     w7.cc/group-name: {{ $group | quote }}
-    w7.cc/job-source: appgroup
+    w7panel.com/job-source: appgroup
   annotations:
     w7panel.com/title: {{ $job.title | default $job.name | quote }}
   {{- if ne $job.type "custom" }}
@@ -22,7 +22,7 @@ metadata:
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
   {{- else }}
     w7panel.com/group-name: {{ $group | quote }}
-    w7panel.com/custom-hook: 'true'
+    addon.w7panel.com/custom-hook: 'true'
     {{- end }}
 spec:
   suspend: {{ eq $job.type "custom" }}
@@ -34,7 +34,7 @@ spec:
         group: {{ $group | quote }}
         w7panel.com/group-name: {{ $group | quote }}
         w7.cc/group-name: {{ $group | quote }}
-        w7.cc/job-source: appgroup
+        w7panel.com/job-source: appgroup
       {{- $podAnnotations := include "w7panel.jobPodAnnotations" $root | fromYaml | default dict }}
       {{- $_ := unset $podAnnotations "w7panel.com/group-name" }}
       {{- if ne $job.type "custom" }}

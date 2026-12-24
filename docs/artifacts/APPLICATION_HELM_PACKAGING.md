@@ -143,10 +143,33 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 - `clusterPrivileges`：生成型根 Chart 的 ServiceAccount 使用 `w7panel.com/restrict-resources: "true"` 标签，去掉 founder 注解。根 Chart 同时生成命名空间级 Role、RoleBinding 和 service-account-token Secret，子应用默认沿用根账号及权限；未开启时沿用 `default`，sidecar 仅追加所需读取权限。用户 Helm Chart 自己管理账号和权限。
 - `registerSite`：根 Chart 追加 `Site` CR，同时自动引入 `w7panel-cloudnoauth` sidecar Chart。
 - `annotation`：保存通用属性和自定义注解。类型配置随版本保存在 `platform`，应用组专属属性不进入 Pod。
-- 制品编辑器在 `application.annotation` 中分开写入 `w7panel.com/core-app`、`w7panel.com/deny-delete` 和 `w7panel.com/official-app`，仅启用时保存字符串 `"true"`。面板将三项写为 AppGroup Label，并将 `application.type` 写入 `w7panel.com/addon-type` 标签。`w7panel.com/app-attribute` 仅保存其他扩展属性的 JSON 字符串数组，空数组省略。ZPK 在普通安装和升级响应中转换旧制品的功能开关和父组键。普通面板和子面板升级时自动执行一次 AppGroup 元数据迁移，面板只从 `w7panel.com/addon-type` 标签读取应用类型。生成工作负载与 Job 时过滤这些应用属性，避免把它们写入 Pod。Ingress 删除保护使用独立的 w7panel.com/deny-delete 注解。先升级面板前后端，再启用新版制品编辑器。
-- 传统应用、系统镜像、轻云桌面、网关插件和应用插件在读取 manifest 时移除类型专属注解。普通 info、完整导入、制品列表和设置接口只保留通用注解。过滤范围包括镜像语言、模板、版本、分类、Nginx 配置、系统层恢复、工具重启版本、`sysbox/rootfs-rw-layer` 和 `plugin-enabled`、`plugin-support-global`、`plugin-support-rule`、`plugin-microapp`。同时识别 `w7.cc/` 和 `w7panel.com/`，保留其他自定义键。已安装 AppGroup 上的历史键是否清理由面板升级合并规则决定。
-- 旧制品安装与升级由 `InstallAnnotations` 转换响应副本，旧 `w7.cc/parent` 同步转为 `w7panel.com/parent`。完整导入保留转换后的类型配置以及完整容器数据。读取时不会改写磁盘上的版本文件。更新面板后再更新 ZPK，旧面板不能识别新版卸载保护标签。
-- `WithResourceMetadataMigration` 与市场、资源售卖菜单共用 `dynamicHelmPackageOptions`。临时目录按 `app.identify` 核对主 Chart 和 `charts/<identifie>/` 下的子 Chart。转换平台管理的 Ingress、PVC 归属及 lookup、传统应用和系统镜像配置键，过滤应用属性和父组键，保留自定义注解。工作负载与脚本 Job 的标题改用 `w7panel.com/title`，MicroApp 使用 `w7panel.com/manifest-type` 和 `w7panel.com/presentation-mode`。MicroApp 版本仅保留标签。过渡期内，MicroApp 的 `manifest-type` 注解和各资源已有的 `group-name` 标签同时写入 `w7panel.com/` 和 `w7.cc/`。动态转换以新键为准，旧包只有旧键时用旧值补齐新键。Workload 还将分组标签的值同步到旧面板读取的 `w7.cc/group-name` 注解。自带 Helm 仅处理 ZPK 生成的 MicroApp 和注册站点注入的 Sidecar 配置。动态包同时转换生成模板里的分组、应用标识、菜单排序、网关插件能力和运行配置键，并同步更新 values 中的 Pod 亲和条件。任务来源保留 `w7.cc/job-source`、`w7.cc/job-source-name`、`w7.cc/job-source-title`，动态打包不改写这三个键。动态包复用现有缓存，旧版生成型主包与子包无须重新发布。用户自带 Chart 若参与共享存储调度，须同步更新 Pod 标签和亲和条件。
+- `w7panel.com/` 用于面板标准字段。AppGroup 的 `addon-type` 来自 `application.type`。分组、标识、标题、菜单顺序、版本和调度控制保留面板前缀。Job 及其 Pod 使用 `w7panel.com/job-source`，来源名称和标题分别使用 `job-source-name` 和 `job-source-title`。
+- `addon.w7panel.com/` 用于制品扩展。面板把 `core-app`、`deny-delete`、`official-app` 三个独立开关写到 AppGroup 标签，把 `app-attribute` 数组和其他扩展保留在注解中。`parent` 声明父应用，面板解析后写入 `w7panel.com/parent` 标签。生成 Chart.yaml 时不复制应用扩展。
+- `app.w7panel.com/` 用于传入 Pod 模板的运行注解，包括 `inject-root-ca`、`root-ca-bundle-image`、`lxcfs`、`create-pod`、`system-reboot-restore` 和 `tradition-tool-restart-revision`。原生 `sysbox/rootfs-rw-layer`、`kubernetes.io/ingress-bandwidth` 和 `kubernetes.io/egress-bandwidth` 保持原名。其他第三方应用注解只留在 AppGroup。自带 Chart 可直接声明自己的 Pod 注解。
+
+| 资源 | 使用 `addon.w7panel.com/` 的属性 |
+| --- | --- |
+| 工作负载、脚本 Job | `tradition-runtime-config`、`custom-hook` 注解 |
+| Ingress | `deny-delete`、`require-https`、`ssl-redirect`、`tls-route` 和 `ingress-backends` 注解 |
+| MicroApp | `presentation-key` 标签，`presentation-mode` 和 `manifest-type` 注解 |
+| WasmPlugin | `plugin-support-global` 和 `plugin-support-rule` 注解 |
+
+旧键只在以下两个入口转换。UI 和新模板直接使用最终键。
+
+1. 读取 manifest 时，`loadManifest` 对版本注解和根制品已有的 `Setting.BaseInfo` 注解各调用一次 `NormalizeArtifactAnnotations`，将历史 `w7.cc/` 字段转为最终键。每份数据中已有的最终键优先，包括显式关闭值。`GetBaseInfo` 和 `ApplyBaseInfo` 复用加载结果，只过滤内部字段并同步注册站点的证书注入开关。传统应用、系统镜像、轻云桌面和插件的类型配置继续按 `platform` 处理。版本文件保持原样。安装响应的 `InstallAnnotations` 只格式化三个开关，扩展数组原样传递。
+2. 下载已有 Helm 包时，`WithResourceMetadataMigration` 在临时副本中更新生成型主、子 Chart 的模板、lookup、values 和亲和条件。历史 Ingress 的 `w7panel.com/tls-route` 直接转成 `addon.w7panel.com/tls-route`。自带 Chart 只处理平台生成的 MicroApp 和注册站点相关配置。转换复用动态下载缓存，保留原 tgz 和版本号。
+
+原有分组字段继续同时写 `w7panel.com/group-name` 和 `w7.cc/group-name`。工作负载 Pod 保留 `identifie` 的双标签，MicroApp 类型同时写 `addon.w7panel.com/manifest-type` 和 `w7.cc/manifest-type`。
+
+打包时根制品的注册站点设置决定主子 Chart 的证书注入开关。生成模板合并 Helm 覆盖值和 Sidecar 注解时会过滤制品扩展、分组与调度控制键。以下示例中，卸载保护和维护团队保存在 AppGroup 中，LXCFS 开关进入 Pod 模板。
+
+```yaml
+application:
+  annotation:
+    addon.w7panel.com/deny-delete: "true"
+    addon.w7panel.com/team: "ops"
+    app.w7panel.com/lxcfs: "true"
+```
 
 ### 3.3 `platform`
 
@@ -262,9 +285,9 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 - `_w7panel-appgroup.tpl` 提供统一的 `w7panel.appGroupName`。普通 Service、后缀为 `-lb` 的 Service、Ingress、脚本和构建 Job 及其 Pod 均与工作负载使用相同的 `w7panel.com/group-name` 和 `w7.cc/group-name`。原有的 `group` 标签同步该值。分组标签只写入元数据，Service 选择器与 Helm 发布身份保持原值。
 - 只要启动参数中存在域名占位符就会启用域名逻辑；没有显式 ingress 时，默认路由到第一个容器的第一个端口。
 - Ingress class 固定为 `higress`，支持 Higress Header、Query、Method 匹配和 host/path rewrite 注解。
-- 域名组支持 `sslPassthrough: true`（默认关闭）。编辑器勾选“SSL透传”后取消并禁用自动 SSL，取消透传不会自动恢复勾选。打包时开启透传输出 `w7panel.com/tls-route: passthrough`，关闭透传（含未设置该字段）显式输出 `w7panel.com/tls-route: termination`，由面板 Webhook 据此切换模式。开启透传时清除证书签发、DNS 授权及 SSL 跳转注解，并禁止生成 `spec.tls`，即使安装 values 开启自动 SSL 也不生成证书引用。面板按实际 Ingress 后端同步 TLSRoute，需集群具有 Gateway API TLSRoute 和 `higress-system/gateway` 的 TLS Passthrough Listener；后端服务自行提供 TLS。透传按域名匹配，HTTP 路径匹配、重写等策略不作用于透传流量。同域名应指向同一个后端；旧面板不支持此注解时不能实现透传，需先更新面板。旧 manifest 未设置该字段时按非透传模式输出 `termination`，其余行为保持不变，无需新增面板协议字段。
+- 域名组支持 `sslPassthrough: true`（默认关闭）。编辑器勾选“SSL透传”后取消并禁用自动 SSL，取消透传不会自动恢复勾选。打包时开启透传输出 `addon.w7panel.com/tls-route: passthrough`，关闭透传（含未设置该字段）显式输出 `addon.w7panel.com/tls-route: termination`，由面板 Webhook 据此切换模式。开启透传时清除证书签发、DNS 授权及 SSL 跳转注解，并禁止生成 `spec.tls`，即使安装 values 开启自动 SSL 也不生成证书引用。面板按实际 Ingress 后端同步 TLSRoute，需集群具有 Gateway API TLSRoute 和 `higress-system/gateway` 的 TLS Passthrough Listener；后端服务自行提供 TLS。透传按域名匹配，HTTP 路径匹配、重写等策略不作用于透传流量。同域名应指向同一个后端；旧面板不支持此注解时不能实现透传，需先更新面板。旧 manifest 未设置该字段时按非透传模式输出 `termination`，其余行为保持不变，无需新增面板协议字段。
 - Ingress 后端指向子应用时，通过子 Chart 对应 values 的 `fullnameOverride` 获取服务名。
-- 安装后切换 Ingress 转发仅在 `preserveRuntimeConfig=true` 时允许沿用运行配置，未开启时不 lookup Ingress，后端按新版 Chart 正常升级。开启后还需通用注解 `w7panel.com/ingress-backends` 明确标记需要保留的 Service 转发，不依赖应用类型或 `gatewayEnabled`。JSON 按发布配置解析出的来源 Service 名称匹配，例如 `{"app-service":{"name":"proxy-service","port":{"number":80}}}`；也支持 `port: {"name":"http"}`。同一个 Ingress 中所有指向该来源 Service 的路由使用指定目标；未匹配的后端继续使用新版 Chart。
+- 安装后切换 Ingress 转发仅在 `preserveRuntimeConfig=true` 时允许沿用运行配置，未开启时不 lookup Ingress，后端按新版 Chart 正常升级。开启后还需通用注解 `addon.w7panel.com/ingress-backends` 明确标记需要保留的 Service 转发，不依赖应用类型或 `gatewayEnabled`。JSON 按发布配置解析出的来源 Service 名称匹配，例如 `{"app-service":{"name":"proxy-service","port":{"number":80}}}`；也支持 `port: {"name":"http"}`。同一个 Ingress 中所有指向该来源 Service 的路由使用指定目标；未匹配的后端继续使用新版 Chart。
 - `common.runtimeIngressBackends` 只负责开关、读取注解及必要的 JSON/结构检查：映射为对象，目标包含非空名称，端口对象仅含 `number` 或 `name` 之一。Service 名称格式、端口类型和合法范围由 tradition-tool 等写入方在保存时校验，模板不重复实现；旧版 Ingress API 的兼容选择保留。
 - 模板 lookup 同名 Ingress 并保留上述注解，仅应用 Service 名称/端口覆盖；域名、路径、TLS、其他注解和未匹配后端仍由新版 Chart 生成。未开启保留或未设置运行标记时，按发布配置正常渲染；仅在 values 中配置同名注解不会自动启用保留，空对象表示无保留规则。修改工具须将转发目标与注解在同一次带资源版本校验的 Patch 中写入，单独修改 spec 不会自动记录保留意图。该记录随 Ingress 卸载删除，无额外资源；离线 `helm template` 无法读取运行中的注解，使用升级时的集群 lookup 生效。
 
@@ -355,7 +378,7 @@ platform:
 
 例如将 `contract` 发布到 `team` 空间，微应用的分组标签、角色参数 `frontend_props.group` 和 Site 的 `spec.target.name` 都是 `team.contract`。Site 的目标空间是 `team`。网关插件的 WasmPlugin 部署在 `higress-system`，使用安装空间计算组名，与配置微应用保持一致。独立生成的动态 MicroApp 子 Chart 自带分组模板。用户自带的资源沿用原始模板，ZPK 附加的微应用和站点使用上述规则。
 
-动态 MicroApp 子 Chart 可以声明展示协议：`metadata.labels["w7panel.com/presentation-key"]` 表示能力类型，`metadata.annotations["w7panel.com/presentation-mode"]` 表示同一能力按 `singleton` 只展示一个或按 `multiple` 展示多个。ZPK Market 动态 MicroApp 使用 `presentation-key=zpk-market`、`presentation-mode=singleton`；应用插件也生成该 MicroApp，由面板沿用 AppGroup 依赖关系聚合，并按现有 MicroApp 显示顺序只展示第一个市场入口。
+动态 MicroApp 子 Chart 可以声明展示协议：`metadata.labels["addon.w7panel.com/presentation-key"]` 表示能力类型，`metadata.annotations["addon.w7panel.com/presentation-mode"]` 表示同一能力按 `singleton` 只展示一个或按 `multiple` 展示多个。ZPK Market 动态 MicroApp 使用 `presentation-key=zpk-market`、`presentation-mode=singleton`；应用插件也生成该 MicroApp，由面板沿用 AppGroup 依赖关系聚合，并按现有 MicroApp 显示顺序只展示第一个市场入口。
 
 安装 info 动态附加的“资源售卖”MicroApp 使用 `presentation-key=zpk-resource-seller`、`presentation-mode=multiple`，仅 founder 可见，菜单为 `app:w7panel-seller?namespace=default#/artifact-config?artifactURL=...&title=...`。面板通过 `#` 前的 namespace 查询 default 下的 Seller，页面参数分别 URL 编码后放在 `#` 后；来源应用可以安装在其他 namespace。菜单内容参与动态包缓存键，更新 ZPK 后下一次安装 info 会生成对应动态包；已有实例仍需升级安装才能更新菜单，基础包无需重新发布。详情见 [README](../../README.md#应用资源售卖菜单)。
 
@@ -504,7 +527,7 @@ rm -rf -- "$plugin_install_path"
 
 传统应用开启 `preserveRuntimeConfig`：渲染时读取同名工作负载现有 `IMAGE_VERSION`，未找到时使用本次 values；系统镜像也统一使用 `preserveRuntimeConfig`，开关设置在 `helm_systemimageapp.go` 中。
 
-额外运行配置使用工作负载 metadata annotation `w7panel.com/tradition-runtime-config` 显式选择保留字段，例如 `{"containers":{"php":["command","args","ports","readinessProbe"]},"servicePorts":true}`。工具应在修改资源时同步写入标记。容器按名称匹配，仅支持 command、args、ports、livenessProbe、readinessProbe、startupProbe；被标记但已清空的字段保持清空。Service 端口按实际同名 Service 保留，不复制 nodePort 等集群分配字段。标记会随工作负载重新渲染保存，删除标记项即可恢复跟随制品。未标记字段、新容器、首次安装及离线渲染使用制品默认值。此机制不保留 init/Sidecar 容器、nginx 文件，也不自动推导端口关联；工具仍须协调 Service、探针和 nginx。升级需要读取工作负载及 Service 的权限；删除重建和 Helm 回滚不保证保留运行覆盖。现有工具未写标记时仅镜像版本保留生效。
+额外运行配置使用工作负载 metadata annotation `addon.w7panel.com/tradition-runtime-config` 显式选择保留字段，例如 `{"containers":{"php":["command","args","ports","readinessProbe"]},"servicePorts":true}`。工具应在修改资源时同步写入标记。容器按名称匹配，仅支持 command、args、ports、livenessProbe、readinessProbe、startupProbe；被标记但已清空的字段保持清空。Service 端口按实际同名 Service 保留，不复制 nodePort 等集群分配字段。标记会随工作负载重新渲染保存，删除标记项即可恢复跟随制品。未标记字段、新容器、首次安装及离线渲染使用制品默认值。此机制不保留 init/Sidecar 容器、nginx 文件，也不自动推导端口关联；工具仍须协调 Service、探针和 nginx。升级需要读取工作负载及 Service 的权限；删除重建和 Helm 回滚不保证保留运行覆盖。现有工具未写标记时仅镜像版本保留生效。
 
 
 #### tradition-tool 动态创建 Service 的契约
@@ -513,7 +536,7 @@ rm -rf -- "$plugin_install_path"
 
 - 使用当前工作负载的实际 Release 归属设置 `app.kubernetes.io/managed-by: Helm` label、`meta.helm.sh/release-name` 和 `meta.helm.sh/release-namespace` annotations；不能把子 Chart 名当作 Release 名。
 - 写入指向当前主 Deployment / StatefulSet / DaemonSet 的 `ownerReferences`，使用真实 apiVersion、kind、name、UID，省略 controller / blockOwnerDeletion。这样在 Service 尚未进入 Release manifest 前卸载应用，也能由 Kubernetes 回收；删除重建工作负载同样会触发回收。
-- Service selector 使用实际工作负载的 Pod labels；同步修改容器端口以及必要的探针、nginx，再在工作负载 metadata annotation `w7panel.com/tradition-runtime-config` 中设置 `servicePorts: true`。这些跨资源操作不是事务，工具需处理失败和重试，全部完成后才报告成功。
+- Service selector 使用实际工作负载的 Pod labels；同步修改容器端口以及必要的探针、nginx，再在工作负载 metadata annotation `addon.w7panel.com/tradition-runtime-config` 中设置 `servicePorts: true`。这些跨资源操作不是事务，工具需处理失败和重试，全部完成后才报告成功。
 
 后续升级即使 Chart 默认端口为空，也会读取已标记 Service 的端口和类型、渲染 Service 并纳入 Release；ownerReferences 由工具创建 Service 时设置，ZPK 模板不读取或输出该字段。ZPK 模板只读取同名 Service，不额外校验其 Helm 归属，也不修改现有资源补归属；首次纳入 Release 时仍受 Helm 自身的接管校验约束，工具应在创建时完成归属设置。仅新增 Helm metadata 并不会使资源立即进入旧 Release 的 manifest，因此首次升级前的清理依赖 ownerReference。现有工具尚未实现此创建流程，本仓库仅提供模板支持及契约；需在 `~/Develop/go/w7panel-sitemanager` 配套实现。
 
@@ -554,7 +577,7 @@ rm -rf -- "$plugin_install_path"
 
 编辑器关闭网关时模板框显示为空并禁用编辑，原内容仅在当前编辑会话中临时备份，未保存前重新开启可恢复。手动保存关闭状态时，manifest 中的模板仍清空，再次打开无需恢复。切换开关只更新编辑状态，仍需手动保存。
 
-tradition-tool 支持安装后切换网关：直接修改工具自身的镜像、启动命令和端口等容器配置，并在工具 Deployment 的 `w7panel.com/tradition-runtime-config` 标记需要保留的 image、imagePullPolicy、command、args、ports、env，以及 `servicePorts: true`。不再在主应用上存储 `gatewayEnabled` 运行开关，也不通过 `w7.cc/tradition-runtime-workload` 关联主 Deployment。工具 Chart 默认开启自己的 `preserveRuntimeConfig`，升级时只读取同名工具 Deployment/Service 的标记与实际配置，保留已修改字段及 Service 类型/端口；空字段保持清空，不复制 nodePort 等集群分配字段，资源限制和挂载等未标记字段仍随新版 Chart。没有标记时按本次发布默认生成，工具的 `gatewayEnabled` values 只负责默认容器选择。页面依据工具实际容器配置显示状态。Ingress 转发在主应用已开启 `preserveRuntimeConfig` 的前提下使用 4.4 节的通用保留注解：工具将应用与工具两个来源 Service 映射到本次选定的目标，并与实际后端同时更新；关闭时使用应用当前 Service 端口。根 Chart 的通用 Ingress 模板只读取该映射，不识别网关开关或传统应用类型。
+tradition-tool 支持安装后切换网关：直接修改工具自身的镜像、启动命令和端口等容器配置，并在工具 Deployment 的 `addon.w7panel.com/tradition-runtime-config` 标记需要保留的 image、imagePullPolicy、command、args、ports、env，以及 `servicePorts: true`。不再在主应用上存储 `gatewayEnabled` 运行开关，也不通过 `w7.cc/tradition-runtime-workload` 关联主 Deployment。工具 Chart 默认开启自己的 `preserveRuntimeConfig`，升级时只读取同名工具 Deployment/Service 的标记与实际配置，保留已修改字段及 Service 类型/端口；空字段保持清空，不复制 nodePort 等集群分配字段，资源限制和挂载等未标记字段仍随新版 Chart。没有标记时按本次发布默认生成，工具的 `gatewayEnabled` values 只负责默认容器选择。页面依据工具实际容器配置显示状态。Ingress 转发在主应用已开启 `preserveRuntimeConfig` 的前提下使用 4.4 节的通用保留注解：工具将应用与工具两个来源 Service 映射到本次选定的目标，并与实际后端同时更新；关闭时使用应用当前 Service 端口。根 Chart 的通用 Ingress 模板只读取该映射，不识别网关开关或传统应用类型。
 
 配套能力统一由 tradition-tool 自身的 Chart 声明：工具 Deployment 的 `w7.cc/tradition-gateway` 提供自身 Service 名称和实际保留的 HTTP 端口，`w7.cc/tradition-gateway-containers` 提供开启和关闭两份容器配置，供 UI 复用镜像、启动脚本和挂载。主应用通过现有 AppGroup 定位，直连端口查询实际 Service，仅 Service 返回 404 时视为不存在，其他查询错误阻止操作。ZPK 的通用 Workload 模板不输出工具能力注解，也不增加 `traditionGateway` values 或工具依赖判断。它们是工具 Chart 输出的 Kubernetes 注解，不增加 manifest 输入字段。UI 需要新版工具 Chart 才启用开关，旧版运行中的 nginx 仍可编辑配置；完整升级保留需要更新工具 Chart/UI，并使用已支持通用 Ingress 后端保留机制的应用 Chart。
 
@@ -562,7 +585,7 @@ tradition-tool 支持安装后切换网关：直接修改工具自身的镜像�
 
 打包时工具已经是普通本地子 Chart，并非每次仅根据 `depends.from` 临时下载。传统应用打包器还会：
 
-- 生成的 `w7-traditiontool` 子 Chart 通过 `workload.traditionTool` 标记工具角色。Workload 模板在工具 Pod 上写 `w7panel.com/tradition-tool-restart-revision={{ .Release.Revision }}`，使传统应用升级时工具同步滚动，制品注解与 Job 不携带该标记；
+- 生成的 `w7-traditiontool` 子 Chart 通过 `workload.traditionTool` 标记工具角色。Workload 模板在工具 Pod 上写 `app.w7panel.com/tradition-tool-restart-revision={{ .Release.Revision }}`，使传统应用升级时工具同步滚动，制品注解与 Job 不携带该标记；
 - 若配置了 `platform.tradition.nginxVhostTemplate`，打包时写入 `values.tradition.site.nginxVhostTemplate` 并生成安装/升级 vhost 和卸载 vhost 的 Job。安装/升级先将当前生效配置与上次保存的模板比较，再保存本次模板：当前文件不存在时生成；内容与上次模板一致时自动更新；有实际修改（包括清空文件）、没有上次模板或生效路径为符号链接时保留当前文件，不自动合并。比较统一 CRLF/LF 换行并忽略引号外的空白行，其余空格、缩进、注释和引号内多行内容保留；规范化只用于比较，不直接改写用户配置。不需要额外基准文件或修改标记，使用已有模板文件作为上次内容。卸载仍删除当前域名的配置文件；
 - 每次安装/升级同时将本次渲染出的完整配置保存到共享 nginx 目录的 `template-configs/<主域名>.conf`，只保留最近一次 Hook 生成的模板，通过临时文件写完后替换；比较或生效配置更新失败时不发布新模板。该目录位于 `conf.d` 外，不参与默认 nginx 加载；传统应用卸载时同步删除对应模板文件。tradition-tool 的 nginx 页面可读取它，按同样的比较规则判断与当前生效配置有差异时，提示用户查看、复制后手动合并。旧 Chart 没有该文件时仍可编辑现有配置；该文件是最近一次 Hook 生成的候选内容，升级后续步骤失败时不代表整个应用升级已成功；
 - `platform.tradition.nginxGateway=true` 时，vhost 安装/升级及卸载 Job 将 `site-storage` PVC 的 `www/<release-name>/server/nginx` 挂载到 `/www/server/nginx`，与工具 Chart 一致；未启用时不追加该配置目录挂载；
@@ -999,7 +1022,7 @@ helm template <release> <generated-chart-dir> -f <install-values.yaml>
 - 子路径保持配置原值，不为留空挂载生成随机目录；用户明确配置原有 `%RANDOM_DIR%` 标记时，沿用原有升级保留规则。设备、分区模式下，已有同名 Workload 的同名 volume 继续使用原 PVC，安装配置改变不替换其绑定，也不中止升级。首次安装或新增挂载才采用本次配置；全部受管挂载都沿用其他已有 PVC 时，不创建闲置的独立 PVC。未启用新模式的随机目录仍使用原有算法。
 - 新模式要求配套支持存储设备启动参数的面板后端；旧制品继续兼容。Helm 包、监控插件由原 Chart 管理存储，应用插件跟随目标传统应用。
 
-启用域名组 `autoSSL`（或旧版 `ingressForceHttps`）时，ZPK 生成当前域名的 TLS Secret 引用及跳转策略，不再自动写入 `cert-manager.io/cluster-issuer` 和 `cert-manager.io/renew-before`。证书默认签发器与续期时间由面板安装时统一注入，泛域名使用经验证的 DNS 授权签发器。`w7panel.com/require-https`、`w7panel.com/deny-delete` 与跳转策略仍由制品声明；显式填写的自定义策略注解继续保留。
+启用域名组 `autoSSL`（或旧版 `ingressForceHttps`）时，ZPK 生成当前域名的 TLS Secret 引用及跳转策略，不再自动写入 `cert-manager.io/cluster-issuer` 和 `cert-manager.io/renew-before`。证书默认签发器与续期时间由面板安装时统一注入，泛域名使用经验证的 DNS 授权签发器。`addon.w7panel.com/require-https`、`addon.w7panel.com/deny-delete` 与跳转策略仍由制品声明；显式填写的自定义策略注解继续保留。
 
 ### 2026-11-16 安装参数锁定
 

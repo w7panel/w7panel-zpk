@@ -51,7 +51,7 @@ fixtureWorkload:
   metadata:
     uid: workload-uid
     annotations:
-      w7panel.com/tradition-runtime-config: '{"containers":{"php":["command","args","ports"]},"servicePorts":true}'
+      addon.w7panel.com/tradition-runtime-config: '{"containers":{"php":["command","args","ports"]},"servicePorts":true}'
   spec:
     template:
       spec:
@@ -124,7 +124,7 @@ fixtureService:
 		}
 	}
 	// A workload without a marker does not adopt the tool's Service.
-	out, err = exec.Command("helm", "template", "test", dir, "--set-json", `fixtureWorkload.metadata.annotations={"w7panel.com/tradition-runtime-config":""}`).CombinedOutput()
+	out, err = exec.Command("helm", "template", "test", dir, "--set-json", `fixtureWorkload.metadata.annotations={"addon.w7panel.com/tradition-runtime-config":""}`).CombinedOutput()
 	if err != nil || strings.Contains(string(out), "kind: Service") {
 		t.Fatalf("unmarked Service: %v: %s", err, out)
 	}

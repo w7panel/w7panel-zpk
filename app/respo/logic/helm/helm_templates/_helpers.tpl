@@ -237,7 +237,7 @@ The helper returns data as JSON so preserved commands never pass through tpl.
   {{- $existing := lookup "apps/v1" (.Values.workload.kind | default "Deployment") .Release.Namespace (include "common.fullname" .) -}}
   {{- if $existing -}}
     {{- $annotations := dig "metadata" "annotations" (dict) $existing -}}
-    {{- $raw := get $annotations "w7panel.com/tradition-runtime-config" -}}
+    {{- $raw := get $annotations "addon.w7panel.com/tradition-runtime-config" -}}
     {{- if $raw -}}
       {{- $selection := mustFromJson $raw -}}
       {{- $_ := set $result "selection" $selection -}}
@@ -283,10 +283,10 @@ The writer validates Service names and port values; this helper checks only the 
     {{- $apiVersion = "networking.k8s.io/v1beta1" -}}
   {{- end -}}
   {{- $existing := lookup $apiVersion "Ingress" $root.Release.Namespace .name -}}
-  {{- $raw := dig "metadata" "annotations" "w7panel.com/ingress-backends" "" $existing -}}
+  {{- $raw := dig "metadata" "annotations" "addon.w7panel.com/ingress-backends" "" $existing -}}
   {{- if $raw -}}
     {{- $backends = mustFromJson $raw -}}
-    {{- if not (kindIs "map" $backends) -}}{{- fail "w7panel.com/ingress-backends must be a JSON object" -}}{{- end -}}
+    {{- if not (kindIs "map" $backends) -}}{{- fail "addon.w7panel.com/ingress-backends must be a JSON object" -}}{{- end -}}
     {{- range $target := $backends -}}
       {{- if not (kindIs "map" $target) -}}{{- fail "ingress backend override must contain name and port" -}}{{- end -}}
       {{- if or (not (kindIs "string" $target.name)) (not $target.name) -}}{{- fail "ingress backend override must contain a non-empty name" -}}{{- end -}}

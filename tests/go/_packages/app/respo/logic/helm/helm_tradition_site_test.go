@@ -268,7 +268,7 @@ func TestTraditionNginxVhostJobUsesFixedSiteManagerStorage(t *testing.T) {
 		t.Fatalf("helm template failed: %v\n%s", err, rendered)
 	}
 	renderedContent := string(rendered)
-	if strings.Count(renderedContent, "w7panel.com/tradition-tool-restart-revision:") != 1 || !strings.Contains(renderedContent, `w7panel.com/tradition-tool-restart-revision: "1"`) {
+	if strings.Count(renderedContent, "app.w7panel.com/tradition-tool-restart-revision:") != 1 || !strings.Contains(renderedContent, `app.w7panel.com/tradition-tool-restart-revision: "1"`) {
 		t.Fatalf("expected a single tool restart revision on the generated Pod: %s", renderedContent)
 	}
 	expectedConfig := "server { root /www/wwwroot; fastcgi_pass php-env-instance.default.svc.cluster.local:9000; fastcgi_param SCRIPT_FILENAME /www/wwwroot/index.php; }"

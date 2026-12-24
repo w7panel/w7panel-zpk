@@ -9,8 +9,8 @@ metadata:
   annotations:
     higress.io/wasm-plugin-title: {{ .Values.app.title | quote }}
     higress.io/wasm-plugin-description: __APPLICATION_DESCRIPTION__
-    w7panel.com/plugin-support-global: {{ $plugin.supportGlobal | quote }}
-    w7panel.com/plugin-support-rule: {{ $plugin.supportRule | quote }}
+    addon.w7panel.com/plugin-support-global: {{ $plugin.supportGlobal | quote }}
+    addon.w7panel.com/plugin-support-rule: {{ $plugin.supportRule | quote }}
   labels:
     w7panel.com/group-name: {{ $group | quote }}
     w7.cc/group-name: {{ $group | quote }}

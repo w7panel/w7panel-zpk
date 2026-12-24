@@ -42,8 +42,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- define "document.podAnnotations" -}}
 {{- $annotations := include "w7panel.podAnnotations" . | fromYaml | default dict -}}
 {{- if .Values.w7panelSidecars -}}
-{{- $_ := set $annotations "w7panel.com/inject-root-ca" "true" -}}
-{{- $_ := set $annotations "w7.cc/inject-root-ca" "true" -}}
+{{- $_ := set $annotations "app.w7panel.com/inject-root-ca" "true" -}}
 {{- end -}}
 {{- if $annotations -}}
 {{ toYaml $annotations }}

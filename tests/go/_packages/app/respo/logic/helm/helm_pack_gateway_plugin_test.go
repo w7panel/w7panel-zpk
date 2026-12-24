@@ -69,8 +69,8 @@ func TestPackGatewayPluginToHelm(t *testing.T) {
 	for _, expected := range []string{
 		"kind: WasmPlugin",
 		"namespace: higress-system",
-		"w7panel.com/plugin-support-global",
-		"w7panel.com/plugin-support-rule",
+		"addon.w7panel.com/plugin-support-global",
+		"addon.w7panel.com/plugin-support-rule",
 	} {
 		if !strings.Contains(content, expected) {
 			t.Fatalf("gateway plugin template does not contain %q", expected)
@@ -90,7 +90,7 @@ func TestPackGatewayPluginToHelm(t *testing.T) {
 			t.Fatalf("render generated chart: %v\n%s", err, rendered)
 		}
 		renderedContent := string(rendered)
-		if !strings.Contains(renderedContent, "w7panel.com/plugin-support-global: \"true\"") {
+		if !strings.Contains(renderedContent, "addon.w7panel.com/plugin-support-global: \"true\"") {
 			t.Fatalf("rendered plugin does not contain global support annotation:\n%s", renderedContent)
 		}
 		if strings.Contains(renderedContent, "frontendUrl:") {

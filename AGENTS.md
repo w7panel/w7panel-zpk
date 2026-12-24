@@ -84,11 +84,13 @@
 
 ## 制品与打包契约
 
+- AppGroup 标准字段由面板使用 `w7panel.com/` 维护。制品声明扩展用 `addon.w7panel.com/`，Pod 运行注解用 `app.w7panel.com/`。只在读取 manifest 和动态下载已有 Helm 包时转换旧键。编辑器和新模板直接使用最终键。按 `tests/README.md` 验证安装响应、主子 Chart、Sidecar 和历史下载副本。
+
 - 变更 manifest、应用类型、依赖、PVC、生命周期或 Chart 生成前，阅读 `docs/artifacts/APPLICATION_HELM_PACKAGING.md` 中相关章节；涉及 Sidecar 时同时阅读 `docs/artifacts/HELM_SIDECAR.md`。实现与文档矛盾时先说明，不擅自新增协议字段。
 - 应用类型包括 `docker`、`app-plugin`、`tradition`、`helm`、`system-image` 和独立的 `gateway-plugin`。打包优先级为网关插件 → 存在 Helm 输入配置 → 应用插件 → 传统应用 → 通用 Workload，不能只凭 type 推断。`SidecarApp` 常量不代表支持任意 sidecar manifest；按实际分流与存储边界处理。
-- `application.order` 原样写入 MicroApp 的 `w7.cc/order` 标签，主应用为 0，子应用按列表排序为 1...n，市场 MicroApp 为 9999；不根据 `platform.depends` 重写顺序。
+- `application.order` 原样写入 MicroApp 的 `w7panel.com/order` 标签，主应用为 0，子应用按列表排序为 1...n，市场 MicroApp 为 9999；不根据 `platform.depends` 重写顺序。
 - 市场绑定遵循 README：无 Binding 时返回原 Helm 包；有 Binding 时按原包状态及 Bindings 内容缓存动态包。市场域名进入 `backend_config[role=zpk-market].backend_url`，菜单 `do` 保持路由语义。
-- 市场菜单使用已有 MicroApp 字段及 founder 可见性；网关 WasmPlugin 与配置 MicroApp 使用相同 `w7.cc/group-name` 标签归组，不恢复已废弃的关联注解。
+- 市场菜单使用已有 MicroApp 字段及 founder 可见性；网关 WasmPlugin 与配置 MicroApp 使用相同 `w7panel.com/group-name` 标签归组，保留原有 `w7.cc/group-name`，不恢复已废弃的关联注解。
 - 子应用导入读取所选版本的完整 manifest，附件存储键包含来源；全部子文件保存成功后再更新主 manifest，失败保持 / 恢复原状态。
 - 安装 ticket 中的 `domain` 和规范化 `app_identify` 需保持校验及传递；保留绑定冲突的 HTTP 409 与结构化信息。`reinstall=true` 只用于允许的非升级覆盖，不放宽升级身份校验。
 - 依赖、Sidecar 和 PVC 变更须检查生成 values、模板、挂载路径、生命周期与传统应用恢复行为；优先在临时目录生成 / 渲染验证，不安装到真实集群。

@@ -304,7 +304,7 @@ dependencies:
     repository: file://charts/fixture-sidecar
 `)
 	writeTestFile(filepath.Join(chartDir, "values.yaml"), `annotations:
-  w7panel.com/inject-root-ca: "true"
+  app.w7panel.com/inject-root-ca: "true"
 podAnnotations: {}
 w7panelSidecars:
   - chart: fixture-sidecar

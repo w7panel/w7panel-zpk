@@ -123,7 +123,7 @@ func TestPluginTemplatesUseTraditionStorageAtInstallTime(t *testing.T) {
 			`define "plugin.traditionReleaseName"`,
 		},
 		"shell-job.yaml": {
-			`w7.cc/job-source: appgroup`,
+			`w7panel.com/job-source: appgroup`,
 			`common.jobVolumeMountsToYaml`,
 		},
 	} {

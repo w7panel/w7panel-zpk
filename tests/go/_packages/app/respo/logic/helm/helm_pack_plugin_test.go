@@ -79,7 +79,7 @@ func TestPluginTemplatesUseExistingSiteDomain(t *testing.T) {
 	}
 	for _, expected := range []string{
 		"kind: Job",
-		"w7.cc/job-source: appgroup",
+		"w7panel.com/job-source: appgroup",
 		"suspend: {{ eq $job.type \"custom\" }}",
 		"common.jobVolumeMountsToYaml",
 	} {

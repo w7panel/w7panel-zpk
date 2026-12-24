@@ -23,7 +23,7 @@ metadata:
     group: {{ $group | quote }}
     w7panel.com/group-name: {{ $group | quote }}
     w7.cc/group-name: {{ $group | quote }}
-    w7.cc/job-source: appgroup
+    w7panel.com/job-source: appgroup
 spec:
   parallelism: 1
   completions: 1
@@ -35,8 +35,13 @@ spec:
         group: {{ $group | quote }}
         w7panel.com/group-name: {{ $group | quote }}
         w7.cc/group-name: {{ $group | quote }}
-        w7.cc/job-source: appgroup
+        w7panel.com/job-source: appgroup
       {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" "w7panel.com/group-name" }}
+      {{- range $key, $_ := $jobPodAnnotations }}
+        {{- if hasPrefix "addon.w7panel.com/" $key }}
+          {{- $_ := unset $jobPodAnnotations $key }}
+        {{- end }}
+      {{- end }}
       {{- $_ := set $jobPodAnnotations "w7panel.com/skip-appgroup-scheduling" "true" }}
       annotations:
         {{- toYaml $jobPodAnnotations | nindent 8 }}

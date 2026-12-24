@@ -19,8 +19,8 @@ func TestTraditionWorkloadIncludesSystemRebootRestoreAnnotation(t *testing.T) {
 		Application: commonlogic.Application{
 			Name: "PHP", Identifie: "php-env", Type: commonlogic.TraditionApp,
 			Annotation: map[string]interface{}{
-				"w7.cc/system-reboot-restore": "false",
-				"sysbox/rootfs-rw-layer":      `[{"name":"php-server","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/8.3","persistentSpecialMounts":true}]`,
+				"app.w7panel.com/system-reboot-restore": "false",
+				"sysbox/rootfs-rw-layer":                `[{"name":"php-server","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/8.3","persistentSpecialMounts":true}]`,
 			},
 		},
 		Platform: commonlogic.Platform{
@@ -47,7 +47,7 @@ func TestTraditionWorkloadIncludesSystemRebootRestoreAnnotation(t *testing.T) {
 		t.Fatalf("render generated chart: %v\n%s", err, rendered)
 	}
 	content := string(rendered)
-	if !strings.Contains(content, `w7.cc/system-reboot-restore: "false"`) {
+	if !strings.Contains(content, `app.w7panel.com/system-reboot-restore: "false"`) {
 		t.Fatalf("rendered environment is missing reboot restore annotation:\n%s", content)
 	}
 	if !strings.Contains(content, `www/php-env/server/system/8.3`) {

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"testing"
 
@@ -17,6 +18,13 @@ func TestFormulaInfoInstallAnnotations(t *testing.T) {
 		"w7.cc/core-app": true, "w7.cc/deny-delete": "true", "w7.cc/official-app": "false",
 		"w7.cc/image_version": "old", "w7panel.com/image_version": "new", "w7.cc/parent": "suite", "w7.cc/inject-root-ca": "true", "example.org/custom": "keep",
 	}
+	reserved := map[string]interface{}{}
+	for _, prefix := range []string{"addon.w7panel.com/", "w7panel.com/", "w7.cc/"} {
+		reserved[prefix+"ticket"] = "untrusted"
+		reserved[prefix+"panel-install-url"] = "https://untrusted.example"
+		reserved[prefix+"notify-installed"] = true
+	}
+	maps.Copy(original, reserved)
 	raw, err := yaml.Marshal(logic.Manifest{Application: logic.Application{Identifie: "old", Annotation: maps.Clone(original)}})
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +34,11 @@ func TestFormulaInfoInstallAnnotations(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := maps.Clone(manifest.Application.Annotation)
+	for key, value := range reserved {
+		if before[key] != value {
+			t.Fatalf("manifest load changed %s", key)
+		}
+	}
 	read := func(complete bool) map[string]interface{} {
 		t.Helper()
 		var dst logic.Manifest
@@ -36,8 +49,12 @@ func TestFormulaInfoInstallAnnotations(t *testing.T) {
 	}
 	want := map[string]interface{}{
 		"w7.cc/custom": "keep", "w7.cc/official-app": "false", "example.org/custom": "keep",
-		"addon.w7panel.com/core-app": "true", "addon.w7panel.com/deny-delete": "true", "addon.w7panel.com/parent": "suite",
+		"w7panel.com/core-app": "true", "w7panel.com/deny-delete": "true", "addon.w7panel.com/parent": "suite",
 		"w7panel.com/image_version": "new", "app.w7panel.com/inject-root-ca": "true",
+	}
+	// ZPK formats declaration values. The panel owns the actual installation callback.
+	for key, value := range reserved {
+		want[key] = fmt.Sprint(value)
 	}
 	if got := read(false); !maps.Equal(got, want) {
 		t.Fatalf("installation metadata = %#v", got)
@@ -45,9 +62,9 @@ func TestFormulaInfoInstallAnnotations(t *testing.T) {
 	if got := read(true); !maps.Equal(got, before) || !maps.Equal(manifest.Application.Annotation, before) {
 		t.Fatalf("full manifest or source changed: %#v", got)
 	}
-	mixed := map[string]interface{}{key: `["other"]`, "addon.w7panel.com/core-app": "true", "addon.w7panel.com/official-app": "true"}
+	mixed := map[string]interface{}{key: `["other"]`, "w7panel.com/core-app": "true", "addon.w7panel.com/official-app": "true"}
 	got := formula.InstallAnnotations(mixed)
-	if got[key] != `["other"]` || got["addon.w7panel.com/core-app"] != "true" || got["addon.w7panel.com/official-app"] != "true" || !maps.Equal(got, formula.InstallAnnotations(got)) {
+	if got[key] != `["other"]` || got["w7panel.com/core-app"] != "true" || got["addon.w7panel.com/official-app"] != "true" || !maps.Equal(got, formula.InstallAnnotations(got)) {
 		t.Fatal(got)
 	}
 	mixed[key] = "invalid"
@@ -59,7 +76,8 @@ func TestFormulaInfoInstallAnnotations(t *testing.T) {
 func TestInstallAnnotationPrefixPrecedence(t *testing.T) {
 	original := map[string]any{
 		"w7.cc/parent": "old", "addon.w7panel.com/parent": "current",
-		"w7.cc/core-app": "true", "addon.w7panel.com/core-app": "false",
+		"w7.cc/core-app": "true", "addon.w7panel.com/core-app": "true", "w7panel.com/core-app": "false",
+		"addon.w7panel.com/deny-delete": "true", "w7panel.com/deny-delete": "",
 		"w7.cc/inject-root-ca": "true", "app.w7panel.com/inject-root-ca": "false",
 		"addon.w7panel.com/app-attribute": `["custom"]`,
 		"w7.cc/lxcfs":                     "true", "w7.cc/root-ca-bundle-image": "custom", "w7.cc/create-pod": "false",

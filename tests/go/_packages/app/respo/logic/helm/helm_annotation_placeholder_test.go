@@ -43,8 +43,11 @@ func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
 				"w7.cc/official-app":      "true",
 				"addon.w7panel.com/extra": "group-only", "app.w7panel.com/runtime": "pod-only",
 				"w7panel.com/skip-appgroup-scheduling": "true", "w7panel.com/ticket": "private-ticket", "example.org/private": "private-other",
-				"w7panel.com/app-attribute": `["core-app","deny-delete"]`,
-				"sysbox/rootfs-rw-layer":    `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+				"addon.w7panel.com/ticket":            "private-addon-ticket",
+				"addon.w7panel.com/panel-install-url": "private-url",
+				"addon.w7panel.com/notify-installed":  "private-receipt",
+				"w7panel.com/app-attribute":           `["core-app","deny-delete"]`,
+				"sysbox/rootfs-rw-layer":              `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
 			},
 		},
 		Platform: commonlogic.Platform{
@@ -64,6 +67,8 @@ func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
 		"--set-string", "IMAGE_VERSION=7.4",
 		"--set-string", `podAnnotations.addon\.w7panel\.com/extra=group-only`,
 		"--set-string", `annotations.w7panel\.com/skip-appgroup-scheduling=true`,
+		"--set-string", `annotations.w7panel\.com/core-app=true`,
+		"--set-string", `podAnnotations.w7panel\.com/deny-delete=true`,
 
 		"--set-string", `podAnnotations.example\.org/native=kept`,
 	).CombinedOutput()

@@ -1,8 +1,8 @@
-const addonPrefix = 'addon.w7panel.com/';
-const attributeKey = addonPrefix + 'app-attribute';
+const panelPrefix = 'w7panel.com/';
+const attributeKey = 'addon.w7panel.com/app-attribute';
 export const propertyNames = { coreApp: 'core-app', denyDelete: 'deny-delete' };
 const flags = Object.values(propertyNames);
-const reserved = new Set([attributeKey, ...flags.map(name => addonPrefix + name)]);
+const reserved = new Set([attributeKey, ...flags.map(name => panelPrefix + name)]);
 
 export function readAppAttributes(values = {}) {
     let attributes = [];
@@ -13,8 +13,8 @@ export function readAppAttributes(values = {}) {
         }
     }
     return {
-        coreApp: String(values[addonPrefix + 'core-app']).toLowerCase() === 'true',
-        denyDelete: String(values[addonPrefix + 'deny-delete']).toLowerCase() === 'true',
+        coreApp: String(values[panelPrefix + 'core-app']).toLowerCase() === 'true',
+        denyDelete: String(values[panelPrefix + 'deny-delete']).toLowerCase() === 'true',
         extraAttributes: attributes,
     };
 }
@@ -26,7 +26,7 @@ export function customAnnotations(annotation) {
 export function withAppAttributes(annotation, form) {
     const result = customAnnotations(annotation);
     for (const [field, name] of Object.entries(propertyNames)) {
-        if (form[field]) result[addonPrefix + name] = 'true';
+        if (form[field]) result[panelPrefix + name] = 'true';
     }
     const extra = form.extraAttributes;
     if (extra.length) result[attributeKey] = JSON.stringify(extra);

@@ -36,7 +36,7 @@ spec:
         w7panel.com/group-name: {{ $group | quote }}
         w7.cc/group-name: {{ $group | quote }}
         w7panel.com/job-source: appgroup
-      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" "w7panel.com/group-name" }}
+      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" "w7panel.com/group-name" "w7panel.com/core-app" "w7panel.com/deny-delete" }}
       {{- range $key, $_ := $jobPodAnnotations }}
         {{- if hasPrefix "addon.w7panel.com/" $key }}
           {{- $_ := unset $jobPodAnnotations $key }}

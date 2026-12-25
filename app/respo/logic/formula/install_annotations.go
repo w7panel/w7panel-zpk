@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	PanelPrefix = "w7panel.com/"
 	AddonPrefix = "addon.w7panel.com/"
 	AppPrefix   = "app.w7panel.com/"
 )
@@ -39,7 +40,7 @@ func InstallAnnotations(source map[string]interface{}) map[string]interface{} {
 		}
 	}
 	for _, name := range applicationFlags {
-		key := AddonPrefix + name
+		key := PanelPrefix + name
 		if value, exists := result[key]; exists {
 			if strings.EqualFold(fmt.Sprint(value), "true") {
 				result[key] = "true"
@@ -52,12 +53,12 @@ func InstallAnnotations(source map[string]interface{}) map[string]interface{} {
 }
 
 // On manifest load, a present canonical field wins even when empty or false.
-func moveAnnotations(fields map[string]interface{}, prefix string, names ...string) {
+func moveAnnotations(fields map[string]interface{}, from, to string, names ...string) {
 	for _, name := range names {
-		old := "w7.cc/" + name
+		old := from + name
 		if value, ok := fields[old]; ok {
-			if _, exists := fields[prefix+name]; !exists {
-				fields[prefix+name] = value
+			if _, exists := fields[to+name]; !exists {
+				fields[to+name] = value
 			}
 			delete(fields, old)
 		}
@@ -66,10 +67,12 @@ func moveAnnotations(fields map[string]interface{}, prefix string, names ...stri
 
 func NormalizeArtifactAnnotations(source map[string]interface{}) map[string]interface{} {
 	fields := maps.Clone(source)
-	moveAnnotations(fields, AddonPrefix, applicationFlags...)
-	moveAnnotations(fields, AddonPrefix, "parent")
-	moveAnnotations(fields, AppPrefix, PodSettings...)
-	moveAnnotations(fields, "w7panel.com/", "nginx-gateway", "nginx_vhost_template", "image_language", "image_version", "image_template", "system_image_category")
+	// Prefer an explicit panel value, then the previous addon declaration.
+	moveAnnotations(fields, AddonPrefix, PanelPrefix, applicationFlags...)
+	moveAnnotations(fields, "w7.cc/", PanelPrefix, applicationFlags...)
+	moveAnnotations(fields, "w7.cc/", AddonPrefix, "parent")
+	moveAnnotations(fields, "w7.cc/", AppPrefix, PodSettings...)
+	moveAnnotations(fields, "w7.cc/", PanelPrefix, "nginx-gateway", "nginx_vhost_template", "image_language", "image_version", "image_template", "system_image_category")
 	return fields
 }
 
@@ -83,7 +86,7 @@ func normalizeIngressStrategies(ingresses []logic.Ingress) []logic.Ingress {
 				continue
 			}
 			fields := maps.Clone(route.Backend.Strategy)
-			moveAnnotations(fields, AddonPrefix, "deny-delete", "require-https", "ssl-redirect")
+			moveAnnotations(fields, "w7.cc/", AddonPrefix, "deny-delete", "require-https", "ssl-redirect")
 			routes[j].Backend.Strategy = fields
 		}
 		result[i].Routes = routes

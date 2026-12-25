@@ -11,6 +11,7 @@ import (
 func TestLoadedBaseInfoAnnotations(t *testing.T) {
 	source := map[string]any{
 		"w7.cc/parent": "suite", "w7.cc/image_language": "php",
+		"addon.w7panel.com/core-app": "true", "addon.w7panel.com/deny-delete": "true",
 		"w7.cc/inject-root-ca": "true", yamlCopyAnnotationKey: "rules",
 	}
 	stored := &accessor.FormulaSettingOption{BaseInfo: &accessor.FormulaBaseInfoOption{Annotation: source}}
@@ -25,7 +26,7 @@ func TestLoadedBaseInfoAnnotations(t *testing.T) {
 	if m.Platform.Tradition == nil || m.Platform.Tradition.ImageLanguage != "php" {
 		t.Fatalf("lost BaseInfo type configuration: %#v", m.Platform.Tradition)
 	}
-	want := map[string]any{AddonPrefix + "parent": "suite"}
+	want := map[string]any{AddonPrefix + "parent": "suite", "w7panel.com/core-app": "true", "w7panel.com/deny-delete": "true"}
 	info := f.GetBaseInfo()
 	if !maps.Equal(m.Application.Annotation, want) || !maps.Equal(info.Annotation, want) {
 		t.Fatalf("manifest=%v settings=%v", m.Application.Annotation, info.Annotation)
@@ -36,7 +37,7 @@ func TestLoadedBaseInfoAnnotations(t *testing.T) {
 	if !maps.Equal(m.Application.Annotation, want) || f.Setting.BaseInfo.Annotation[AddonPrefix+"parent"] != "suite" {
 		t.Fatal("applying BaseInfo must reuse the loaded settings and isolate output changes")
 	}
-	if stored.BaseInfo.Annotation["w7.cc/parent"] != "suite" || source["w7.cc/inject-root-ca"] != "true" || len(source) != 4 {
+	if stored.BaseInfo.Annotation["w7.cc/parent"] != "suite" || source["w7.cc/inject-root-ca"] != "true" || len(source) != 6 {
 		t.Fatalf("source settings changed: %v", stored.BaseInfo.Annotation)
 	}
 }

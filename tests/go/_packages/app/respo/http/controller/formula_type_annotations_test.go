@@ -45,7 +45,7 @@ func TestFormulaInfoTypeAnnotations(t *testing.T) {
 				if err := yaml.Unmarshal([]byte(marshalFormulaInfoManifest(*loaded, full)), &got); err != nil {
 					t.Fatal(err)
 				}
-				want := map[string]interface{}{"example.org/image_version": "custom", "addon.w7panel.com/core-app": "true", "addon.w7panel.com/parent": "suite", "w7.cc/custom": "keep"}
+				want := map[string]interface{}{"example.org/image_version": "custom", "w7panel.com/core-app": "true", "addon.w7panel.com/parent": "suite", "w7.cc/custom": "keep"}
 				if tc.kind == logic.TraditionApp && (got.Platform.Tradition == nil || got.Platform.Tradition.ImageLanguage != "legacy" || got.Platform.Tradition.ImageVersions[0] != "legacy") {
 					t.Fatal("missing tradition settings")
 				}

@@ -198,7 +198,7 @@ func TestManifestAnnotationBoundary(t *testing.T) {
 		}
 		root.Manifest = m
 		want := map[string]interface{}{
-			"addon.w7panel.com/parent": "suite", "addon.w7panel.com/deny-delete": "false",
+			"addon.w7panel.com/parent": "suite", "w7panel.com/deny-delete": "false",
 			"w7.cc/official-app": "true", "app.w7panel.com/lxcfs": "false",
 		}
 		if !maps.Equal(m.Application.Annotation, want) || !maps.Equal(root.GetBaseInfo().Annotation, want) || !maps.Equal(source, snapshot) {

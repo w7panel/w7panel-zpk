@@ -19,7 +19,7 @@ func appGroupOnlyAnnotation(key string) bool {
 		return true
 	}
 	switch key {
-	case "w7.cc/core-app", "w7.cc/deny-delete", "w7.cc/parent":
+	case "w7panel.com/core-app", "w7panel.com/deny-delete", "w7.cc/core-app", "w7.cc/deny-delete", "w7.cc/parent":
 		return true
 	}
 	return false
@@ -62,7 +62,7 @@ func WithResourceMetadataMigration(root logic.Manifest, manifests []*logic.Manif
 		cacheValue := struct {
 			Kind    string
 			Targets map[string]annotationTarget
-		}{"resource-metadata-v17", targets}
+		}{"resource-metadata-v19", targets}
 		return options.addTransform(cacheValue, func(chartDir string) error {
 			for path, target := range targets {
 				values := filepath.Join(chartDir, path)

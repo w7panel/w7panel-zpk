@@ -46,13 +46,15 @@ CPU 和内存使用 Kubernetes 1.34 的 PodLevelResources。Deployment、Statefu
 
 | 前缀 | 用法 |
 | --- | --- |
-| `w7panel.com/` | 面板维护的分组、标识、类型及调度控制。例如 `application.type` 对应 AppGroup 的 `w7panel.com/addon-type` 标签。 |
-| `addon.w7panel.com/` | ZPK 管理 `core-app` 和 `deny-delete` 两个开关，由面板写入 AppGroup 标签。`parent` 由面板解析为父组标签。`app-attribute` 与其他扩展由 ZPK 原样传递。 |
+| `w7panel.com/` | 面板维护分组、标识、类型及调度控制。制品声明的 `core-app` 和 `deny-delete` 分别对应系统应用和卸载保护，由面板写入同名 AppGroup 标签。例如 `application.type` 对应 AppGroup 的 `w7panel.com/addon-type` 标签。 |
+| `addon.w7panel.com/` | `parent` 由面板解析为父组标签。`app-attribute` 与其他扩展由 ZPK 原样传递。 |
 | `app.w7panel.com/` | 需要传入 Pod 模板的运行配置，例如 `inject-root-ca`。 |
 
-仅在读取 manifest 和动态下载已有 Helm 包时，将 ZPK 管理的历史 `w7.cc/` 键转换为最终键。安装响应只判断上述两个开关是否启用。布尔类型的注解值按面板要求转为字符串，完整导入保留原值。UI 和新模板只读最终键。任务来源使用 `w7panel.com/job-source`，工作负载运行配置选择、脚本标记、Ingress、MicroApp 和 WasmPlugin 的业务属性使用 `addon.w7panel.com/`。详见[制品与 Helm 打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+AppGroup 的 `addon.w7panel.com/ticket`、`addon.w7panel.com/panel-install-url` 和 `addon.w7panel.com/notify-installed` 由面板维护。ZPK 按通用注解规则返回制品声明，面板生成 AppGroup 时忽略制品声明中的同名回调字段。安装接口的顶层 `ticket` 和回调参数保持不变。`w7panel.com/addon-record` 仍指向安装记录。
 
-主面板和子面板升级时通过 `migrate-appgroup-metadata.sh` 自动迁移 AppGroup、MicroApp 以及已安装的 Higress 网关插件。Helm Release 历史记录按需备份后用 `--helm-releases` 单独迁移，默认只预览。面板不批量修改业务工作负载和 Pod 模板。旧模板产生的 Pod 由面板后端读取运行注解，节点驱逐页读取删除保护，均以新键为准。
+仅在读取 manifest 和动态下载已有 Helm 包时，将 ZPK 管理的历史 `w7.cc/` 键转换为最终键。读取上述两个开关时优先使用 `w7panel.com/`，其次是 `addon.w7panel.com/` 和 `w7.cc/`。显式关闭时不回退。安装响应只保留已启用的开关。布尔类型的注解值按面板要求转为字符串，完整导入保留原值。UI 和新模板只读最终键。任务来源使用 `w7panel.com/job-source`，工作负载运行配置选择、脚本标记、Ingress、MicroApp 和 WasmPlugin 的业务属性使用 `addon.w7panel.com/`。详见[制品与 Helm 打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+
+主面板和子面板升级时通过 `migrate-appgroup-metadata.sh` 自动迁移 AppGroup、MicroApp 以及已安装的 Higress 网关插件。Helm Release 历史记录按需备份后用 `--helm-releases` 单独迁移，默认只预览。面板会迁移工作负载的 `w7panel.com/deny-delete` 注解，保留业务 Pod 和 Pod 模板。旧模板产生的 Pod 由面板后端读取运行注解，节点驱逐页读取删除保护，均以新键为准。
 
 ## 制品市场菜单
 

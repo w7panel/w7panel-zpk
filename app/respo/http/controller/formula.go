@@ -310,6 +310,8 @@ func (c Formula) Info(ctx *gin.Context) {
 	}
 	artifactURL := fmt.Sprintf("%s%s%s", schemaHttp, domain, infoPath)
 	helmOptions = append(helmOptions, helm.BuildResourceSellerHelmOptions(formula.Manifest.Application, artifactURL)...)
+	// TODO: 新版面板发布后取消下一行注释，确保在所有动态菜单追加完成后切换 API 组。
+	// helmOptions = append(helmOptions, helm.WithPanelAPIGroupMigration())
 
 	response := gin.H{
 		"info_url":               infoURL,

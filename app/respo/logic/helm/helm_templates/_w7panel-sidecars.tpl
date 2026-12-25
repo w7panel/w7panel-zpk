@@ -22,7 +22,7 @@
 {{- $sidecarAnnotations := include "w7panel.sidecars.podAnnotations" $root | fromYaml | default dict -}}
 {{- range $source := list ($root.Values.podAnnotations | default dict) ($root.Values.annotations | default dict) $sidecarAnnotations -}}
   {{- range $key, $value := $source -}}
-    {{- if or (hasPrefix "addon.w7panel.com/" $key) (eq $key "w7panel.com/group-name") (eq $key "w7panel.com/skip-appgroup-scheduling") -}}
+    {{- if or (hasPrefix "addon.w7panel.com/" $key) (eq $key "w7panel.com/group-name" "w7panel.com/skip-appgroup-scheduling" "w7panel.com/core-app" "w7panel.com/deny-delete") -}}
       {{- continue -}}
     {{- end -}}
     {{- $_ := set $annotations $key (tpl (toString $value) $root) -}}

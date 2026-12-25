@@ -143,31 +143,36 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 - `clusterPrivileges`：生成型根 Chart 的 ServiceAccount 使用 `w7panel.com/restrict-resources: "true"` 标签，去掉 founder 注解。根 Chart 同时生成命名空间级 Role、RoleBinding 和 service-account-token Secret，子应用默认沿用根账号及权限；未开启时沿用 `default`，sidecar 仅追加所需读取权限。用户 Helm Chart 自己管理账号和权限。
 - `registerSite`：根 Chart 追加 `Site` CR，同时自动引入 `w7panel-cloudnoauth` sidecar Chart。
 - `annotation`：保存通用属性和自定义注解。类型配置随版本保存在 `platform`，应用组专属属性不进入 Pod。
-- `w7panel.com/` 用于面板标准字段。AppGroup 的 `addon-type` 来自 `application.type`。分组、标识、标题、菜单顺序、版本和调度控制保留面板前缀。Job 及其 Pod 使用 `w7panel.com/job-source`，来源名称和标题分别使用 `job-source-name` 和 `job-source-title`。
-- `addon.w7panel.com/` 用于制品扩展。ZPK 管理 `core-app` 和 `deny-delete` 两个开关，由面板写入 AppGroup 标签。`parent` 声明父应用，面板解析后写入 `w7panel.com/parent` 标签。ZPK 原样传递 `app-attribute` 数组和其他扩展。生成 Chart.yaml 时不复制应用扩展。
+- `w7panel.com/` 用于面板标准字段。AppGroup 的 `addon-type` 来自 `application.type`。制品通过 `application.annotation` 声明 `w7panel.com/core-app`（系统应用）和 `w7panel.com/deny-delete`（面板卸载保护），面板将启用的开关写到 AppGroup 的同名标签。两项独立生效。分组、标识、标题、菜单顺序、版本和调度控制保留面板前缀。Job 及其 Pod 使用 `w7panel.com/job-source`，来源名称和标题分别使用 `job-source-name` 和 `job-source-title`。
+- `addon.w7panel.com/` 用于制品扩展。`parent` 声明父应用，面板解析后写入 `w7panel.com/parent` 标签。ZPK 原样传递 `app-attribute` 数组和其他扩展。生成 Chart.yaml 时不复制应用扩展。
 - `app.w7panel.com/` 用于传入 Pod 模板的运行注解。ZPK 为 `inject-root-ca` 和 `tradition-tool-restart-revision` 转换历史 Pod 键。为兼容面板 Webhook，历史 `root-ca-bundle-image`、`lxcfs`、`create-pod` 也保留转换。显式声明的其他 `app.w7panel.com/` 注解仍按前缀传入 Pod。原生 `sysbox/rootfs-rw-layer`、`kubernetes.io/ingress-bandwidth` 和 `kubernetes.io/egress-bandwidth` 保持原名。其他第三方应用注解只留在 AppGroup。自带 Chart 可直接声明自己的 Pod 注解。
 
 | 资源 | 使用 `addon.w7panel.com/` 的属性 |
 | --- | --- |
+| AppGroup | 面板保留 `ticket`、`panel-install-url` 和 `notify-installed` 注解。它们分别记录安装票据、面板地址和安装通知成功状态 |
 | 工作负载、脚本 Job | `tradition-runtime-config`、`custom-hook` 注解 |
 | Ingress | `deny-delete`、`require-https`、`ssl-redirect`、`tls-route` 和 `ingress-backends` 注解 |
 | MicroApp | `presentation-key` 标签，`presentation-mode` 和 `manifest-type` 注解 |
 | WasmPlugin | `plugin-support-global` 和 `plugin-support-rule` 注解 |
 
+参见 [AppGroup 安装快照与字段注释](appgroup.yaml)，对照制品声明、面板生成的查询标签、Helm 发布归属和安装状态。面板按 `spec.dependencies` 生成 `w7panel.com/depends.appgroup.<目标组名>` 标签，并同步到所属 MicroApp。标签直接使用完整目标组名，包含空间前缀时总长也不能超过 46 个字符。
+
 旧键只在以下两个入口转换。UI 和新模板直接使用最终键。
 
-1. 读取 manifest 时，`loadManifest` 对版本注解和根制品已有的 `Setting.BaseInfo` 注解各调用一次 `NormalizeArtifactAnnotations`，只转换 ZPK 管理的历史 `w7.cc/` 字段。每份数据中已有的最终键优先，包括显式关闭值。`GetBaseInfo` 和 `ApplyBaseInfo` 复用加载结果，只过滤内部字段并同步注册站点的证书注入开关。传统应用、系统镜像、轻云桌面和插件的类型配置继续按 `platform` 处理。版本文件保持原样。安装响应的 `InstallAnnotations` 只判断 `core-app` 和 `deny-delete` 是否启用。面板用 `map[string]string` 读取注解，因此普通安装响应将布尔值转为字符串，完整导入保留原始类型。
+1. 读取 manifest 时，`loadManifest` 对版本注解和根制品已有的 `Setting.BaseInfo` 注解各调用一次 `NormalizeArtifactAnnotations`，转换 ZPK 管理的历史 `w7.cc/` 字段。两个应用开关按 `w7panel.com/`、`addon.w7panel.com/`、`w7.cc/` 的顺序取第一个存在的键。每份数据中已有的最终键优先，包括显式关闭值。`GetBaseInfo` 和 `ApplyBaseInfo` 复用加载结果，只过滤内部字段并同步注册站点的证书注入开关。传统应用、系统镜像、轻云桌面和插件的类型配置继续按 `platform` 处理。版本文件保持原样。安装响应的 `InstallAnnotations` 只判断 `core-app` 和 `deny-delete` 是否启用。面板用 `map[string]string` 读取注解，因此普通安装响应将布尔值转为字符串，完整导入保留原始类型。
 2. 下载已有 Helm 包时，`WithResourceMetadataMigration` 在临时副本中更新生成型主、子 Chart 的模板、lookup、values 和亲和条件。历史 Ingress 的 `w7panel.com/tls-route` 直接转成 `addon.w7panel.com/tls-route`。自带 Chart 只处理平台生成的 MicroApp 和注册站点相关配置。转换复用动态下载缓存，保留原 tgz 和版本号。
+
+普通安装响应按通用规则保留 `application.annotation` 中的声明并将布尔值转成字符串，完整导入保留原始类型。面板生成 AppGroup 时忽略制品声明的回调键，仅从安装响应的顶层 `ticket` 获取票据。安装和卸载回调、静态资源回源继续使用原有参数。面板升级时整组迁移旧注解，运行时只读取 `addon.w7panel.com/` 下的回调信息。`w7panel.com/addon-record` 继续关联安装记录，`spec.addon` 不变。
 
 原有分组字段继续同时写 `w7panel.com/group-name` 和 `w7.cc/group-name`。工作负载 Pod 保留 `identifie` 的双标签，MicroApp 类型同时写 `addon.w7panel.com/manifest-type` 和 `w7.cc/manifest-type`。新生成的 MicroApp 通过 `spec.bindings` 和 `spec.config-v2.props.roleConfig` 声明菜单和角色配置，不再生成 `role.w7.cc/<角色>` 标签。已有 Helm 包中的旧标签可保留。
 
-打包时根制品的注册站点设置决定主子 Chart 的证书注入开关。生成模板合并 Helm 覆盖值和 Sidecar 注解时会过滤制品扩展、分组与调度控制键。以下示例中，卸载保护和维护团队保存在 AppGroup 中，开启注册站点后，ZPK 在 Pod 模板中设置 `app.w7panel.com/inject-root-ca: "true"`。
+打包时根制品的注册站点设置决定主子 Chart 的证书注入开关。新生成的模板合并 Helm 覆盖值和 Sidecar 注解时会过滤应用开关、制品扩展、分组与调度控制键。动态下载旧包时，ZPK 从生成型主子 Chart 的 `values.yaml` 中清理两个应用开关，保留原模板对安装时覆盖值和 Sidecar 输出的过滤规则。工作负载的 `w7panel.com/deny-delete`、Ingress 的 `addon.w7panel.com/deny-delete` 和 Pod 的 `app.w7panel.com/deny-delete` 分别是各自的删除保护注解。以下示例中，卸载保护和维护团队保存在 AppGroup 中，开启注册站点后，ZPK 在 Pod 模板中设置 `app.w7panel.com/inject-root-ca: "true"`。
 
 ```yaml
 application:
   registerSite: true
   annotation:
-    addon.w7panel.com/deny-delete: "true"
+    w7panel.com/deny-delete: "true"
     addon.w7panel.com/team: "ops"
 ```
 
@@ -360,6 +365,8 @@ platform:
 ### 4.7 MicroApp、前端包和 Site
 
 生成的 `MicroApp`、`Site` 及 Site 的 `AppGroup` 目标引用统一使用 `w7panel.w7.com/v1alpha1`；服务 Chart 的 AppGroup 读取权限也使用 `w7panel.w7.com` API 组。目标集群须提供该 API 组，已使用 `w7panel.com` API 组的制品包需重新打包后才会恢复原 API 组。
+
+`Formula.Info` 中预留的 `WithPanelAPIGroupMigration()` 调用当前已注释。新版面板发布后，取消该行注释并保持它位于所有动态菜单之后。启用后，ZPK 仅在下载副本中将主子应用、市场和资源售卖的 MicroApp、根 Site 及其 `spec.target.apiVersion` 切换到 `w7panel.com/v1alpha1`。该选项使用独立的动态包缓存键，保留基础包、用户自带模板和服务 Chart 的权限配置。
 
 存在以下任一条件时生成 `MicroApp`：
 

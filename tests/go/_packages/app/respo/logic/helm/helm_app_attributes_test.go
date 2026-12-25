@@ -79,7 +79,7 @@ func TestDynamicPackageLegacyAppAttributes(t *testing.T) {
 			t.Fatal(err)
 		}
 		values["ingress"] = map[string]any{"example": map[string]any{"annotations": map[string]string{"w7.cc/require-https": "true", "w7panel.com/tls-route": "passthrough", "w7.cc/dns-profile": "keep", "w7.cc/ssl-redirect": "false", "addon.w7panel.com/ssl-redirect": "true", "higress.io/ssl-redirect": "true"}}}
-		values["podAnnotations"] = map[string]string{"example.org/native": "001", "w7.cc/official-app": "custom", "w7.cc/root-ca-bundle-image": "custom"}
+		values["podAnnotations"] = map[string]string{"w7panel.com/core-app": "true", "w7panel.com/deny-delete": "true", "example.org/native": "001", "w7.cc/official-app": "custom", "w7.cc/root-ca-bundle-image": "custom"}
 		values["annotations"] = map[string]string{
 			"app.w7panel.com/extra": "001", "addon.w7panel.com/extra": "no", "w7panel.com/skip-appgroup-scheduling": "true",
 			"w7.cc/inject-root-ca": "true", "w7.cc/image_version": "001", "w7.cc/title": "user-defined", "example.org/value": "w7.cc/title",
@@ -126,11 +126,25 @@ func TestDynamicPackageLegacyAppAttributes(t *testing.T) {
 	assertFileContent(t, filepath.Join(converted, accountPath), account)
 	for _, sub := range []string{"", "charts/worker"} {
 		data, err := os.ReadFile(filepath.Join(converted, sub, "values.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var values struct {
+			PodAnnotations map[string]any `json:"podAnnotations"`
+		}
+		if err := yaml.Unmarshal(data, &values); err != nil {
+			t.Fatal(err)
+		}
+		for key := range values.PodAnnotations {
+			if appGroupOnlyAnnotation(key) {
+				t.Fatalf("%s still contains %s in podAnnotations", filepath.Join(sub, "values.yaml"), key)
+			}
+		}
 		if !bytes.Contains(data, []byte("addon.w7panel.com/tls-route: passthrough")) || !bytes.Contains(data, []byte("addon.w7panel.com/require-https:")) || !bytes.Contains(data, []byte("w7.cc/dns-profile: keep")) || bytes.Contains(data, []byte("w7.cc/ssl-redirect:")) || !bytes.Contains(data, []byte("addon.w7panel.com/ssl-redirect: \"true\"")) {
 			t.Fatal("ingress annotations were not migrated")
 		}
-		if err != nil || bytes.Contains(data, []byte("key: w7.cc/")) || !bytes.Contains(data, []byte("key: w7panel.com/group-name")) || !bytes.Contains(data, []byte("key: w7panel.com/identifie")) {
-			t.Fatalf("affinity not migrated for %s: %v", sub, err)
+		if bytes.Contains(data, []byte("key: w7.cc/")) || !bytes.Contains(data, []byte("key: w7panel.com/group-name")) || !bytes.Contains(data, []byte("key: w7panel.com/identifie")) {
+			t.Fatalf("affinity not migrated for %s", sub)
 		}
 	}
 	objects := contractObjectsOfKind(renderContractChart(t, download, nil), "Deployment")

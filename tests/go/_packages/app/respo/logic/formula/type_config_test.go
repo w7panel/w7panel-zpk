@@ -179,7 +179,11 @@ bindings:
 
 func TestManifestAnnotationBoundary(t *testing.T) {
 	for _, withSettings := range []bool{false, true} {
-		source := map[string]interface{}{"w7.cc/parent": "suite", "w7.cc/official-app": "true", "w7.cc/lxcfs": "true", "app.w7panel.com/lxcfs": "false"}
+		source := map[string]interface{}{
+			"w7.cc/parent": "suite", "w7.cc/deny-delete": "true", "addon.w7panel.com/deny-delete": "false",
+			"w7.cc/official-app": "true", "w7.cc/lxcfs": "true", "app.w7panel.com/lxcfs": "false",
+		}
+		snapshot := maps.Clone(source)
 		strategy := map[string]interface{}{"w7.cc/require-https": "true", "addon.w7panel.com/require-https": "false", "w7.cc/ssl-redirect": "true", "higress.io/keep": "1"}
 		raw := logic.Manifest{Application: logic.Application{Identifie: "demo", Annotation: source}}
 		raw.Platform.Ingress = []logic.Ingress{{Routes: []logic.IngressRoute{{Backend: logic.IngressBackend{Strategy: strategy}}}}}
@@ -193,8 +197,11 @@ func TestManifestAnnotationBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		root.Manifest = m
-		want := map[string]interface{}{"addon.w7panel.com/parent": "suite", "addon.w7panel.com/official-app": "true", "app.w7panel.com/lxcfs": "false"}
-		if !maps.Equal(m.Application.Annotation, want) || !maps.Equal(root.GetBaseInfo().Annotation, want) || len(source) != 4 {
+		want := map[string]interface{}{
+			"addon.w7panel.com/parent": "suite", "addon.w7panel.com/deny-delete": "false",
+			"w7.cc/official-app": "true", "app.w7panel.com/lxcfs": "false",
+		}
+		if !maps.Equal(m.Application.Annotation, want) || !maps.Equal(root.GetBaseInfo().Annotation, want) || !maps.Equal(source, snapshot) {
 			t.Fatal(m.Application.Annotation, root.GetBaseInfo().Annotation, source)
 		}
 		got := m.Platform.Ingress[0].Routes[0].Backend.Strategy

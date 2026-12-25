@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"maps"
 	"testing"
 
@@ -33,8 +34,11 @@ func TestFormulaInfoInstallAnnotations(t *testing.T) {
 		}
 		return dst.Application.Annotation
 	}
-	want := map[string]interface{}{"w7.cc/custom": "keep", "addon.w7panel.com/core-app": "true", "addon.w7panel.com/deny-delete": "true", "addon.w7panel.com/parent": "suite",
-		"w7panel.com/image_version": "new", "app.w7panel.com/inject-root-ca": "true", "example.org/custom": "keep"}
+	want := map[string]interface{}{
+		"w7.cc/custom": "keep", "w7.cc/official-app": "false", "example.org/custom": "keep",
+		"addon.w7panel.com/core-app": "true", "addon.w7panel.com/deny-delete": "true", "addon.w7panel.com/parent": "suite",
+		"w7panel.com/image_version": "new", "app.w7panel.com/inject-root-ca": "true",
+	}
 	if got := read(false); !maps.Equal(got, want) {
 		t.Fatalf("installation metadata = %#v", got)
 	}
@@ -53,9 +57,18 @@ func TestFormulaInfoInstallAnnotations(t *testing.T) {
 }
 
 func TestInstallAnnotationPrefixPrecedence(t *testing.T) {
-	original := map[string]any{"w7.cc/parent": "old", "addon.w7panel.com/parent": "current", "w7.cc/core-app": "true", "addon.w7panel.com/core-app": "false",
-		"addon.w7panel.com/app-attribute": `["custom"]`, "w7.cc/inject-root-ca": "true", "app.w7panel.com/inject-root-ca": "false", "w7.cc/lxcfs": "true"}
-	want := map[string]any{"addon.w7panel.com/parent": "current", "addon.w7panel.com/app-attribute": `["custom"]`, "app.w7panel.com/inject-root-ca": "false", "app.w7panel.com/lxcfs": "true"}
+	original := map[string]any{
+		"w7.cc/parent": "old", "addon.w7panel.com/parent": "current",
+		"w7.cc/core-app": "true", "addon.w7panel.com/core-app": "false",
+		"w7.cc/inject-root-ca": "true", "app.w7panel.com/inject-root-ca": "false",
+		"addon.w7panel.com/app-attribute": `["custom"]`,
+		"w7.cc/lxcfs":                     "true", "w7.cc/root-ca-bundle-image": "custom", "w7.cc/create-pod": "false",
+	}
+	want := map[string]any{
+		"addon.w7panel.com/parent": "current", "app.w7panel.com/inject-root-ca": "false",
+		"addon.w7panel.com/app-attribute": `["custom"]`,
+		"app.w7panel.com/lxcfs":           "true", "app.w7panel.com/root-ca-bundle-image": "custom", "app.w7panel.com/create-pod": "false",
+	}
 	data, err := yaml.Marshal(logic.Manifest{Application: logic.Application{Identifie: "demo", Annotation: original}})
 	if err != nil {
 		t.Fatal(err)
@@ -66,5 +79,32 @@ func TestInstallAnnotationPrefixPrecedence(t *testing.T) {
 	}
 	if got := formula.InstallAnnotations(m.Application.Annotation); !maps.Equal(got, want) || !maps.Equal(got, formula.InstallAnnotations(got)) {
 		t.Fatal(got)
+	}
+}
+
+func TestInstallAnnotationBooleansDecodeAsPanelStrings(t *testing.T) {
+	manifest := logic.Manifest{Application: logic.Application{Annotation: map[string]any{
+		"w7.cc/official-app": true, "addon.w7panel.com/official-app": false, "app.w7panel.com/create-pod": false,
+	}}}
+	// The panel converts YAML to JSON before decoding annotations into map[string]string.
+	data, err := yaml.YAMLToJSON([]byte(marshalFormulaInfoManifest(manifest, false)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Application struct {
+			Annotation map[string]string `json:"annotation"`
+		} `json:"application"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"w7.cc/official-app": "true", "addon.w7panel.com/official-app": "false", "app.w7panel.com/create-pod": "false"}
+	if !maps.Equal(decoded.Application.Annotation, want) {
+		t.Fatal(decoded.Application.Annotation)
+	}
+	var complete logic.Manifest
+	if err := yaml.Unmarshal([]byte(marshalFormulaInfoManifest(manifest, true)), &complete); err != nil || !maps.Equal(complete.Application.Annotation, manifest.Application.Annotation) {
+		t.Fatalf("full manifest annotations changed: %v, %v", complete.Application.Annotation, err)
 	}
 }

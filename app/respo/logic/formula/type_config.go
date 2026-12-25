@@ -16,7 +16,7 @@ const sysboxRootFSKey = "sysbox/rootfs-rw-layer"
 // plugin-* or image_* key supplied by the user is not a built-in setting.
 func typeAnnotation(key string) bool {
 	switch key {
-	case sysboxRootFSKey, AppPrefix + "system-reboot-restore", AppPrefix + "tradition-tool-restart-revision",
+	case sysboxRootFSKey, "w7.cc/system-reboot-restore", AppPrefix + "system-reboot-restore", AppPrefix + "tradition-tool-restart-revision",
 		"w7panel.com/image_language", "w7panel.com/image_template", "w7panel.com/image_version", "w7panel.com/system_image_category",
 		"w7panel.com/nginx_vhost_template", "w7panel.com/nginx-gateway",
 		"w7.cc/plugin-enabled", "w7.cc/plugin-support-global", "w7.cc/plugin-support-rule", "w7.cc/plugin-microapp":

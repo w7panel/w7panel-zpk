@@ -79,8 +79,13 @@ func TestDynamicPackageLegacyAppAttributes(t *testing.T) {
 			t.Fatal(err)
 		}
 		values["ingress"] = map[string]any{"example": map[string]any{"annotations": map[string]string{"w7.cc/require-https": "true", "w7panel.com/tls-route": "passthrough", "w7.cc/dns-profile": "keep", "w7.cc/ssl-redirect": "false", "addon.w7panel.com/ssl-redirect": "true", "higress.io/ssl-redirect": "true"}}}
-		values["podAnnotations"] = map[string]string{"example.org/native": "001"}
-		values["annotations"] = map[string]string{"app.w7panel.com/extra": "001", "addon.w7panel.com/extra": "no", "w7panel.com/skip-appgroup-scheduling": "true", "w7.cc/inject-root-ca": "true", "w7.cc/image_version": "001", "w7.cc/title": "user-defined", "example.org/value": "w7.cc/title", "w7.cc/core-app": "true", "w7.cc/deny-delete": "true", "w7.cc/official-app": "true", "w7.cc/parent": "suite", "example.org/custom": "001"}
+		values["podAnnotations"] = map[string]string{"example.org/native": "001", "w7.cc/official-app": "custom", "w7.cc/root-ca-bundle-image": "custom"}
+		values["annotations"] = map[string]string{
+			"app.w7panel.com/extra": "001", "addon.w7panel.com/extra": "no", "w7panel.com/skip-appgroup-scheduling": "true",
+			"w7.cc/inject-root-ca": "true", "w7.cc/image_version": "001", "w7.cc/title": "user-defined", "example.org/value": "w7.cc/title",
+			"w7.cc/core-app": "true", "w7.cc/deny-delete": "true", "w7.cc/official-app": "true", "w7.cc/parent": "suite", "example.org/custom": "001",
+			"w7.cc/lxcfs": "true", "w7.cc/create-pod": "false", "w7.cc/system-reboot-restore": "true",
+		}
 		if err = writeYAMLFile(path, values); err != nil {
 			t.Fatal(err)
 		}
@@ -150,6 +155,15 @@ func TestDynamicPackageLegacyAppAttributes(t *testing.T) {
 		}
 		if err != nil || attrs["example.org/custom"] != "" || attrs["app.w7panel.com/extra"] != "001" || attrs["example.org/native"] != "001" {
 			t.Fatalf("lost custom annotation: %v %v", attrs, err)
+		}
+		if attrs["w7.cc/official-app"] != "custom" || attrs["app.w7panel.com/root-ca-bundle-image"] != "custom" ||
+			attrs["app.w7panel.com/create-pod"] != "false" || attrs["app.w7panel.com/lxcfs"] != "true" {
+			t.Fatalf("explicit podAnnotations changed: %v", attrs)
+		}
+		for _, key := range []string{"w7.cc/root-ca-bundle-image", "w7.cc/create-pod", "w7.cc/lxcfs", "app.w7panel.com/system-reboot-restore", "w7.cc/system-reboot-restore"} {
+			if _, exists := attrs[key]; exists {
+				t.Fatalf("unexpected Pod annotation %s: %v", key, attrs)
+			}
 		}
 		for name := range attrs {
 			if appGroupOnlyAnnotation(name) {

@@ -33,9 +33,6 @@ metadata:
     w7panel.com/order: "__MICROAPP_ORDER__"
     w7panel.com/group-name: {{ $group | quote }}
     w7.cc/group-name: {{ $group | quote }}
-    {{- range .Values.backend_config }}
-    role.w7.cc/{{ .role }}: "true"
-    {{- end }}
 __PRESENTATION_LABEL__
   annotations:
     addon.w7panel.com/manifest-type: "__MANIFEST_TYPE__"

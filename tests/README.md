@@ -4,10 +4,10 @@
 
 在项目根目录运行以下命令，检查安装响应、旧包下载副本、生成型主子 Chart、注册站点和编辑器。安装 Helm 3 后运行模板用例。检查 `addon.w7panel.com/` 扩展不进入 Pod，`app.w7panel.com/` 运行配置能进入模板，新键显式关闭优先于旧值。验证读取 manifest 与动态下载已有 Chart 时从历史键直接转换，编辑器只读最终键，`app-attribute` 不参与开关判断。
 
-基础信息用例验证制品级设置优先于版本注解，读取和再次应用基础信息时复用已转换的键，OCI 归档不改写原制品设置。
+普通安装响应按面板的 YAML 转 JSON 流程验证布尔注解可读，完整导入保留原始类型。主子 MicroApp 渲染检查两种角色的菜单绑定、代理地址和分组，不依赖旧角色标签。基础信息用例验证制品级设置优先于版本注解，读取和再次应用基础信息时复用已转换的键，OCI 归档不改写原制品设置。
 
 ```sh
-LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/formula ./app/respo/logic/helm ./app/respo/http/controller -run 'BaseInfo|PlatformRuntime|Annotation|Attributes|DynamicPackage|RegisteredSite|Sidecar|Reboot|TraditionSite|ShellJob|BuildImage' -count=1
+LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/formula ./app/respo/logic/helm ./app/respo/http/controller -run 'BaseInfo|PlatformRuntime|Annotation|Attributes|DynamicPackage|RegisteredSite|Sidecar|Reboot|TraditionSite|ShellJob|BuildImage|MicroApp|Microapp|PackManifestToHelm' -count=1
 (cd ui && LOCAL_MOCK=true node --test tests/app-attributes.test.cjs)
 ```
 

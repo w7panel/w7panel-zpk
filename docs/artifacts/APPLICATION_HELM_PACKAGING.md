@@ -144,8 +144,8 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 - `registerSite`：根 Chart 追加 `Site` CR，同时自动引入 `w7panel-cloudnoauth` sidecar Chart。
 - `annotation`：保存通用属性和自定义注解。类型配置随版本保存在 `platform`，应用组专属属性不进入 Pod。
 - `w7panel.com/` 用于面板标准字段。AppGroup 的 `addon-type` 来自 `application.type`。分组、标识、标题、菜单顺序、版本和调度控制保留面板前缀。Job 及其 Pod 使用 `w7panel.com/job-source`，来源名称和标题分别使用 `job-source-name` 和 `job-source-title`。
-- `addon.w7panel.com/` 用于制品扩展。面板把 `core-app`、`deny-delete`、`official-app` 三个独立开关写到 AppGroup 标签，把 `app-attribute` 数组和其他扩展保留在注解中。`parent` 声明父应用，面板解析后写入 `w7panel.com/parent` 标签。生成 Chart.yaml 时不复制应用扩展。
-- `app.w7panel.com/` 用于传入 Pod 模板的运行注解，包括 `inject-root-ca`、`root-ca-bundle-image`、`lxcfs`、`create-pod`、`system-reboot-restore` 和 `tradition-tool-restart-revision`。原生 `sysbox/rootfs-rw-layer`、`kubernetes.io/ingress-bandwidth` 和 `kubernetes.io/egress-bandwidth` 保持原名。其他第三方应用注解只留在 AppGroup。自带 Chart 可直接声明自己的 Pod 注解。
+- `addon.w7panel.com/` 用于制品扩展。ZPK 管理 `core-app` 和 `deny-delete` 两个开关，由面板写入 AppGroup 标签。`parent` 声明父应用，面板解析后写入 `w7panel.com/parent` 标签。ZPK 原样传递 `app-attribute` 数组和其他扩展。生成 Chart.yaml 时不复制应用扩展。
+- `app.w7panel.com/` 用于传入 Pod 模板的运行注解。ZPK 为 `inject-root-ca` 和 `tradition-tool-restart-revision` 转换历史 Pod 键。为兼容面板 Webhook，历史 `root-ca-bundle-image`、`lxcfs`、`create-pod` 也保留转换。显式声明的其他 `app.w7panel.com/` 注解仍按前缀传入 Pod。原生 `sysbox/rootfs-rw-layer`、`kubernetes.io/ingress-bandwidth` 和 `kubernetes.io/egress-bandwidth` 保持原名。其他第三方应用注解只留在 AppGroup。自带 Chart 可直接声明自己的 Pod 注解。
 
 | 资源 | 使用 `addon.w7panel.com/` 的属性 |
 | --- | --- |
@@ -156,19 +156,19 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 
 旧键只在以下两个入口转换。UI 和新模板直接使用最终键。
 
-1. 读取 manifest 时，`loadManifest` 对版本注解和根制品已有的 `Setting.BaseInfo` 注解各调用一次 `NormalizeArtifactAnnotations`，将历史 `w7.cc/` 字段转为最终键。每份数据中已有的最终键优先，包括显式关闭值。`GetBaseInfo` 和 `ApplyBaseInfo` 复用加载结果，只过滤内部字段并同步注册站点的证书注入开关。传统应用、系统镜像、轻云桌面和插件的类型配置继续按 `platform` 处理。版本文件保持原样。安装响应的 `InstallAnnotations` 只格式化三个开关，扩展数组原样传递。
+1. 读取 manifest 时，`loadManifest` 对版本注解和根制品已有的 `Setting.BaseInfo` 注解各调用一次 `NormalizeArtifactAnnotations`，只转换 ZPK 管理的历史 `w7.cc/` 字段。每份数据中已有的最终键优先，包括显式关闭值。`GetBaseInfo` 和 `ApplyBaseInfo` 复用加载结果，只过滤内部字段并同步注册站点的证书注入开关。传统应用、系统镜像、轻云桌面和插件的类型配置继续按 `platform` 处理。版本文件保持原样。安装响应的 `InstallAnnotations` 只判断 `core-app` 和 `deny-delete` 是否启用。面板用 `map[string]string` 读取注解，因此普通安装响应将布尔值转为字符串，完整导入保留原始类型。
 2. 下载已有 Helm 包时，`WithResourceMetadataMigration` 在临时副本中更新生成型主、子 Chart 的模板、lookup、values 和亲和条件。历史 Ingress 的 `w7panel.com/tls-route` 直接转成 `addon.w7panel.com/tls-route`。自带 Chart 只处理平台生成的 MicroApp 和注册站点相关配置。转换复用动态下载缓存，保留原 tgz 和版本号。
 
-原有分组字段继续同时写 `w7panel.com/group-name` 和 `w7.cc/group-name`。工作负载 Pod 保留 `identifie` 的双标签，MicroApp 类型同时写 `addon.w7panel.com/manifest-type` 和 `w7.cc/manifest-type`。
+原有分组字段继续同时写 `w7panel.com/group-name` 和 `w7.cc/group-name`。工作负载 Pod 保留 `identifie` 的双标签，MicroApp 类型同时写 `addon.w7panel.com/manifest-type` 和 `w7.cc/manifest-type`。新生成的 MicroApp 通过 `spec.bindings` 和 `spec.config-v2.props.roleConfig` 声明菜单和角色配置，不再生成 `role.w7.cc/<角色>` 标签。已有 Helm 包中的旧标签可保留。
 
-打包时根制品的注册站点设置决定主子 Chart 的证书注入开关。生成模板合并 Helm 覆盖值和 Sidecar 注解时会过滤制品扩展、分组与调度控制键。以下示例中，卸载保护和维护团队保存在 AppGroup 中，LXCFS 开关进入 Pod 模板。
+打包时根制品的注册站点设置决定主子 Chart 的证书注入开关。生成模板合并 Helm 覆盖值和 Sidecar 注解时会过滤制品扩展、分组与调度控制键。以下示例中，卸载保护和维护团队保存在 AppGroup 中，开启注册站点后，ZPK 在 Pod 模板中设置 `app.w7panel.com/inject-root-ca: "true"`。
 
 ```yaml
 application:
+  registerSite: true
   annotation:
     addon.w7panel.com/deny-delete: "true"
     addon.w7panel.com/team: "ops"
-    app.w7panel.com/lxcfs: "true"
 ```
 
 ### 3.3 `platform`
@@ -555,7 +555,7 @@ rm -rf -- "$plugin_install_path"
 
 - 编辑器自动使用 `runtimeClassName: sysbox-runc-lite`，不设置 `hostUsers`，写入 `platform.tradition.rootfs`。Helm 通过 `workload.rootfs` 在渲染 Pod 时生成 `sysbox/rootfs-rw-layer` 注解。
 - 注解中的 `name` 与主容器名一致，复用 `site-storage` PVC，路径为 `www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}`，并自动增加外部 `w7panel-sysbox` 必选依赖。
-- 旧 `w7.cc/system-reboot-restore` 注解不再作为配置输入，编辑器重新保存时移除，统一生成持久化配置。
+- 加载传统应用时清理 `w7.cc/system-reboot-restore` 和 `app.w7panel.com/system-reboot-restore`，不再将旧键迁移为 Pod 运行配置。
 
 打包器继续使用 manifest 中已保存的运行时与存储配置。已发布 Chart 和运行中的应用不会自动变化，需重新保存并发布；安装方仍需提供 PVC 和 Sysbox 运行环境。
 

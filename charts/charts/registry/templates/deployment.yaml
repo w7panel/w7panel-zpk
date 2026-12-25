@@ -6,7 +6,7 @@ metadata:
     {{- include "registry.labels" . | nindent 4 }}
   annotations:
     title: 制品库-镜像仓储
-    w7.cc.app/title: 制品库-镜像仓储
+    w7panel.com/title: 制品库-镜像仓储
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}

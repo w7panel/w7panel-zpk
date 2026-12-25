@@ -30,10 +30,12 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 
 	for _, manifest := range []*commonlogic.Manifest{&parent, child} {
 		manifest.Application.Type = "native"
-		manifest.Bindings = []commonlogic.Bindings{{
-			Name: "founder", LoadMode: "static_hosting",
-			BackendConfig: commonlogic.BackendConfig{Type: "internal", BackendUrl: manifest.Application.Identifie, BackendPort: 8080},
-		}}
+		for _, role := range []string{"founder", "normal"} {
+			manifest.Bindings = append(manifest.Bindings, commonlogic.Bindings{
+				Name: role, Support: "thirdparty_cd", LoadMode: "static_hosting",
+				BackendConfig: commonlogic.BackendConfig{Type: "internal", BackendUrl: manifest.Application.Identifie, BackendPort: 8080},
+			})
+		}
 	}
 
 	outputDir := t.TempDir()
@@ -79,7 +81,8 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 				Annotations map[string]string `json:"annotations"`
 			} `json:"metadata"`
 			Spec struct {
-				Config struct {
+				Bindings []commonlogic.Bindings `json:"bindings"`
+				Config   struct {
 					Props struct {
 						RoleConfig map[string]struct {
 							FrontendProps map[string]string `json:"frontend_props"`
@@ -91,10 +94,21 @@ func TestPackManifestToHelmPackagesMicroAppTemplateForChild(t *testing.T) {
 		if err := yaml.Unmarshal([]byte(document), &microApp); err != nil {
 			t.Fatal(err)
 		}
-		props := microApp.Spec.Config.Props.RoleConfig["founder"].FrontendProps
+		if len(microApp.Spec.Bindings) != 2 {
+			t.Fatalf("missing menu bindings: %v", microApp.Spec.Bindings)
+		}
 		wantURL := "/panel-api/v1/microapp/" + microApp.Metadata.Name + "/proxy"
-		if props["url"] != wantURL || props["group"] != "parent-instance" {
-			t.Fatalf("MicroApp %s frontend props = %#v, want url %q and parent group", microApp.Metadata.Name, props, wantURL)
+		for i, role := range []string{"founder", "normal"} {
+			if _, ok := microApp.Metadata.Labels["role.w7.cc/"+role]; ok {
+				t.Fatalf("unexpected legacy role label for %s", role)
+			}
+			if binding := microApp.Spec.Bindings[i]; binding.Name != role || binding.Support != "thirdparty_cd" {
+				t.Fatalf("unexpected binding for %s: %+v", role, binding)
+			}
+			props := microApp.Spec.Config.Props.RoleConfig[role].FrontendProps
+			if props["url"] != wantURL || props["group"] != "parent-instance" {
+				t.Fatalf("MicroApp %s role %s frontend props = %#v, want url %q and parent group", microApp.Metadata.Name, role, props, wantURL)
+			}
 		}
 		if microApp.Metadata.Labels["w7panel.com/group-name"] != "parent-instance" || microApp.Metadata.Labels["w7.cc/group-name"] != "parent-instance" {
 			t.Fatalf("MicroApp does not retain the parent release group label:\n%s", document)

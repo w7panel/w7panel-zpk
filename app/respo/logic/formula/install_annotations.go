@@ -14,8 +14,11 @@ const (
 	AppPrefix   = "app.w7panel.com/"
 )
 
-var applicationFlags = []string{"core-app", "deny-delete", "official-app"}
-var PodSettings = []string{"inject-root-ca", "root-ca-bundle-image", "lxcfs", "create-pod", "system-reboot-restore", "tradition-tool-restart-revision"}
+var applicationFlags = []string{"core-app", "deny-delete"}
+
+// PodSettings lists legacy names shared by manifest and Chart migration.
+// The panel Webhook still consumes the CA, LXCFS and Pod admission settings.
+var PodSettings = []string{"inject-root-ca", "root-ca-bundle-image", "lxcfs", "create-pod", "tradition-tool-restart-revision"}
 
 // IsPodAnnotation checks an already normalized application annotation.
 func IsPodAnnotation(key string) bool {
@@ -27,9 +30,14 @@ func IsPodAnnotation(key string) bool {
 }
 
 // InstallAnnotations formats the independent switches for the panel.
-// Other extensions, including app-attribute, are opaque to the installer.
+// The panel decodes YAML annotations through JSON into map[string]string.
 func InstallAnnotations(source map[string]interface{}) map[string]interface{} {
 	result := maps.Clone(source)
+	for key, value := range result {
+		if b, ok := value.(bool); ok {
+			result[key] = fmt.Sprint(b)
+		}
+	}
 	for _, name := range applicationFlags {
 		key := AddonPrefix + name
 		if value, exists := result[key]; exists {

@@ -47,10 +47,10 @@ CPU 和内存使用 Kubernetes 1.34 的 PodLevelResources。Deployment、Statefu
 | 前缀 | 用法 |
 | --- | --- |
 | `w7panel.com/` | 面板维护的分组、标识、类型及调度控制。例如 `application.type` 对应 AppGroup 的 `w7panel.com/addon-type` 标签。 |
-| `addon.w7panel.com/` | `core-app`、`deny-delete`、`official-app` 转为 AppGroup 标签。`app-attribute` 与其他扩展留在 AppGroup 注解。`parent` 由面板解析为父组标签。 |
+| `addon.w7panel.com/` | ZPK 管理 `core-app` 和 `deny-delete` 两个开关，由面板写入 AppGroup 标签。`parent` 由面板解析为父组标签。`app-attribute` 与其他扩展由 ZPK 原样传递。 |
 | `app.w7panel.com/` | 需要传入 Pod 模板的运行配置，例如 `inject-root-ca`。 |
 
-旧注解只在读取 manifest 和动态下载已有 Helm 包时转换。历史 `w7.cc/` 键直接改为最终键。安装响应只格式化独立开关，`app-attribute` 原样传递。UI 和新模板只读最终键。任务来源使用 `w7panel.com/job-source`，工作负载运行配置选择、脚本标记、Ingress、MicroApp 和 WasmPlugin 的业务属性使用 `addon.w7panel.com/`。详见[制品与 Helm 打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+仅在读取 manifest 和动态下载已有 Helm 包时，将 ZPK 管理的历史 `w7.cc/` 键转换为最终键。安装响应只判断上述两个开关是否启用。布尔类型的注解值按面板要求转为字符串，完整导入保留原值。UI 和新模板只读最终键。任务来源使用 `w7panel.com/job-source`，工作负载运行配置选择、脚本标记、Ingress、MicroApp 和 WasmPlugin 的业务属性使用 `addon.w7panel.com/`。详见[制品与 Helm 打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
 
 主面板和子面板升级时通过 `migrate-appgroup-metadata.sh` 自动迁移 AppGroup、MicroApp 以及已安装的 Higress 网关插件。Helm Release 历史记录按需备份后用 `--helm-releases` 单独迁移，默认只预览。面板不批量修改业务工作负载和 Pod 模板。旧模板产生的 Pod 由面板后端读取运行注解，节点驱逐页读取删除保护，均以新键为准。
 

@@ -70,7 +70,7 @@ func TestPublishedGoodsVisibilityFollowsPrice(t *testing.T) {
 	}
 	for _, price := range []float64{0, 20, 0} {
 		formula := &formulalogic.Formula{ID: app.ID, Name: app.Name, InstallServiceFee: price}
-		if err := savePublishedGoods(formula, entity.Formula{GoodsID: 42, GoodsProductID: 43, RemoteUID: 7}); err != nil {
+		if err := savePublishedGoods(formula, entity.Formula{GoodsID: 42, RemoteUID: 7}); err != nil {
 			t.Fatal(err)
 		}
 		stored, err := (registrycommon.Resource{}).GetByNameAndNamespace(t.Context(), "repository", repository.Name, repository.Namespace)
@@ -91,14 +91,14 @@ func TestPublishedGoodsVisibilityFollowsPrice(t *testing.T) {
 		t.Fatalf("sibling changed: %v, %v", storedSibling, err)
 	}
 	storedApp, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(app.ID)).First()
-	if err != nil || storedApp.GoodsID != 42 || storedApp.GoodsProductID != 43 || storedApp.RemoteUID != 7 {
+	if err != nil || storedApp.GoodsID != 42 || storedApp.GoodsProductID != 0 || storedApp.RemoteUID != 7 {
 		t.Fatalf("goods metadata was not saved: %v, %v", storedApp, err)
 	}
 	if err := db.Exec(`CREATE TRIGGER reject_goods_metadata BEFORE UPDATE ON ims_formula
 BEGIN SELECT RAISE(ABORT, 'fixture metadata failure'); END`).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := savePublishedGoods(&formulalogic.Formula{ID: app.ID, Name: app.Name}, entity.Formula{GoodsID: 99}); err == nil {
+	if err := savePublishedGoods(&formulalogic.Formula{ID: app.ID, Name: app.Name}, entity.Formula{GoodsID: 42, RemoteUID: 7}); err == nil {
 		t.Fatal("expected metadata save failure")
 	}
 	if events != 3 {

@@ -19,7 +19,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestSetServiceFeeSavesZeroPrice(t *testing.T) {
+func newFeeSaver(t *testing.T) func(string, float64) *entity.Formula {
+	t.Helper()
 	root := t.TempDir()
 	db, err := gorm.Open(sqlite.Open(filepath.Join(root, "test.db")), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
 	if err != nil {
@@ -64,7 +65,7 @@ func TestSetServiceFeeSavesZeroPrice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	setFee := func(body string, wantFee float64) {
+	return func(body string, wantFee float64) *entity.Formula {
 		t.Helper()
 		response := httptest.NewRecorder()
 		ctx, _ := gin.CreateTestContext(response)
@@ -79,8 +80,35 @@ func TestSetServiceFeeSavesZeroPrice(t *testing.T) {
 		if err != nil || stored.InstallServiceFee != wantFee {
 			t.Fatalf("stored price = %v, err = %v, want %v", stored, err, wantFee)
 		}
+		return stored
 	}
+}
+
+func TestSetServiceFeeSavesZeroPrice(t *testing.T) {
+	setFee := newFeeSaver(t)
 	setFee(`{"identifie":"demo","service_fee":0}`, 0)
 	setFee(`{"identifie":"demo","service_fee":20}`, 20)
 	setFee(`{"identifie":"demo","service_fee":0}`, 0)
+}
+
+func TestSetServiceFeeStableIDs(t *testing.T) {
+	setFee := newFeeSaver(t)
+	setFee(`{"identifie":"demo","enable_service_package_fee":true,
+			"service_packages":[{"month":6},{"month":12}],
+			"version_prices":[{"version":2},{"version":3}]}`, 0)
+	stored := setFee(`{"identifie":"demo","enable_service_package_fee":true,
+			"service_packages":[{"id":2,"month":12},{"month":24}],
+			"version_prices":[{"id":2,"version":3},{"version":4}]}`, 0)
+	p, v := stored.ServicePackages.List, stored.VersionPrices.List
+	if len(p) != 2 || p[0].Id != 2 || p[1].Id != 3 || len(v) != 2 || v[0].Id != 2 || v[1].Id != 3 {
+		t.Fatalf("delete and append: packages=%+v versions=%+v", p, v)
+	}
+	stored = setFee(`{"identifie":"demo","enable_service_package_fee":true,
+			"service_packages":[{"month":36},{"id":2,"month":12},{"id":2,"month":24}],
+			"version_prices":[{"id":2,"version":3},{"id":2,"version":4},{"id":7,"version":5}]}`, 0)
+	p, v = stored.ServicePackages.List, stored.VersionPrices.List
+	if len(p) != 3 || p[0].Id != 4 || p[1].Id != 2 || p[2].Id != 5 ||
+		len(v) != 3 || v[0].Id != 2 || v[1].Id != 8 || v[2].Id != 7 {
+		t.Fatalf("repair: packages=%+v versions=%+v", p, v)
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	EventBus "github.com/asaskevich/EventBus"
 	"github.com/go-resty/resty/v2"
 	"github.com/spf13/viper"
 	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
@@ -40,7 +41,10 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldQ, oldConfig, oldSDK, oldAttach, oldTransport := *dao.Q, facade.Config, w7.ZpkMarketSdk, w7.W7CloudAttach, http.DefaultTransport
+	oldEvent := facade.Event
+	facade.Event = EventBus.New()
 	t.Cleanup(func() {
+		facade.Event = oldEvent
 		*dao.Q, facade.Config, w7.ZpkMarketSdk, w7.W7CloudAttach, http.DefaultTransport = oldQ, oldConfig, oldSDK, oldAttach, oldTransport
 		_ = sqlDB.Close()
 	})
@@ -108,7 +112,7 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 			t.Fatal(err)
 		}
 		row, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(1)).First()
-		if err != nil || row.GoodsID != 42 || row.GoodsProductID != 99 || row.RemoteUID != 7 {
+		if err != nil || row.GoodsID != 42 || row.GoodsProductID != 0 || row.RemoteUID != 7 {
 			t.Fatalf("invalid binding: %+v %v", row, err)
 		}
 		app.GoodsId = row.GoodsID
@@ -134,11 +138,24 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 		}
 	}
 
+	// 升级前保存的规格即使与市场返回值不同，也不能因重新发布而被改写。
+	if _, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(1)).Update(dao.Q.Formula.GoodsProductID, 99); err != nil {
+		t.Fatal(err)
+	}
+	app.GoodsProductId = 99
+	detailResponse = `{"code":0,"data":{"id":42,"products":[{"id":100,"unit_price":12}]}}`
+	publishResponse = `{"code":0,"data":{"id":42,"products":[{"id":100,"unit_price":12}]}}`
+	if err := PublishGoods(app, zpk_market.PublishGoodsReq{ConsoleUid: 7}); err != nil {
+		t.Fatal(err)
+	}
+
 	for _, invalid := range []string{
+		`{"code":0,"data":{"id":42,"products":[{"id":0,"unit_price":12}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":101,"unit_price":12}]}}`,
 		`{"code":0,"data":{"id":43,"products":[{"id":99,"unit_price":12}]}}`,
 		`{"code":0,"data":{"id":42,"products":[]}}`,
 		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":12},{"id":100,"unit_price":8}]}}`,
-		`{"code":0,"data":{"id":42,"products":[{"id":100,"unit_price":12}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":-1,"unit_price":12}]}}`,
 		`{"code":0,"data":{"id":42,"products":[{"id":99}]}}`,
 		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":0}]}}`,
 		`{"code":500,"error":"publish failed"}`,
@@ -156,7 +173,7 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 	count := len(published)
 	for _, invalid := range []string{
 		`{"code":0,"data":{"id":42,"products":[]}}`,
-		`{"code":0,"data":{"id":42,"products":[{"id":100,"unit_price":12}]}}`,
+		`{"code":0,"data":{"id":42,"products":[{"id":-1,"unit_price":12}]}}`,
 		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":12},{"id":100,"unit_price":8}]}}`,
 		`{"code":0,"data":{"id":42,"products":[{"id":99,"unit_price":null}]}}`,
 	} {
@@ -168,7 +185,6 @@ func TestPublishThroughMarketWithoutDeveloperCenter(t *testing.T) {
 
 	for _, binding := range []entity.Formula{
 		{GoodsID: 43, GoodsProductID: 99, RemoteUID: 7},
-		{GoodsID: 42, GoodsProductID: 100, RemoteUID: 7},
 		{GoodsID: 42, GoodsProductID: 99, RemoteUID: 8},
 	} {
 		if err := savePublishedGoods(app, binding); err == nil {

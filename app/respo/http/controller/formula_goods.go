@@ -88,16 +88,6 @@ func (c FormulaGoods) SetServiceFee(ctx *gin.Context) {
 		c.JsonResponseWithError(ctx, errors.New("制品不存在"), 500)
 		return
 	}
-	for i, item := range params.ServicePackages {
-		if item.Id == 0 {
-			params.ServicePackages[i].Id = i + 1
-		}
-	}
-	for i, item := range params.VersionPrices {
-		if item.Id == 0 {
-			params.VersionPrices[i].Id = i + 1
-		}
-	}
 	if formula.Setting == nil {
 		formula.Setting = &accessor.FormulaSettingOption{}
 	}
@@ -117,6 +107,10 @@ func (c FormulaGoods) SetServiceFee(ctx *gin.Context) {
 	}
 	if !formula.Setting.EnableServicePackageFee {
 		params.ServicePackages = make([]accessor.ServicePackage, 0)
+	}
+	if err := goodslogic.AssignFeeIDs(formula, params.ServicePackages, params.VersionPrices); err != nil {
+		c.JsonResponseWithError(ctx, err, 422)
+		return
 	}
 
 	_, err = dao.Q.Formula.Where(dao.Formula.ID.Eq(formula.ID)).
@@ -205,11 +199,10 @@ func (c FormulaGoods) getCrossUpgradeFormulasByIdentifies(formulaID int32, ident
 			continue
 		}
 		list = append(list, accessor.CrossUpgradeFormula{
-			Identifie:      row.Name,
-			Title:          row.Title,
-			GoodsID:        row.GoodsID,
-			GoodsProductID: row.GoodsProductID,
-			Price:          row.InstallServiceFee,
+			Identifie: row.Name,
+			Title:     row.Title,
+			GoodsID:   row.GoodsID,
+			Price:     row.InstallServiceFee,
 		})
 	}
 	return list, nil
@@ -252,12 +245,11 @@ func (c FormulaGoods) GetCrossUpgradeFormulaCandidates(ctx *gin.Context) {
 	list := make([]accessor.CrossUpgradeFormula, 0, len(rows))
 	for _, row := range rows {
 		list = append(list, accessor.CrossUpgradeFormula{
-			Identifie:      row.Name,
-			Title:          row.Title,
-			GoodsID:        row.GoodsID,
-			GoodsProductID: row.GoodsProductID,
-			Price:          row.InstallServiceFee,
-			Icon:           fmt.Sprintf("%s%s%s", schemaHttp, domain, "/zpk/zip/icon/"+row.Name),
+			Identifie: row.Name,
+			Title:     row.Title,
+			GoodsID:   row.GoodsID,
+			Price:     row.InstallServiceFee,
+			Icon:      fmt.Sprintf("%s%s%s", schemaHttp, domain, "/zpk/zip/icon/"+row.Name),
 		})
 	}
 	c.JsonResponseWithoutError(ctx, list)

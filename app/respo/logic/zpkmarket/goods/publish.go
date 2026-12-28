@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
+	registrycommon "github.com/w7panel/w7panel-zpk/app/registry/logic/common"
 	attachlogic "github.com/w7panel/w7panel-zpk/app/respo/logic/attach"
 	formulalogic "github.com/w7panel/w7panel-zpk/app/respo/logic/formula"
 	"github.com/w7panel/w7panel-zpk/common/accessor"
@@ -15,12 +17,53 @@ import (
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	"github.com/w7panel/w7panel-zpk/common/service/w7"
 	zpk_market "github.com/w7panel/w7panel-zpk/common/service/w7/zpk-market"
+	"github.com/w7panel/w7panel-zpk/common/types/registry"
 	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
 	"gorm.io/gen/field"
 )
 
 const FormulaVersionElse = 9999
 const servicePackageEnable = 2
+
+// AssignFeeIDs 分别维护服务周期和版本升级的选项 ID，市场按该 ID 匹配下单价格。
+func AssignFeeIDs(formula *formulalogic.Formula, packages []accessor.ServicePackage, versions []accessor.VersionPriceInfo) error {
+	var oldPackages []accessor.ServicePackage
+	var oldVersions []accessor.VersionPriceInfo
+	if formula.ServicePackages != nil {
+		oldPackages = formula.ServicePackages.List
+	}
+	if formula.VersionPrices != nil {
+		oldVersions = formula.VersionPrices.List
+	}
+	if err := assignFeeIDs(oldPackages, packages, func(p *accessor.ServicePackage) *int { return &p.Id }); err != nil {
+		return err
+	}
+	return assignFeeIDs(oldVersions, versions, func(v *accessor.VersionPriceInfo) *int { return &v.Id })
+}
+
+func assignFeeIDs[T any](stored, rows []T, id func(*T) *int) error {
+	// 先计入本次删除和排在新增行之后的 ID，历史重号只保留第一次出现的 ID。
+	maxID := 0
+	for i := range stored {
+		maxID = max(maxID, *id(&stored[i]))
+	}
+	for i := range rows {
+		maxID = max(maxID, *id(&rows[i]))
+	}
+	seen := make(map[int]bool, len(rows))
+	for i := range rows {
+		current := id(&rows[i])
+		if *current <= 0 || seen[*current] {
+			if maxID == math.MaxInt {
+				return errors.New("费用选项 ID 超出范围")
+			}
+			maxID++
+			*current = maxID
+		}
+		seen[*current] = true
+	}
+	return nil
+}
 
 type goodsDependency struct {
 	Identifie string `json:"identifie"`
@@ -141,6 +184,7 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.Publ
 
 	productTitle := publishGoodsReq.Title
 	var boundID int
+	// 历史商品导入市场时沿用原商品 ID，编辑时直接使用已有绑定。
 	if formula.GoodsId > 0 {
 		info, err := w7.ZpkMarketSdk.PublishGoodsInfo(zpk_market.PublishGoodsInfoReq{
 			ConsoleUid: publishGoodsReq.ConsoleUid,
@@ -155,9 +199,6 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.Publ
 		}
 		product := info.Products[0]
 		boundID = product.Id
-		if formula.GoodsProductId > 0 && int(formula.GoodsProductId) != boundID {
-			return errors.New("制品与市场支付规格不一致，请核对商品绑定")
-		}
 		if strings.TrimSpace(product.Title) != "" {
 			productTitle = product.Title
 		}
@@ -193,9 +234,8 @@ func PublishGoods(formula *formulalogic.Formula, publishGoodsReq zpk_market.Publ
 		return errors.New("市场返回的支付规格与原绑定不一致")
 	}
 	return savePublishedGoods(formula, entity.Formula{
-		GoodsID:        int32(goods.Id),
-		GoodsProductID: int32(goods.Products[0].Id),
-		RemoteUID:      int32(publishGoodsReq.ConsoleUid),
+		GoodsID:   int32(goods.Id),
+		RemoteUID: int32(publishGoodsReq.ConsoleUid),
 	})
 }
 
@@ -203,8 +243,7 @@ func savePublishedGoods(formula *formulalogic.Formula, metadata entity.Formula) 
 	q := dao.Q.Formula
 	result, err := q.Where(q.ID.Eq(formula.ID),
 		field.Or(q.GoodsID.IsNull(), q.GoodsID.Eq(0), q.GoodsID.Eq(metadata.GoodsID)),
-		field.Or(q.GoodsProductID.IsNull(), q.GoodsProductID.Eq(0), q.GoodsProductID.Eq(metadata.GoodsProductID)),
-		field.Or(q.RemoteUID.IsNull(), q.RemoteUID.Eq(0), q.RemoteUID.Eq(metadata.RemoteUID))).Updates(metadata)
+		field.Or(q.RemoteUID.IsNull(), q.RemoteUID.Eq(0), q.RemoteUID.Eq(metadata.RemoteUID))).UpdateSimple(q.GoodsID.Value(metadata.GoodsID), q.RemoteUID.Value(metadata.RemoteUID))
 	if err != nil {
 		return err
 	}
@@ -214,10 +253,19 @@ func savePublishedGoods(formula *formulalogic.Formula, metadata entity.Formula) 
 		if err != nil {
 			return err
 		}
-		if row.GoodsID != metadata.GoodsID || row.GoodsProductID != metadata.GoodsProductID || row.RemoteUID != metadata.RemoteUID {
+		if row.GoodsID != metadata.GoodsID || row.RemoteUID != metadata.RemoteUID {
 			return errors.New("制品的市场绑定已变化，请刷新后核对")
 		}
 	}
+	// 仅改价时绑定可能没有变化，仍需通知仓库更新该制品的可见性。
+	visibleType := registrycommon.VisibleTypePrivate
+	if formula.InstallServiceFee == 0 {
+		visibleType = registrycommon.VisibleTypePublicRead
+	}
+	facade.GetEvent().Publish(registry.UpdateRepositoryEvent, registry.UpdateRepositoryPayload{
+		Repository:  commonlogic.GetFormulaOciName(formula.Name),
+		VisibleType: int32(visibleType),
+	})
 	return nil
 }
 

@@ -772,8 +772,9 @@ export default {
             let o = {};
             let arr = [];
             this.instFee.version_prices.map(i => {
-                if (!i.version || !i.price) { return }
+                if (!i.version || i.price === '' || i.price == null) { return }
                 o[i.version] = {
+                    id: i.id,
                     version: Number(i.version),
                     versionName: this.versionsKV[i.version],
                     price: Number(i.price),
@@ -819,6 +820,9 @@ export default {
                 service_packages: this.normalizeServicePackageRows(this.info?.service_packages || []),
                 version_prices: version_prices,
             }
+            this.instFee.old_enable_service_package_fee = this.instFee.enable_service_package_fee;
+            this.instFee.old_packages = JSON.stringify(this.normalizeServicePackages());
+            this.instFee.old_versions = JSON.stringify(this.normalizeVersionPrices());
             // Paid settings, including trial configuration, are maintained by
             // the dedicated setting endpoint rather than the artifact detail API.
             myAxios.post('/respo/setting/get', { identifie: this.identifie }).then(res => {
@@ -826,6 +830,7 @@ export default {
                 this.instFee.enable_service_package_fee = !!setting.enable_service_package_fee;
                 this.instFee.trial_enabled = !!setting.trial_enabled;
                 this.instFee.trial_days = Number(setting.trial_days || 7);
+                this.instFee.old_enable_service_package_fee = this.instFee.enable_service_package_fee;
                 this.instFee.old_trial_enabled = this.instFee.trial_enabled;
                 this.instFee.old_trial_days = this.instFee.trial_enabled ? this.instFee.trial_days : 0;
             });
@@ -852,17 +857,29 @@ export default {
 					trial_days: this.instFee.trial_enabled ? Number(this.instFee.trial_days) : 0,
                     service_packages,
                     version_prices,
-                }).then(() => {
+                }).then(res => {
+                    if (!res) { return }
+                    // 保存时后端会补齐缺失或重复的 ID，即使费用没变也要同步修复结果。
+                    const idsChanged = [service_packages, version_prices].some(rows =>
+                        new Set(rows.filter(row => row.id > 0).map(row => row.id)).size !== rows.length);
 					const trialChanged = !!this.instFee.trial_enabled !== !!this.instFee.old_trial_enabled
 						|| Number(this.instFee.trial_enabled ? this.instFee.trial_days : 0) !== Number(this.instFee.old_trial_days || 0);
-                    if (this.goods_id && (Number(this.instFee.service_fee) != Number(this.instFee.old_fee) || trialChanged) && this.list.length) {
-                        let item = this.list.find(i => i.id === this.version.id);
-                        if (item) { this.toPublish(item); }
+                    const feeChanged = Number(this.instFee.service_fee) !== Number(this.instFee.old_fee || 0)
+                        || this.instFee.enable_service_package_fee !== this.instFee.old_enable_service_package_fee
+                        || JSON.stringify(service_packages) !== this.instFee.old_packages
+                        || JSON.stringify(version_prices) !== this.instFee.old_versions;
+                    if (this.goods_id && (feeChanged || trialChanged || idsChanged)) {
+                        const item = this.list.find(i => i.id === this.version?.id) || this.version;
+                        if (item?.name) {
+                            this.toPublish(item);
+                        } else {
+                            messageError('费用已保存，未找到当前版本，请重新发布以同步市场');
+                        }
                     } else {
                         messageSuccess('操作成功');
                     }
                     this.instFee.show = false;
-                    this.getInfo();
+                    this.getInfo(idsChanged);
                 });
             });
         },
@@ -873,7 +890,7 @@ export default {
         editfront(item) {
             this.$router.push('/zpk-editfront?id=' + this.identifie + '&versionid=' + (item.name || ''));
         },
-        getInfo() {
+        getInfo(refreshFees = false) {
             myAxios.get('/respo/info/' + this.identifie).then(res => {
 
                 this.version = res?.data?.data?.version || {};
@@ -881,6 +898,9 @@ export default {
                 this.version.created_at = new Date(new Date(this.version.created_at || "").getTime()).toISOString().replace(/T|Z/g, ' ').replace(/\.\d+/g, '').trim()
 
                 this.info = res?.data?.data;
+                if (refreshFees) {
+                    this.getInstFee();
+                }
                 this.hydrateCrossUpgrade();
                 if (!this.info.manifest) {
                     this.noPlatform = true;

@@ -3,6 +3,7 @@ package goods
 import (
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	EventBus "github.com/asaskevich/EventBus"
 	"github.com/spf13/viper"
@@ -19,6 +20,10 @@ import (
 )
 
 func TestPublishedGoodsVisibilityFollowsPrice(t *testing.T) {
+	synctest.Test(t, testPublishedGoodsVisibilityFollowsPrice)
+}
+
+func testPublishedGoodsVisibilityFollowsPrice(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "goods.db")), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
 	if err != nil {
 		t.Fatal(err)
@@ -49,28 +54,43 @@ func TestPublishedGoodsVisibilityFollowsPrice(t *testing.T) {
 		}
 	}
 	events := 0
+	release := make(chan struct{})
 	if err := facade.GetEvent().Subscribe(registry.UpdateRepositoryEvent, func(payload registry.UpdateRepositoryPayload) {
 		events++
 		if payload.Repository != "zpk_oci/demo_app" {
-			t.Fatalf("event repository = %q", payload.Repository)
+			t.Errorf("event repository = %q", payload.Repository)
 		}
 		want := int32(registrycommon.VisibleTypePublicRead)
 		if events == 2 {
 			want = int32(registrycommon.VisibleTypePrivate)
 		}
 		if payload.VisibleType != want {
-			t.Fatalf("event visible type = %d, want %d", payload.VisibleType, want)
+			t.Errorf("event visible type = %d, want %d", payload.VisibleType, want)
 		}
 		stored, err := dao.Q.Formula.Where(dao.Q.Formula.ID.Eq(app.ID)).First()
 		if err != nil || stored.GoodsID != 42 {
-			t.Fatalf("event published before goods metadata was saved: %v, %v", stored, err)
+			t.Errorf("event published before goods metadata was saved: %v, %v", stored, err)
 		}
+		<-release
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, price := range []float64{0, 20, 0} {
+	for i, price := range []float64{0, 20, 0} {
 		formula := &formulalogic.Formula{ID: app.ID, Name: app.Name, InstallServiceFee: price}
-		if err := savePublishedGoods(formula, entity.Formula{GoodsID: 42, RemoteUID: 7}); err != nil {
+		done := make(chan error, 1)
+		go func() {
+			done <- savePublishedGoods(formula, entity.Formula{GoodsID: 42, RemoteUID: 7})
+		}()
+		synctest.Wait()
+		if i == 0 {
+			// 首次通知仍在执行时，商品绑定保存必须已经返回，允许后续 Helm 入队。
+			if len(done) == 0 {
+				t.Error("saving goods waited for the repository event handler")
+			}
+			close(release)
+			synctest.Wait()
+		}
+		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
 		stored, err := (registrycommon.Resource{}).GetByNameAndNamespace(t.Context(), "repository", repository.Name, repository.Namespace)
@@ -101,6 +121,7 @@ BEGIN SELECT RAISE(ABORT, 'fixture metadata failure'); END`).Error; err != nil {
 	if err := savePublishedGoods(&formulalogic.Formula{ID: app.ID, Name: app.Name}, entity.Formula{GoodsID: 42, RemoteUID: 7}); err == nil {
 		t.Fatal("expected metadata save failure")
 	}
+	synctest.Wait()
 	if events != 3 {
 		t.Fatalf("event count = %d, want 3 successful publications only", events)
 	}

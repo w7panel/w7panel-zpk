@@ -262,7 +262,8 @@ func savePublishedGoods(formula *formulalogic.Formula, metadata entity.Formula) 
 	if formula.InstallServiceFee == 0 {
 		visibleType = registrycommon.VisibleTypePublicRead
 	}
-	facade.GetEvent().Publish(registry.UpdateRepositoryEvent, registry.UpdateRepositoryPayload{
+	// 推送回调也可能触发商品发布，异步通知以免重复等待 EventBus 的同一把锁。
+	go facade.GetEvent().Publish(registry.UpdateRepositoryEvent, registry.UpdateRepositoryPayload{
 		Repository:  commonlogic.GetFormulaOciName(formula.Name),
 		VisibleType: int32(visibleType),
 	})

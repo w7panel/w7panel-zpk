@@ -79,19 +79,19 @@ w7-tradition-plugin plugin uninstall \
 // pluginPodAffinityValues keeps plugin workloads that use a traditional
 // application's ReadWriteOnce storage on the same node as that application.
 func pluginPodAffinityValues(identify string) map[string]interface{} {
-	releaseName, identify := pluginPodAffinityTarget(identify)
-	if releaseName == "" {
+	groupName, identify := pluginPodAffinityTarget(identify)
+	if groupName == "" {
 		return nil
 	}
-	return podAffinityByGroupName(releaseName, identify)
+	return podAffinityByGroupName(groupName, identify)
 }
 
 func pluginPodPreferredAffinityValues(identify string) map[string]interface{} {
-	releaseName, identify := pluginPodAffinityTarget(identify)
-	if releaseName == "" {
+	groupName, identify := pluginPodAffinityTarget(identify)
+	if groupName == "" {
 		return nil
 	}
-	return preferredPodAffinityByGroupName(releaseName, identify)
+	return preferredPodAffinityByGroupName(groupName, identify)
 }
 
 func pluginPodAffinityTarget(identify string) (string, string) {
@@ -104,8 +104,8 @@ func pluginPodAffinityTarget(identify string) (string, string) {
 	// that concrete release name at install time (and can differ for every
 	// traditional application instance), so do not match by the artifact identifier.
 	paramName := strings.ToUpper(strings.NewReplacer("-", "_", ".", "_").Replace(identify)) + formulalogic.DependencyReleaseNameSuffix
-	releaseName := fmt.Sprintf(`{{ default %q (index .Values %q) }}`, identify, paramName)
-	return releaseName, identify
+	groupName := fmt.Sprintf(`{{ include "w7panel.appGroupName" (dict "Namespace" .Release.Namespace "Name" (default %q (index .Values %q))) }}`, identify, paramName)
+	return groupName, identify
 }
 
 // withPluginAppStorageClaimName resolves the empty claimName persisted by

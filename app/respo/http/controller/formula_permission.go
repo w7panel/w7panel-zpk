@@ -23,9 +23,8 @@ func checkFormulaPullPermission(ctx *gin.Context, name string, user *entity.Regi
 	if raw := ctx.GetHeader("Authorization"); strings.HasPrefix(raw, "Bearer ") {
 		token = strings.TrimPrefix(raw, "Bearer ")
 	}
-	// No Bearer means an anonymous public-resource check or local ZPK grants.
-	// ZPK logins are not Registry Bearer tokens; user ID 0 represents anonymous access.
-	if user != nil || token == "" {
+	// 仅在没有 Bearer token 时检查源站用户授权，用户 ID 0 表示匿名访问。
+	if token == "" {
 		userID := int32(0)
 		if user != nil {
 			userID = user.ID
@@ -39,8 +38,8 @@ func checkFormulaPullPermission(ctx *gin.Context, name string, user *entity.Regi
 			return true
 		}
 	}
-	// Denied anonymous/local requests obtain the challenge from Registry;
-	// external Bearer requests are validated by Registry directly.
+
+	// 非空 token 直接交给 Registry 校验。无 token 且权限不足时向 Registry 获取认证挑战。
 	allowed, challenge, err := registry.CheckPull(ctx.Request.Context(), facade.GetConfig().GetString("registry_cli.default.url"), repository, token)
 	if err != nil {
 		ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": 503, "error": err.Error()})

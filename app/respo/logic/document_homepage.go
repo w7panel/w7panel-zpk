@@ -182,11 +182,10 @@ func writeDocumentApplication(output *strings.Builder, manifest *commonlogic.Man
 func writeDocumentUsage(output *strings.Builder, manifest *commonlogic.Manifest) {
 	output.WriteString("## 安装与使用\n\n")
 	var steps []string
-	kind := documentApplicationType(manifest)
-	switch kind {
-	case "应用插件":
-		steps = append(steps, "在面板中选择要安装插件的传统应用环境，并确认目标环境满足插件要求。")
-	case "网关插件":
+	switch manifest.Application.Type {
+	case commonlogic.PluginApp:
+		steps = append(steps, "在面板中选择要安装此插件的建站应用，并确认该应用满足插件要求。")
+	case commonlogic.GatewayPluginApp:
 		steps = append(steps, "在面板中安装网关插件，按下方声明的作用范围选择全局配置或规则配置。")
 	default:
 		steps = append(steps, "在面板中选择此制品及所需版本，进入安装配置。")
@@ -253,30 +252,28 @@ func documentVolumeType(manifest *commonlogic.Manifest, name string) string {
 }
 
 func documentApplicationType(manifest *commonlogic.Manifest) string {
-	if manifest.Application.Type == commonlogic.GatewayPluginApp {
-		return "网关插件"
-	}
-	if manifest.Platform.Helm.ChartName != "" || manifest.Platform.Helm.Repository != "" || len(manifest.Platform.Helm.DependYamls) > 0 {
-		return "Helm 应用"
-	}
 	switch manifest.Application.Type {
-	case commonlogic.Docker_App:
-		return "容器应用"
-	case commonlogic.HelmApp:
-		return "Helm 应用"
 	case commonlogic.PluginApp:
-		return "应用插件"
-	case commonlogic.TraditionApp:
-		return "传统应用"
+		return "建站插件"
+	case commonlogic.TraditionApp, "environment":
+		return "建站应用"
 	case commonlogic.SystemImageApp:
-		return "系统镜像"
+		return "轻虚拟机"
 	case commonlogic.CloudDesktopApp:
 		return "轻云桌面"
+	case commonlogic.GatewayPluginApp:
+		return "网关插件"
 	case commonlogic.MetricsPluginApp:
 		return "监控插件"
-	default:
-		return ""
 	}
+	helm := manifest.Platform.Helm
+	if manifest.Application.Type == commonlogic.HelmApp || helm.ChartName != "" || helm.Repository != "" || len(helm.DependYamls) > 0 {
+		return "云原生应用（K8sYaml）"
+	}
+	if manifest.Application.Type == commonlogic.Docker_App || manifest.Application.Type == "front" {
+		return "云原生应用"
+	}
+	return ""
 }
 
 func writeDocumentTable(output *strings.Builder, title string, headers []string, rows [][]string) {

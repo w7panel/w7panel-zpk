@@ -7,7 +7,7 @@ metadata:
     w7panel.com/group-name: {{ .Release.Name | quote }}
     w7.cc/group-name: {{ .Release.Name | quote }}
   annotations:
-    w7.cc.app/title: 文档管理
+    w7panel.com/title: 文档管理
 spec:
   # SQLite 使用单副本，升级时先停止旧实例。
   replicas: 1

@@ -2,6 +2,8 @@ apiVersion: w7panel.w7.com/v1alpha1
 kind: Site
 metadata:
   name: {{ .Release.Name }}
+  labels:
+    {{- include "w7panel.appGroupLabels" .Release | nindent 4 }}
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-20"
@@ -14,5 +16,5 @@ spec:
   target:
     apiVersion: w7panel.w7.com/v1alpha1
     kind: AppGroup
-    name: {{ .Release.Name }}
+    name: {{ include "w7panel.appGroupName" .Release | quote }}
     namespace: {{ .Release.Namespace }}

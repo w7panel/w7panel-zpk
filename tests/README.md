@@ -1,5 +1,16 @@
 # 测试入口与目录约定
 
+## AppGroup 与 Pod 注解回归
+
+在项目根目录运行以下命令，检查安装响应、旧包下载副本、生成型主子 Chart、注册站点和编辑器。安装 Helm 3 后运行模板用例。检查 `addon.w7panel.com/` 扩展不进入 Pod，`app.w7panel.com/` 运行配置能进入模板，新键显式关闭优先于旧值。验证读取 manifest 与动态下载已有 Chart 时从历史键直接转换，编辑器只读最终键，`app-attribute` 不参与开关判断。
+
+普通安装响应按面板的 YAML 转 JSON 流程验证布尔注解可读。检查 `core-app`、`deny-delete` 在版本与制品基础信息中以 `w7panel.com/` 为准，旧 `addon.w7panel.com/` 优先于 `w7.cc/`。验证显式关闭、编辑保存和主子 Chart 的 Pod 注解过滤。检查普通安装响应保留制品声明的同名回调字段并统一格式化布尔值，完整导入保留原始值和类型。面板侧通过 `TestAppGroupAnnotationOwnership` 验证制品声明不能覆盖实际安装票据、面板地址和回执。渲染生成型 Chart 时检查回调注解未进入工作负载。主子 MicroApp 渲染检查两种角色的菜单绑定、代理地址和分组，不依赖旧角色标签。基础信息用例验证制品级设置优先于版本注解，读取和再次应用基础信息时复用已转换的键，OCI 归档不改写原制品设置。
+
+```sh
+LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/formula ./app/respo/logic/helm ./app/respo/http/controller -run 'BaseInfo|PlatformRuntime|Annotation|Attributes|DynamicPackage|RegisteredSite|Sidecar|Reboot|TraditionSite|ShellJob|BuildImage|MicroApp|Microapp|PackManifestToHelm' -count=1
+(cd ui && LOCAL_MOCK=true node --test tests/app-attributes.test.cjs)
+```
+
 所有命令从仓库根目录执行，要求 Python 3、Go 1.25 和 Node.js 20 或更新版本。涉及模板渲染时安装 Helm 3；缺少 Helm 会使部分用例跳过。
 
 ## 目录归属
@@ -53,3 +64,9 @@ Helm 测试 Hook 不再包含在正式服务 Chart 的模板目录中；Go 测�
 历史覆盖范围与旧验证记录保存在 [覆盖历史](COVERAGE_HISTORY.md)，其中的通过记录仅适用于记录时的版本。本次整理的验证结果见 [迁移验证](MIGRATION_VALIDATION.md)；每次交付仍应报告实际运行命令及失败点。
 
 生成型制品权限回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestRuntime|TestArtifact|TestDynamicPackageLegacyAppAttributes' -count=1`，需安装 Helm。覆盖共享账号、受限角色、普通制品及自带 Chart。TestRuntimePolicyBinding 核对根 Chart 的原生策略、账号绑定及未开启特权时不生成策略。
+
+应用分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestDynamicPackage|TestInstallResource|TestGeneratedWorkloadKindsAndStorageContract' -count=1`。检查主子应用的归组注解、容器资源分配、动态下载转换，以及手动 Job 和安装 Hook 的区别。
+
+制品分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallBuildJobStaysOutsideScheduling|TestInstallResourceJobMembership|TestDynamicPackageGeneratedTemplateAnnotations|TestShellJobsShareApplicationGroup|TestSiblingAffinityRendersAllTargets|TestPluginMicroAppRendersTraditionModuleValues|TestGeneratedApplicationResourceGroups|TestWithMicroAppSubchartAddsIndependentChart|TestPackGatewayPluginToHelm' -count=1`。本地 Helm 渲染检查新包、旧版生成模板下载转换和重复转换。安装构建 Job 和 Hook 在任务与 Pod 模板上都有跳过调度的标记，清除继承的分组注解。手动业务 Job 按根应用的完整 AppGroup 名归组。验证默认和非默认空间、主子应用、建站插件与宿主亲和性，确保普通 Job 不含 CronJob 的并发策略字段。检查普通服务和负载均衡服务、Ingress、微应用及前端参数、网关插件和站点目标共用完整组名，保留原始发布名和服务选择器。
+
+用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallResource' -count=1` 运行 Kubernetes 1.34 模板回归。覆盖 CPU、内存、带宽按副本均分与取整、零副本、DaemonSet 每节点整份、初始化容器和普通容器共享 Pod 限额、GPU 保留容器配置、业务 Job 保留执行容器资源、旧下载模板转换和重复转换。

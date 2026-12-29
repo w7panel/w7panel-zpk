@@ -12,7 +12,7 @@ module.exports = function registryGlobals() {
         const source = fs.readFileSync(path.join(__dirname, '../../src/components/manifest', `${name}.js`), 'utf8');
         vm.runInNewContext(source.replace(/^import[\s\S]*?;\n/gm, '').replace(/export /g, ''), context);
     }
-    return vm.runInNewContext(`({ manifestTypes, getManifestType, createManifestTypeRegistry,
+    return vm.runInNewContext(`({ manifestTypes, getManifestType, developmentList, createManifestTypeRegistry,
         traditionSysboxRuntimeClassName, traditionToolDependency, isTraditionAppDependency,
         applyPluginTraditionDependencyStartParams, withPluginTraditionStartParams })`, context);
 };

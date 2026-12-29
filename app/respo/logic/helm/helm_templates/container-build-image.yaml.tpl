@@ -7,6 +7,7 @@
   {{- end }}
   {{- if $hasJobs }}
     {{- $root := . }}
+    {{- $group := include "w7panel.appGroupName" .Release }}
     {{/* 渲染所有 Job */}}
     {{- range $container := .Values.containers }}
       {{- range $job := $container.buildImageJobs }}
@@ -15,12 +16,14 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ include "common.fullname" $root }}-{{ $container.name }}-job-build-image
+  annotations:
+    w7panel.com/skip-appgroup-scheduling: "true"
   labels:
     {{- include "common.labels" $root | nindent 4 }}
-    group: {{ $root.Release.Name }}
-    w7panel.com/group-name: {{ $root.Release.Name }}
-    w7.cc/group-name: {{ $root.Release.Name }}
-    w7.cc/job-source: appgroup
+    group: {{ $group | quote }}
+    w7panel.com/group-name: {{ $group | quote }}
+    w7.cc/group-name: {{ $group | quote }}
+    w7panel.com/job-source: appgroup
 spec:
   parallelism: 1
   completions: 1
@@ -29,15 +32,19 @@ spec:
   template:
     metadata:
       labels:
-        group: {{ $root.Release.Name }}
-        w7panel.com/group-name: {{ $root.Release.Name }}
-        w7.cc/group-name: {{ $root.Release.Name }}
-        w7.cc/job-source: appgroup
-      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" }}
-      {{- if $jobPodAnnotations }}
+        group: {{ $group | quote }}
+        w7panel.com/group-name: {{ $group | quote }}
+        w7.cc/group-name: {{ $group | quote }}
+        w7panel.com/job-source: appgroup
+      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" "w7panel.com/group-name" "w7panel.com/core-app" "w7panel.com/deny-delete" }}
+      {{- range $key, $_ := $jobPodAnnotations }}
+        {{- if hasPrefix "addon.w7panel.com/" $key }}
+          {{- $_ := unset $jobPodAnnotations $key }}
+        {{- end }}
+      {{- end }}
+      {{- $_ := set $jobPodAnnotations "w7panel.com/skip-appgroup-scheduling" "true" }}
       annotations:
         {{- toYaml $jobPodAnnotations | nindent 8 }}
-      {{- end }}
     spec:
       restartPolicy: Never
       volumes:

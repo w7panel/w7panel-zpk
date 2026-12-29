@@ -1,3 +1,4 @@
+{{- $group := include "w7panel.appGroupName" .Release -}}
 {{- $runtimeConfig := include "common.runtimeConfig" . | fromJson -}}
 {{- $resourceLimits := include "common.installResourceLimits" . | fromJson -}}
 {{- $rootCtx := dict "Values" (deepCopy .Values) "Chart" .Chart "Release" .Release "Capabilities" .Capabilities "Template" .Template "Files" .Files "Subcharts" .Subcharts -}}
@@ -15,12 +16,13 @@ metadata:
   name: {{ include "common.fullname" . }}
   labels:
     {{- include "common.labels" . | nindent 4 }}
-    w7panel.com/group-name: {{ .Release.Name }}
-    w7.cc/group-name: {{ .Release.Name }}
+    w7panel.com/group-name: {{ $group | quote }}
+    w7.cc/group-name: {{ $group | quote }}
   annotations:
-    w7.cc/group-name: {{ .Release.Name }}
+    w7panel.com/group-name: {{ $group | quote }}
+    w7.cc/group-name: {{ $group | quote }}
     {{- if $runtimeConfig.selection }}
-    w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
+    addon.w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
     {{- end }}
     title: {{ .Values.app.title | quote }}
     w7panel.com/title: {{ .Values.app.title | quote }}
@@ -45,7 +47,7 @@ spec:
     metadata:
       {{- $podAnnotations := include "w7panel.podAnnotations" $rootCtx | fromYaml | default dict }}
       {{- if .Values.workload.traditionTool }}
-        {{- $_ := set $podAnnotations "w7panel.com/tradition-tool-restart-revision" (toString .Release.Revision) }}
+        {{- $_ := set $podAnnotations "app.w7panel.com/tradition-tool-restart-revision" (toString .Release.Revision) }}
       {{- end }}
       {{- with $rootCtx.Values.workload.rootfs }}
         {{- range $layer := . }}
@@ -68,9 +70,13 @@ spec:
         {{- include "common.selectorLabels" . | nindent 8 }}
         w7panel.com/identifie: {{ .Values.app.identify | quote }}
         w7.cc/identifie: {{ .Values.app.identify | quote }}
-        w7panel.com/group-name: {{ .Release.Name }}
-        w7.cc/group-name: {{ .Release.Name }}
+        w7panel.com/group-name: {{ $group | quote }}
+        w7.cc/group-name: {{ $group | quote }}
     spec:
+      {{- with $resourceLimits.podLimits }}
+      resources:
+        limits: {{- toYaml . | nindent 10 }}
+      {{- end }}
       {{- $root := $rootCtx }}
       {{- if ne .Values.hostUsers nil }}
       hostUsers: {{ .Values.hostUsers }}
@@ -212,7 +218,7 @@ spec:
               value: {{ tpl $qvalue $rootCtx | quote }}
           {{- end }}
           {{- end }}
-          {{- with .resources }}
+          {{- with (get $resourceLimits.containers .name) }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .volumeMounts }}

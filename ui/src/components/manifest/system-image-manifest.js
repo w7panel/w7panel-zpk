@@ -98,7 +98,7 @@ export function systemImageFormDefaults() {
 export function systemImageValidationRules(component) {
     return {
         systemImageCategory: [
-            { required: true, message: '请选择系统镜像分类', trigger: 'change' },
+            { required: true, message: '请选择轻虚拟机分类', trigger: 'change' },
         ],
         systemImageTemplate: [{
             required: true,
@@ -215,14 +215,14 @@ export const systemImageManifestMethods = {
 };
 
 export const systemImageManifestType = {
-    type: 'system-image', label: '系统镜像', category: '系统镜像', once: false,
+    type: 'system-image', label: '轻虚拟机', category: '系统镜像', once: false,
     formDefaults: systemImageFormDefaults, rules: systemImageValidationRules, methods: systemImageManifestMethods,
     runtimeKey: 'systemImage',
     capabilities: { source: false, frontend: false, domain: false, storage: true,
         applicationConfig: false, commandEditor: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
     configuration: {
-        title: '系统镜像配置', noticeTitle: '系统镜像说明',
-        notice: '系统镜像用于创建具备完整系统环境的轻量虚拟机。系统可写层持久保存，实例重启后已安装的软件、系统配置和用户数据不会丢失。',
+        title: '轻虚拟机配置', noticeTitle: '轻虚拟机说明',
+        notice: '轻虚拟机提供完整的操作系统环境。系统可写层持久保存，实例重启后已安装的软件、系统配置和用户数据不会丢失。',
         fields: [
             { key: 'systemImageCategory', label: '分类', kind: 'select', required: true, options: [
                 { label: '操作系统', value: 'operating-system' }, { label: '建站管理', value: 'site-management' },
@@ -248,6 +248,6 @@ export const systemImageManifestType = {
         submit: c => c.ensureSystemImageContainer(),
         isBuiltInParam: (c, name) => isSystemImageBuiltInStartParamName(name),
         validate: c => c.validateSysboxContainerName(),
-        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '系统镜像主容器名称不能为空',
+        validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '轻虚拟机主容器名称不能为空',
     },
 };

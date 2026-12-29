@@ -56,7 +56,7 @@ func CheckPull(ctx context.Context, serverURL, repository, token string) (bool, 
 		return true, "", nil
 	}
 	if response.StatusCode != http.StatusUnauthorized {
-		return false, "", fmt.Errorf("Registry 未返回认证挑战，状态码 %d", response.StatusCode)
+		return false, "", fmt.Errorf("Registry 未返回认证，状态码 %d", response.StatusCode)
 	}
 	for _, raw := range response.Header.Values("WWW-Authenticate") {
 		probe := &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{"Www-Authenticate": []string{raw}}}
@@ -74,5 +74,5 @@ func CheckPull(ctx context.Context, serverURL, repository, token string) (bool, 
 		}
 		return false, raw, nil
 	}
-	return false, "", errors.New("Registry 未返回有效的 Bearer pull 认证挑战")
+	return false, "", errors.New("Registry 未返回有效的 Bearer pull 认证")
 }

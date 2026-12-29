@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/w7panel/w7panel-zpk/common/function"
 	commonlogic "github.com/w7panel/w7panel-zpk/common/logic"
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
@@ -19,7 +20,7 @@ import (
 )
 
 // Render offline and decode Kubernetes objects instead of asserting only text.
-func renderContractChart(t *testing.T, chartPath string, overrides map[string]interface{}) []unstructured.Unstructured {
+func renderContractChart(t *testing.T, chartPath string, overrides map[string]interface{}, options ...string) []unstructured.Unstructured {
 	t.Helper()
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm is not installed")
@@ -32,7 +33,8 @@ func renderContractChart(t *testing.T, chartPath string, overrides map[string]in
 	if err := os.WriteFile(valuesPath, values, 0600); err != nil {
 		t.Fatal(err)
 	}
-	rendered, err := exec.Command("helm", "template", "contract", chartPath, "--namespace", "isolated", "--values", valuesPath).CombinedOutput()
+	args := []string{"template", "contract", chartPath, "--namespace", "isolated", "--values", valuesPath}
+	rendered, err := exec.Command("helm", append(args, options...)...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("render chart: %v\n%s", err, rendered)
 	}
@@ -111,6 +113,9 @@ func TestGeneratedWorkloadKindsAndStorageContract(t *testing.T) {
 				t.Fatalf("%s count = %d", kind, len(workloads))
 			}
 			object := workloads[0]
+			if object.GetAnnotations()["w7panel.com/group-name"] != "isolated.contract" {
+				t.Fatalf("%s must join the root release group", kind)
+			}
 			if len(contractObjectsOfKind(objects, "PersistentVolumeClaim")) != 0 {
 				t.Fatal("must not create standalone PVCs")
 			}
@@ -234,5 +239,149 @@ func writeContractFile(t *testing.T, path, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func legacyJobTemplate(t *testing.T, chart, file string) {
+	t.Helper()
+	path := filepath.Join(chart, "templates", file)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file == "container-build-image.yaml" {
+		raw = bytes.Replace(raw, []byte("  annotations:\n"), nil, 1)
+	}
+	raw = bytes.Replace(raw, []byte("    w7panel.com/skip-appgroup-scheduling: \"true\"\n"), nil, 1)
+	start := bytes.Index(raw, []byte("      {{- $jobPodAnnotations :="))
+	legacy := `      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" }}
+      {{- if $jobPodAnnotations }}
+      annotations:
+        {{- toYaml $jobPodAnnotations | nindent 8 }}
+      {{- end }}`
+	if file == "shell-job.yaml" {
+		start = bytes.Index(raw, []byte("      {{- $podAnnotations :="))
+		legacy = `      {{- $podAnnotations := include "w7panel.jobPodAnnotations" $root }}
+      {{- if $podAnnotations }}
+      annotations:
+        {{- $podAnnotations | nindent 8 }}
+      {{- end }}`
+	}
+	end := bytes.Index(raw, []byte("\n    spec:\n"))
+	if start < 0 || end < start {
+		t.Fatalf("missing generated Job Pod template in %s", file)
+	}
+	if err := os.WriteFile(path, []byte(string(raw[:start])+legacy+string(raw[end:])), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInstallBuildJobStaysOutsideScheduling(t *testing.T) {
+	path := packContractChart(t, contractManifest())
+	overrides := map[string]interface{}{
+		"podAnnotations": map[string]string{"w7panel.com/group-name": "inherited"},
+		"containers": []interface{}{map[string]interface{}{
+			"name": "web", "image": map[string]interface{}{"repository": "example.invalid/web", "tag": "1.2.3"},
+			"buildImageJobs": []interface{}{map[string]interface{}{
+				"identifie": "web", "zipUrl": "https://example.invalid/web.zip",
+				"dockerFilePath": "Dockerfile", "buildImageName": "example.invalid/web:1.2.3",
+			}},
+		}},
+	}
+	for _, mode := range []string{"original", "legacy download", "download again"} {
+		if mode == "legacy download" {
+			legacyJobTemplate(t, path, "container-build-image.yaml")
+		}
+		if mode != "original" {
+			if err := migrateResourceTemplate(filepath.Join(path, "templates"), "container-build-image.yaml", "contract-app"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		jobs := contractObjectsOfKind(renderContractChart(t, path, overrides), "Job")
+		if len(jobs) != 1 {
+			t.Fatalf("expected one build Job, got %d", len(jobs))
+		}
+		job := jobs[0]
+		labels, _, err := unstructured.NestedStringMap(job.Object, "spec", "template", "metadata", "labels")
+		for _, key := range []string{"group", "w7.cc/group-name", "w7panel.com/group-name"} {
+			if labels[key] != "isolated.contract" || job.GetLabels()[key] != "isolated.contract" {
+				t.Errorf("%s: build Job and Pod must share the group label %s", mode, key)
+			}
+		}
+		if err != nil || labels["w7panel.com/job-source"] != "appgroup" ||
+			job.GetAnnotations()["w7panel.com/group-name"] != "" || job.GetAnnotations()["w7panel.com/skip-appgroup-scheduling"] != "true" {
+			t.Fatalf("%s: invalid build metadata: %v %v %v %v", mode, job.GetLabels(), job.GetAnnotations(), labels, err)
+		}
+		if value, _, err := unstructured.NestedString(job.Object, "spec", "template", "metadata", "annotations", "w7panel.com/skip-appgroup-scheduling"); err != nil || value != "true" {
+			t.Fatalf("%s: build Pod missing scheduling opt-out: %q, err %v", mode, value, err)
+		}
+		if value, _, err := unstructured.NestedString(job.Object, "spec", "template", "metadata", "annotations", "w7panel.com/group-name"); err != nil || value != "" {
+			t.Fatalf("%s: unexpected build Pod scheduling annotation: %q, err %v", mode, value, err)
+		}
+	}
+}
+
+func TestGeneratedApplicationResourceGroups(t *testing.T) {
+	manifest := contractManifest()
+	manifest.Web.Url = "https://example.invalid/web.zip"
+	manifest.Bindings = []commonlogic.Bindings{{Name: "founder", LoadMode: "static_hosting", BackendConfig: commonlogic.BackendConfig{
+		Type: "internal", BackendUrl: manifest.Application.Identifie, BackendPort: 8080, FrontendProps: map[string]string{"group": "stale"},
+	}}}
+	manifest.Platform.ContainerV2s[0].Ports[0].HostPort = 30080
+	manifest.Platform.StartParams = []commonlogic.StartParams{{Name: "DOMAIN_URL", ValuesText: "%DOMAIN_URL%"}}
+	chart := packContractChart(t, manifest)
+	// Exercise the generated Site without fetching its remote sidecar.
+	manifest.Application.RegisterSite = true
+	if err := (&HelmPack{}).generateRegisterSiteJobTemplate(filepath.Join(chart, "templates"), manifest); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "app.tgz")
+	if err := function.ZipHelmChart(chart, archive); err != nil {
+		t.Fatal(err)
+	}
+	download, err := BuildDynamicHelmPackage(archive, WithResourceMetadataMigration(manifest, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]any{"DOMAIN_URL": "contract.example.test", "global": map[string]any{"panel": map[string]any{"userName": "demo"}}}
+	for _, tc := range []struct{ namespace, group string }{{"default", "contract"}, {"team", "team.contract"}} {
+		t.Run(tc.namespace, func(t *testing.T) {
+			objects := renderContractChart(t, download, values, "--namespace", tc.namespace)
+			for kind, count := range map[string]int{"Service": 2, "Ingress": 1, "Deployment": 1, "MicroApp": 1, "Site": 1} {
+				items := contractObjectsOfKind(objects, kind)
+				if len(items) != count {
+					t.Fatalf("%s count=%d, want %d", kind, len(items), count)
+				}
+				for _, item := range items {
+					labels := item.GetLabels()
+					if labels["w7panel.com/group-name"] != tc.group || labels["w7.cc/group-name"] != tc.group {
+						t.Errorf("%s %s: invalid labels %v", kind, item.GetName(), labels)
+					}
+					switch kind {
+					case "Ingress":
+						if labels["group"] != tc.group {
+							t.Error("legacy Ingress group mismatch")
+						}
+					case "Service":
+						if item.GetName() == "contract-contract-app" && item.GetAnnotations()["meta.helm.sh/release-name"] != "contract" {
+							t.Error("Helm release name changed")
+						}
+						if selector, _, _ := unstructured.NestedStringMap(item.Object, "spec", "selector"); len(selector) != 1 || selector["app"] != "contract-contract-app" {
+							t.Errorf("service selector changed: %v", selector)
+						}
+					case "MicroApp":
+						props, _, _ := unstructured.NestedStringMap(item.Object, "spec", "config-v2", "props", "roleConfig", "founder", "frontend_props")
+						if item.GetName() != "contract" || props["group"] != tc.group || props["url"] != "/panel-api/v1/microapp/contract/proxy" {
+							t.Errorf("MicroApp props=%v", props)
+						}
+					case "Site":
+						target, _, _ := unstructured.NestedStringMap(item.Object, "spec", "target")
+						if item.GetName() != "contract" || target["name"] != tc.group || target["namespace"] != tc.namespace {
+							t.Errorf("Site target=%v", target)
+						}
+					}
+				}
+			}
+		})
 	}
 }

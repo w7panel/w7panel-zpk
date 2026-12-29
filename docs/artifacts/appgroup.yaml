@@ -1,0 +1,96 @@
+# 示例商城首次安装时的 AppGroup 快照。示例数据由面板转换逻辑生成，仅供对照字段。
+# 场景：在 team 空间安装 ZPK 制品 shop，使用 Helm 仓库，依赖已有的 team.mysql。
+# AppGroup 由面板创建。安装应用请走面板安装流程，直接提交这份快照不会发起安装。
+apiVersion: w7panel.com/v1alpha1  # 面板 AppGroup CRD 的 API 组和版本
+kind: AppGroup                    # 集群级资源，汇总一个应用实例的安装信息和运行状态
+metadata:
+  # default 空间直接使用发布名。其他空间使用 <空间>.<发布名>，不填 metadata.namespace。
+  name: team.shop-8b7c41ef
+  labels:
+    # 面板按这些标签查询应用。标签值均为字符串。
+    w7panel.com/namespace: team             # 应用资源所在空间
+    w7panel.com/resource-type: apps         # 面板列表分类，普通应用为 apps
+    w7panel.com/identifie: shop             # 规范化后的制品标识，同一制品的不同实例可相同
+    w7panel.com/addon-type: helm            # 来自 manifest 的 application.type，用于按制品类型筛选
+    w7panel.com/depends.appgroup.team.mysql: "true"  # 由 spec.dependencies 生成，反查哪些应用依赖 team.mysql
+
+    # 面板管理标签。安装时仅写入已启用的开关。
+    w7panel.com/deny-delete: "true"         # 面板隐藏应用和网关插件的卸载入口
+    # w7panel.com/core-app: "true"          # 可选，标记系统应用。系统任务组限制编辑和执行，卸载保护单独判断
+    # w7panel.com/parent: team.suite         # 可选，面板将制品声明的 parent 解析为父组完整名称
+    # w7panel.com/manager: team.shop-admin   # 可选，由 spec.manager.appgroup 生成，关联独立管理应用
+
+    # Kubernetes 和 Helm 工具用于识别应用、实例、版本和管理方的标签。
+    app.kubernetes.io/name: shop                 # 应用标识
+    app.kubernetes.io/instance: shop-8b7c41ef    # 空间内的发布名，用于区分多个实例
+    app.kubernetes.io/version: "1.4.2"           # 本次请求的应用版本，部署结果见 status.install
+    app.kubernetes.io/created-by: zpk            # 标记制品安装来源
+    app.kubernetes.io/managed-by: Helm           # 发布管理工具
+    app.kubernetes.io/managed-by-sub: w7panel    # 标记由面板管理的 Helm 发布
+
+  annotations:
+    # Helm 通过下面两个值定位原发布。发布名不带 team. 前缀。
+    meta.helm.sh/release-name: shop-8b7c41ef
+    meta.helm.sh/release-namespace: team
+
+    # 关联发起本次安装的 Install。UID 用于区分同名重建的记录。
+    # 注解中的对象和数组均以 JSON 字符串保存。
+    w7panel.com/addon-record: '{"resource":"installs","namespace":"team","name":"shop-8b7c41ef","uid":"b920dbbf-6838-4f52-a120-a89880673649"}'
+    addon.w7panel.com/app-attribute: '["report"]'  # 制品扩展属性，原样保留，不参与两个开关的判断
+    w7panel.com/domains: '["https://shop.example.com"]'  # 应用绑定的访问地址列表
+    w7panel.com/default-domain: https://shop.example.com  # 默认访问入口
+    # 任务描述供面板展示和查找任务。searchJob 是查找线索，具体执行对象见 status.install.job。
+    w7panel.com/shells: '[{"shell":"helm install ","title":"helm安装","type":"helm","searchJob":"shop-8b7c41ef-helm","image":""}]'
+
+    # 按需出现的其他面板注解
+    # w7panel.com/ingress-domains 和 ingress-config 保存旧版域名绑定与路由配置。
+    # 以下三个键由面板保留，制品不能通过 application.annotation 设置。
+    # addon.w7panel.com/ticket 保存本次安装票据，供安装、卸载回调及付费前端资源回源校验。
+    # addon.w7panel.com/panel-install-url 保存发起安装的面板地址，随票据发送给 ZPK。
+    # addon.w7panel.com/notify-installed 仅在安装通知成功后写入 "true"，避免重复通知。
+    # w7panel.com/uninstall-crds* 记录卸载时需要处理的 CRD。示例不包含真实凭据或清理计划。
+  finalizers:
+    - w7panel.com/finalizer  # 删除时等待面板完成关联资源清理
+
+spec:
+  identifie: shop   # 应用的业务标识，保留协议中的 identifie 拼写
+  suffix: 8b7c41ef  # 本实例的发布名后缀
+  info:             # 面板展示信息，用户改名后升级保留编辑结果
+    name: shop                         # 应用名称标识
+    title: 示例商城                    # 应用列表显示的标题
+    description: 商城订单与商品管理    # 应用简介
+    icon: https://zpk.example.com/zip/icon/shop  # 图标地址
+  install:
+    # 这里记录安装方式。即便制品类型为 docker，提供 helm_url 时也会走 Helm 安装。
+    type: helm      # 本例走 Helm 安装。控制台 deploy:// 非 Helm 直装时通常为 zpk
+    isHelm: true    # 使用 Helm 安装任务，false 时序列化可省略
+    version: "1.4.2"  # 本次请求的目标应用版本
+    zpkUrl: https://zpk.example.com/zpk/respo/info/shop  # 查询制品详情和升级信息的来源
+    helmConfig:
+      chartName: shop                         # 本例为仓库内的 Chart 名，直链安装时可为包地址
+      repository: https://charts.example.com   # Helm 仓库地址
+      version: "0.8.1"                         # Chart 包版本，与应用版本分别维护
+  dependencies:  # 实际依赖关系，面板卸载前据此复核反向依赖
+    - namespace: team          # 依赖应用所在空间
+      name: team.mysql         # 依赖的 AppGroup 完整对象名
+      identifie: mysql         # 依赖制品的标识
+      applicationType: docker  # 依赖应用的 addon-type
+  # 可选配置：addon 保存原始制品信息，manager 关联管理应用，scheduling 设置调度和组配额，
+  # network.domainTemplate 限定可绑定的域名格式。本例未配置这些字段。
+
+status:  # 面板维护的观测结果，以下为提交安装任务时的初始状态
+  install:
+    id: a51e8f0d4c21  # 本轮执行 ID，与来源 Install 的 status.installId 对应
+    phase: deploying  # 正在部署，成功为 deployed，失败为 failed
+    # version 记录最近成功部署的应用版本。首次安装尚未成功时省略，升级中仍保留旧版本。
+    job:
+      namespace: default  # 主安装 Job 在面板空间执行，实际发布目标仍为 team
+      name: shop-8b7c41ef-helm-a51e8f0d4c21  # 本轮主安装 Job 的完整名称，用于跟踪结果和日志
+  runtime:
+    ready: false           # 初始值，随后由控制器汇总工作负载就绪状态
+    isZeroReplicas: false  # 存在 Deployment 且全部为零副本时为 true
+    items: []              # 初始为空，后续列出各工作负载的名称、空间、类型和运行状态
+  # scheduling 按需记录配额分配、排队和准入状态，与安装结果和运行就绪状态分别维护。
+
+# 字段归属：Deployment、Service、MicroApp 等通过 w7panel.com/group-name 指向上面的 metadata.name。
+# AppGroup 自身无需重复写 group-name。菜单角色配置保存在 MicroApp，Pod 运行注解写入 Pod 模板。

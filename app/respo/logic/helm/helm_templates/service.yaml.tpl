@@ -13,6 +13,7 @@ metadata:
     meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "common.labels" . | nindent 4 }}
+    {{- include "w7panel.appGroupLabels" .Release | nindent 4 }}
 spec:
   type: {{ $runtimeConfig.serviceType | default .Values.service.type }}
   selector:

@@ -304,7 +304,7 @@ dependencies:
     repository: file://charts/fixture-sidecar
 `)
 	writeTestFile(filepath.Join(chartDir, "values.yaml"), `annotations:
-  w7panel.com/inject-root-ca: "true"
+  app.w7panel.com/inject-root-ca: "true"
 podAnnotations: {}
 w7panelSidecars:
   - chart: fixture-sidecar
@@ -387,6 +387,9 @@ annotations:
 		t.Fatal(err)
 	}
 	writeTestFile(filepath.Join(chartDir, "templates", "site-shell-job.yaml"), shellJob)
+	if err := ensureAppGroupHelper(filepath.Join(chartDir, "templates")); err != nil {
+		t.Fatal(err)
+	}
 	helper, err := loadHelmTemplate("_w7panel-sidecars.tpl")
 	if err != nil {
 		t.Fatal(err)

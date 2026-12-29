@@ -25,12 +25,20 @@ func TestFormulaPermissionForwardsRegistryChallenge(t *testing.T) {
 	}))
 	t.Cleanup(permission.Close)
 	w7.PermissionSdk = permissionsdk.New(permission.URL, "fixture", "fixture")
-	for _, valid := range []bool{true, false} {
+	for _, tc := range []struct {
+		authorization  string
+		validChallenge bool
+	}{
+		{"", true},
+		{"Bearer ", true},
+		{"Basic fixture", true},
+		{"", false},
+	} {
 		registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/v2/app/demo_app/tags/list" || r.Header.Get("Authorization") != "" {
 				t.Error("unexpected registry probe")
 			}
-			if valid {
+			if tc.validChallenge {
 				w.Header().Set("WWW-Authenticate", challenge)
 			}
 			w.WriteHeader(401)
@@ -41,10 +49,13 @@ func TestFormulaPermissionForwardsRegistryChallenge(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		ctx, _ := gin.CreateTestContext(recorder)
 		ctx.Request = httptest.NewRequest(http.MethodGet, "/zpk/respo/info/demo-app", nil)
+		if tc.authorization != "" {
+			ctx.Request.Header.Set("Authorization", tc.authorization)
+		}
 		if checkFormulaPullPermission(ctx, "demo-app", nil) {
 			t.Fatal("denied permission allowed")
 		}
-		if valid {
+		if tc.validChallenge {
 			if recorder.Code != 401 || recorder.Header().Get("WWW-Authenticate") != challenge {
 				t.Fatalf("challenge not forwarded: %d %v", recorder.Code, recorder.Header())
 			}
@@ -72,6 +83,10 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 		{"local reader", &entity.RegistryUser{ID: 7}, "", true, true, 1, 0},
 		{"local denied", &entity.RegistryUser{ID: 8}, "", false, false, 1, 1},
 		{"administrator", &entity.RegistryUser{ID: 9, Role: commonlogic.UserRoleFounder}, "", false, true, 0, 0},
+		{"public with legacy panel bearer", nil, "legacy-cd-token", true, false, 0, 1},
+		{"private with legacy panel bearer", nil, "legacy-cd-token", false, false, 0, 1},
+		{"local reader with invalid bearer", &entity.RegistryUser{ID: 7}, "invalid-token", true, false, 0, 1},
+		{"local denied with valid bearer", &entity.RegistryUser{ID: 8}, "valid-token", false, true, 0, 1},
 		{"external valid token", nil, "valid-token", false, true, 0, 1},
 		{"external invalid token", nil, "invalid-token", false, false, 0, 1},
 	} {
@@ -139,6 +154,9 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 			if got := checkFormulaPullPermission(ctx, "demo-app", tc.user); got != tc.allowed {
 				t.Fatalf("allowed=%v want=%v status=%d", got, tc.allowed, recorder.Code)
 			}
+			if !tc.allowed && (recorder.Code != http.StatusUnauthorized || recorder.Header().Get("WWW-Authenticate") == "") {
+				t.Fatalf("missing registry challenge: status=%d", recorder.Code)
+			}
 			if localCalls != tc.localCalls || registryCalls != tc.registryCalls {
 				t.Fatalf("unexpected calls: permission=%d registry=%d", localCalls, registryCalls)
 			}
@@ -169,5 +187,13 @@ func TestFormulaAnonymousPullPermissionFailure(t *testing.T) {
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/zpk/respo/info/demo-app", nil)
 	if checkFormulaPullPermission(ctx, "demo-app", nil) || recorder.Code != http.StatusServiceUnavailable || registryCalls != 0 || recorder.Header().Get("WWW-Authenticate") != "" {
 		t.Fatalf("permission failure must stop the request: status=%d registry calls=%d headers=%v", recorder.Code, registryCalls, recorder.Header())
+	}
+
+	recorder = httptest.NewRecorder()
+	ctx, _ = gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/zpk/respo/info/demo-app", nil)
+	ctx.Request.Header.Set("Authorization", "Bearer valid-token")
+	if !checkFormulaPullPermission(ctx, "demo-app", nil) || registryCalls != 1 {
+		t.Fatalf("bearer must go directly to Registry: status=%d registry calls=%d", recorder.Code, registryCalls)
 	}
 }

@@ -8,7 +8,7 @@ metadata:
     w7.cc/group-name: {{ .Release.Name }}
   annotations:
     title: 制品库
-    w7.cc.app/title: 制品库
+    w7panel.com/title: 制品库
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}

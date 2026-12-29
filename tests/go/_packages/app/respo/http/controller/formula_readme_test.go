@@ -20,7 +20,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestFormulaReadmeStoredWithSettings(t *testing.T) {
+func setupFormulaController(t *testing.T) (string, *gorm.DB) {
+	t.Helper()
 	root := t.TempDir()
 	db, err := gorm.Open(sqlite.Open(filepath.Join(root, "test.db")), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
 	if err != nil {
@@ -64,6 +65,11 @@ func TestFormulaReadmeStoredWithSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return root, db
+}
+
+func TestFormulaReadmeStoredWithSettings(t *testing.T) {
+	root, _ := setupFormulaController(t)
 	post := func(handler gin.HandlerFunc, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		response := httptest.NewRecorder()

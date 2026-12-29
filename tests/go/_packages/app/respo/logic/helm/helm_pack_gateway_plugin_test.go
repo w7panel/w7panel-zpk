@@ -56,7 +56,7 @@ func TestPackGatewayPluginToHelm(t *testing.T) {
 		}
 	}
 	sort.Strings(files)
-	wantFiles := []string{"_w7panel-sidecars.tpl", "higress-gateway-plugin.yaml", "w7panel-sidecar-resources.yaml"}
+	wantFiles := []string{"_w7panel-appgroup.tpl", "_w7panel-sidecars.tpl", "higress-gateway-plugin.yaml", "w7panel-sidecar-resources.yaml"}
 	if strings.Join(files, ",") != strings.Join(wantFiles, ",") {
 		t.Fatalf("gateway plugin templates = %v, want %v", files, wantFiles)
 	}
@@ -69,8 +69,8 @@ func TestPackGatewayPluginToHelm(t *testing.T) {
 	for _, expected := range []string{
 		"kind: WasmPlugin",
 		"namespace: higress-system",
-		"w7panel.com/plugin-support-global",
-		"w7panel.com/plugin-support-rule",
+		"addon.w7panel.com/plugin-support-global",
+		"addon.w7panel.com/plugin-support-rule",
 	} {
 		if !strings.Contains(content, expected) {
 			t.Fatalf("gateway plugin template does not contain %q", expected)
@@ -90,11 +90,23 @@ func TestPackGatewayPluginToHelm(t *testing.T) {
 			t.Fatalf("render generated chart: %v\n%s", err, rendered)
 		}
 		renderedContent := string(rendered)
-		if !strings.Contains(renderedContent, "w7panel.com/plugin-support-global: \"true\"") {
+		if !strings.Contains(renderedContent, "addon.w7panel.com/plugin-support-global: \"true\"") {
 			t.Fatalf("rendered plugin does not contain global support annotation:\n%s", renderedContent)
 		}
 		if strings.Contains(renderedContent, "frontendUrl:") {
 			t.Fatalf("gateway plugin without a frontend package must not expose frontendUrl:\n%s", renderedContent)
+		}
+	}
+
+	manifest.Web.Url = "https://example.invalid/plugin.zip"
+	resources := renderContractChart(t, packContractChart(t, manifest), nil)
+	for _, kind := range []string{"WasmPlugin", "MicroApp"} {
+		items := contractObjectsOfKind(resources, kind)
+		if len(items) != 1 || items[0].GetName() != "contract" || items[0].GetLabels()["w7panel.com/group-name"] != "isolated.contract" || items[0].GetLabels()["w7.cc/group-name"] != "isolated.contract" {
+			t.Fatalf("%s must use the release namespace for grouping: %v", kind, items)
+		}
+		if kind == "WasmPlugin" && items[0].GetNamespace() != "higress-system" {
+			t.Fatal("plugin must stay in higress-system")
 		}
 	}
 

@@ -222,3 +222,58 @@ for (const [type, key, config] of [
         assert.equal(reopened.json.platform[key], undefined);
     });
 }
+
+test('main editor locks the development type and keeps K8sYaml as a cloud native mode', () => {
+    const yaml = require('js-yaml');
+    const editor = loadEditor(registryGlobals());
+    editor.option = { mainapp: true };
+    editor.init('application: {identifie: demo-main}\nplatform: {}');
+    assert.equal(editor.form.type, 'docker');
+    assert.equal(editor.developmentType.label, '云原生应用');
+    assert.deepEqual(Array.from(editor.configurationModes, entry => entry.type), ['docker', 'helm']);
+    editor.applyFormTypeChange('docker', 'tradition');
+    assert.equal(editor.form.type, 'docker');
+    editor.applyFormTypeChange('docker', 'helm');
+    editor.form.helm.depend_yamls.push({ nameInput: 'service', yaml: 'kind: Service' });
+    editor.changeForm();
+    editor.invokeManifestType('submit');
+    assert.equal(editor.json.application.type, 'helm');
+    const reopened = loadEditor(registryGlobals());
+    reopened.option = { mainapp: true };
+    reopened.init(yaml.dump(editor.json));
+    assert.equal(reopened.form.type, 'helm');
+    assert.equal(reopened.developmentType.label, '云原生应用');
+    assert.equal(reopened.form.helm.depend_yamls[0].yaml, 'kind: Service');
+    reopened.applyFormTypeChange('helm', 'metrics-plugin');
+    assert.equal(reopened.form.type, 'helm');
+    reopened.applyFormTypeChange('helm', 'docker');
+    assert.equal(reopened.json.application.type, 'docker');
+    assert.equal(reopened.json.platform.helm, undefined);
+});
+
+test('other main types and imported child applications cannot switch configuration modes', () => {
+    const editor = loadEditor(registryGlobals());
+    editor.option = { mainapp: true };
+    for (const type of ['environment', 'app-plugin', 'system-image', 'cloud-desktop', 'gateway-plugin', 'metrics-plugin']) {
+        editor.init(`application: {identifie: demo-main, type: ${type}}\nplatform: {}`);
+        assert.equal(editor.configurationModes.length, 1);
+        assert.equal(editor.canChangeType(editor.form.type, 'docker'), false);
+        assert.equal(editor.canChangeType(editor.form.type, 'helm'), false);
+    }
+    editor.option = { pureManifest: true, startParamsOnly: true };
+    editor.init('application: {identifie: demo-imported, type: helm}\nplatform: {}');
+    editor.applyFormTypeChange('helm', 'docker');
+    assert.equal(editor.form.type, 'helm');
+});
+
+test('creation writes the chosen name to the manifest without changing the reserved identifier', () => {
+    const editor = loadEditor(registryGlobals());
+    editor.option = { mainapp: true, creating: true };
+    editor.init('application: {identifie: demo-main, name: demo-main, type: docker}\nplatform: {}');
+    editor.form.name = '博客';
+    editor.form.description = '站点介绍';
+    editor.changeForm();
+    assert.equal(editor.json.application.name, '博客');
+    assert.equal(editor.json.application.description, '站点介绍');
+    assert.equal(editor.json.application.identifie, 'demo-main');
+});

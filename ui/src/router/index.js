@@ -1,4 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
+import { manifestTypes, developmentList } from '@/components/manifest/manifest-types';
+
+const defaultListPath = developmentList('docker').path;
 
 const routes = [
     {
@@ -11,13 +14,14 @@ const routes = [
     {
         path: '/',
         name: 'home',
-        redirect: "/zpk"
+        redirect: defaultListPath,
     },
-    {
-        path: '/zpk',
-        name: 'zpk',
+    ...manifestTypes.developmentTypes().map(({ type }) => ({
+        path: developmentList(type).path,
+        name: 'zpk-' + type,
+        meta: { applicationType: type },
         component: () => import("../views/respo.vue"),
-    },
+    })),
     {
         path: '/zpk-version',
         name: 'zpk-version',
@@ -75,7 +79,7 @@ const routes = [
     },
     {
         path: "/:pathMatch(.*)*",
-        redirect: "/zpk"
+        redirect: defaultListPath,
     },
 ];
 

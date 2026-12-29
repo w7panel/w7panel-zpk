@@ -192,6 +192,39 @@ func TestArtifactCreationGrantsOwner(t *testing.T) {
 	if count != 1 {
 		t.Fatal("duplicate owner grants")
 	}
+	for _, kind := range []string{"docker", "tradition", "app-plugin", "system-image", "cloud-desktop", "gateway-plugin", "metrics-plugin"} {
+		t.Run(kind, func(t *testing.T) {
+			name := "demo-" + kind
+			user := &entity.RegistryUser{ID: 7}
+			if err := depot.AddFormulaWithType(name, "1.0.0", user, kind); err != nil {
+				t.Fatal(err)
+			}
+			row := GetFormulaByName(name)
+			if row == nil {
+				t.Fatal("missing artifact")
+			}
+			content, err := depot.rootManifestContent(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := ParseFormulaManifest(string(content), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind == "gateway-plugin" && !manifest.Platform.GatewayPlugin.Supports.Global {
+				t.Fatal("gateway plugin must default to global support")
+			}
+			if manifest.Application.Type != kind || manifest.Application.Identifie != name || manifest.Application.InstallOnlyOnce != (kind == "gateway-plugin") {
+				t.Fatalf("wrong initial manifest: %s", content)
+			}
+			if err := depot.AddFormulaWithType(name, "1.0.0", user, kind); err != nil {
+				t.Fatal(err)
+			}
+			if err := depot.AddFormulaWithType(name, "1.0.0", &entity.RegistryUser{ID: 8}, kind); err != ErrFormulaTypeConflict {
+				t.Fatalf("other owner: %v", err)
+			}
+		})
+	}
 }
 
 func startArtifactPermissionService(t *testing.T, db *gorm.DB) {
@@ -225,4 +258,34 @@ func startArtifactPermissionService(t *testing.T, db *gorm.DB) {
 	}))
 	t.Cleanup(server.Close)
 	w7.PermissionSdk = permissionsdk.New(server.URL, signer.Appid, signer.Secret)
+}
+
+func TestDevelopmentTypeTracksCurrentRoot(t *testing.T) {
+	depot := &Depot{basePath: t.TempDir()}
+	row := &entity.Formula{Name: "test-app", VersionLatestID: 1}
+	write := func(version int32, file, kind string) {
+		t.Helper()
+		f := &Formula{Name: row.Name, VersionId: version}
+		if err := depot.SaveManifestFile(f, file, "application: {type: "+kind+"}"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want string) {
+		t.Helper()
+		got, err := depot.developmentType(row)
+		if err != nil || got != want {
+			t.Fatalf("got %q, %v, want %q", got, err, want)
+		}
+	}
+	write(1, "manifest.yaml", "helm")
+	write(2, "manifest.yaml", "metrics-plugin")
+	check("docker")
+	write(1, "child/manifest.yaml", "gateway-plugin")
+	check("docker")
+	row.VersionLatestID = 2
+	check("metrics-plugin")
+	write(2, "manifest.yaml", "app-plugin")
+	check("app-plugin")
+	row.VersionLatestID = 1
+	check("docker")
 }

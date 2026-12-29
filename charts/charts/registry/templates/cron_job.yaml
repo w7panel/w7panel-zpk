@@ -15,12 +15,12 @@ spec:
       creationTimestamp: null
       labels:
         searchJob: {{ include "registry.fullname" . }}gcjob
-        w7.cc/job-source: cronjob
+        w7panel.com/job-source: cronjob
       annotations:
         title: 清理镜像仓库
-        w7.cc/job-source: cronjob
-        w7.cc/job-source-name: {{ include "registry.fullname" . }}gc
-        w7.cc/job-source-title: 清理镜像仓库
+        w7panel.com/job-source: cronjob
+        w7panel.com/job-source-name: {{ include "registry.fullname" . }}gc
+        w7panel.com/job-source-title: 清理镜像仓库
     spec:
       template:
         metadata:

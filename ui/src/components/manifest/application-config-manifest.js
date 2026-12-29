@@ -201,7 +201,7 @@ export const applicationConfigManifestMethods = {
         if (this.form.type === 'tradition') {
             const tool = traditionToolDependency.identifie;
             if (!this.app_names.some(item => item.id === tool)) {
-                this.app_names.push({ id: tool, name: tool, title: '传统应用工具' });
+                this.app_names.push({ id: tool, name: tool, title: '建站应用工具' });
             }
             if (!this.app_ports[tool]?.length) this.app_ports[tool] = ['80'];
         }

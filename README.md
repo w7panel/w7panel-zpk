@@ -32,9 +32,29 @@ openssl req -new -x509 -key registry-key.pem -out registry-cert.pem -days 365 -s
 
 分类须存在于当前配置的制品市场中；分类保存失败时会恢复原 manifest，恢复失败会明确报错，数据库迁移期间禁止修改。需要指定服务配置时可附加 `--config-file /path/to/config.yaml`。类型修改沿用配置编辑器的 manifest 保存方式，不会自动发布 OCI、重新打包 Helm 或同步修改市场商品；要让安装包使用新类型，需再按原流程打包发布。
 
+## 生成型制品的 Pod 资源
+
+CPU 和内存使用 Kubernetes 1.34 的 PodLevelResources。Deployment、StatefulSet 在安装或升级时按每个应用的副本数均分 CPU、内存和带宽，DaemonSet 每个节点一份。自定义脚本使用所选容器资源。带有旧资源参数模板的生成型 Chart 在下载副本中更新，原归档不变。部署顺序及分组约定见[制品打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+
+生成型 Chart 的主子应用使用同一个 AppGroup。默认空间使用发布名，其他空间使用 `<namespace>.<release>`。工作负载、脚本与构建 Job、Service、Ingress、MicroApp、WasmPlugin 和 Site 使用同一分组规则。微应用的前端参数和站点引用也使用完整组名。Helm 操作继续使用发布名。
+
+脚本生成普通 Job。手动脚本按应用配额调度，生命周期脚本保留同组标签并跳过业务配额。CronJob 的并发策略不适用于这些脚本。旧包需重新打包并更新应用，详见[脚本任务](docs/artifacts/APPLICATION_HELM_PACKAGING.md#45-shell-生命周期)。
+
 ## 已发布制品的 AppGroup 属性
 
-升级前备份历史 AppGroup。普通面板和子面板升级时会自动迁移 AppGroup 元数据，确认升级成功后再更新 ZPK。旧版本制品无需重新发布。安装或升级时，`respo/info` 在返回的 manifest 中将历史标记转换为独立的 `w7panel.com/core-app`、`w7panel.com/deny-delete`、`w7panel.com/official-app`。面板将启用项写成 AppGroup Label，应用类型取自 `application.type`，写入 `w7panel.com/addon-type`。仅扩展属性保留在 `w7panel.com/app-attribute`。完整导入继续返回原 manifest。下载时在临时副本中清理误入 Pod 的应用属性，并更新 ZPK 生成的主、子 Chart 中工作负载、脚本 Job 和 MicroApp 的旧注解，保留原始 tgz 和版本号。面板只按 `w7panel.com/addon-type` 标签读取应用类型，升级脚本自动调用面板仓库的 `w7panel-server/kodata/shell/migrate-appgroup-metadata.sh --apply`，成功后记录完成标记。单独手动运行该脚本时默认只预览。在同一维护窗口用该脚本的 `--resources` 模式迁移存量资源注解，并用 `--helm-releases` 迁移 Helm 3 Secret 的历史标签和 Chart 元数据。执行前备份目标对象，以上模式不改 Pod 模板。先用 `--resources` 为已有 Pod 补齐新标签，再用 `--pod-templates` 迁移 Pod 模板和调度条件，应用模板变更可能触发滚动更新。网关插件需在 higress-system 命名空间另行使用 `--gateway`。
+升级前备份历史 AppGroup，先更新面板及 Webhook，确认自动迁移成功后再更新 ZPK。已有版本无需为键名转换重新发布。制品通过 `application.annotation` 声明扩展和运行配置，详见[应用打包规范](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+
+| 前缀 | 用法 |
+| --- | --- |
+| `w7panel.com/` | 面板维护分组、标识、类型及调度控制。制品声明的 `core-app` 和 `deny-delete` 分别对应系统应用和卸载保护，由面板写入同名 AppGroup 标签。例如 `application.type` 对应 AppGroup 的 `w7panel.com/addon-type` 标签。 |
+| `addon.w7panel.com/` | `parent` 由面板解析为父组标签。`app-attribute` 与其他扩展由 ZPK 原样传递。 |
+| `app.w7panel.com/` | 需要传入 Pod 模板的运行配置，例如 `inject-root-ca`。 |
+
+AppGroup 的 `addon.w7panel.com/ticket`、`addon.w7panel.com/panel-install-url` 和 `addon.w7panel.com/notify-installed` 由面板维护。ZPK 按通用注解规则返回制品声明，面板生成 AppGroup 时忽略制品声明中的同名回调字段。安装接口的顶层 `ticket` 和回调参数保持不变。`w7panel.com/addon-record` 仍指向安装记录。
+
+仅在读取 manifest 和动态下载已有 Helm 包时，将 ZPK 管理的历史 `w7.cc/` 键转换为最终键。读取上述两个开关时优先使用 `w7panel.com/`，其次是 `addon.w7panel.com/` 和 `w7.cc/`。显式关闭时不回退。安装响应只保留已启用的开关。布尔类型的注解值按面板要求转为字符串，完整导入保留原值。UI 和新模板只读最终键。任务来源使用 `w7panel.com/job-source`，工作负载运行配置选择、脚本标记、Ingress、MicroApp 和 WasmPlugin 的业务属性使用 `addon.w7panel.com/`。详见[制品与 Helm 打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+
+主面板和子面板升级时通过 `migrate-appgroup-metadata.sh` 自动迁移 AppGroup、MicroApp 以及已安装的 Higress 网关插件。Helm Release 历史记录按需备份后用 `--helm-releases` 单独迁移，默认只预览。面板会迁移工作负载的 `w7panel.com/deny-delete` 注解，保留业务 Pod 和 Pod 模板。旧模板产生的 Pod 由面板后端读取运行注解，节点驱逐页读取删除保护，均以新键为准。
 
 ## 制品市场菜单
 
@@ -42,7 +62,7 @@ openssl req -new -x509 -key registry-key.pem -out registry-cert.pem -days 365 -s
 
 资源售卖菜单、旧版主子 Chart 元数据转换和市场菜单共用动态打包流程。未注册动态选项时直接使用原包。注册选项后，即使内容未改变，首次也会生成动态包，后续相同基础包和配置复用缓存。动态包与 `PackFormulaToHelmAndPack` 产物位于同一目录，文件名格式为 `{原文件名去扩展名}-{hash}.tgz`，空闲 24 小时后清理。
 
-过渡期工作负载 Pod 同时提供新旧分组、应用标识和 CA 注入开关，新亲和条件只匹配新键。升级前用面板迁移命令补齐存量 Pod 标签并迁移 PVC 归属。详见[打包约定](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+过渡期工作负载 Pod 保留新旧分组和应用标识标签，新亲和条件只匹配新键。存量 Pod 标签和 PVC 归属不做批量迁移。详见[打包约定](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
 
 manifest 使用 `application.order` 声明 MicroApp 顺序。生成的 MicroApp 会将该值原样写入 `metadata.labels["w7panel.com/order"]`：主应用为 `0`，子应用在新建、导入或删除后按当前列表顺序重新编号为 `1...n`。ZPK Market 动态 MicroApp 固定使用 `9999`。打包过程不再根据 `platform.depends` 推导或改写顺序。
 
@@ -91,7 +111,7 @@ HTML 由 ZPK 生成并转义动态文案，按市场的 Hash 路由生成购买/
 
 绑定冲突使用 HTTP 409 返回结构化 `data`，其中包含 `conflict_reason`、原绑定 `domain`、`panel_url`、`panel_device_sn` 和 `app_identify`，供面板安装接口生成可操作的错误提示，并支持跳转原面板定位原应用。用户确认强制覆盖后可通过 `reinstall=true` 重新安装；该标记只允许非升级安装跳过旧绑定，升级仍严格校验应用标识。
 
-网关插件 WasmPlugin 与配置 MicroApp 统一按 `metadata.labels["w7panel.com/group-name"]` 归组，不再生成 `w7.cc/plugin-microapp` 注解。过渡期内，ZPK 新生成的 Chart 和旧包的动态下载副本同时保留 `w7.cc/group-name` 标签和 MicroApp 的 `w7.cc/manifest-type` 注解。新旧值冲突时以 `w7panel.com/` 下的值为准。
+网关插件 WasmPlugin 与配置 MicroApp 按 `metadata.labels["w7panel.com/group-name"]` 归组。生成型 Chart 和动态下载副本保留原有 `w7.cc/group-name`，MicroApp 类型同时写 `addon.w7panel.com/manifest-type` 和 `w7.cc/manifest-type`。
 
 子应用导入会按选择的制品版本读取完整 manifest，并将附件来源纳入本地存储键，避免不同仓库中的同名同版本附件相互覆盖。子文件全部保存成功后才更新主 manifest；导入失败会恢复导入前的主 manifest。带 `from` 的子应用会通过原制品列表接口检查新版本，并支持在编辑页重新导入更新。
 
@@ -207,7 +227,9 @@ JWT 不包含面板 access token。制品前端对自有 ZPK origin/path 额外�
 
 ### 制品仓库公私权限与安装
 
-制品统一通过 Permission SDK 查询、设置和校验对应 OCI 资源，并维护用户授权。基础信息弹窗分别调用 `/respo/permission/get` 和 `/respo/permission/set`。新制品默认公有读，保留所有者 `pull/push` 授权，OCI 命名空间默认 `app`。资源状态、命名空间与用户授权统一使用 `setting.permission.server_url`（`PERMISSION_SERVER_URL`），默认请求本机 ZPK。远程权限与制品元数据不共享数据库事务，失败可重试。本地安装 `info` 校验对应资源的 `pull`；匿名请求返回标准 `WWW-Authenticate: Bearer`，客户端向 `/zpk/v2/registry/auth` 申请 token 后重试。面板安装页可选择匹配仓库地址和命名空间的镜像仓库 Secret，或输入源仓库账号密码。
+制品统一通过 Permission SDK 查询、设置和校验对应 OCI 资源，并维护用户授权。基础信息弹窗分别调用 `/respo/permission/get` 和 `/respo/permission/set`。新制品默认公有读，保留所有者 `pull/push` 授权，OCI 命名空间默认 `app`。资源状态、命名空间与用户授权统一使用 `setting.permission.server_url`（`PERMISSION_SERVER_URL`），默认请求本机 ZPK。远程权限与制品元数据不共享数据库事务，失败可重试。
+
+普通仓库安装的 `info` 保留源站管理员豁免。没有 Bearer token 或其值为空时，ZPK 按源站用户或匿名身份检查 `pull` 权限，公开制品允许匿名安装。携带非空 Bearer token 时，直接由 Registry 校验。收到 `401` 和 `WWW-Authenticate: Bearer` 后，客户端可向 `/zpk/v2/registry/auth` 申请 token 并重试。面板安装页可选择匹配仓库地址和命名空间的镜像仓库 Secret，或输入源仓库账号密码。
 
 市场后台审核 / 测试安装使用带临时 token 的链接，由市场校验应用标识和有效期；普通购买用户携带订单号，由市场校验安装 / 升级资格及绑定。两者均走既有市场验证，订单号本身不授予权限；发布市场商品不再按价格覆盖本地仓库公私状态。权限统一在 `info` 校验，下载接口沿用原有地址和 token 流程，不另加下载签名或有效期；取得下载地址后可以直接下载。
 

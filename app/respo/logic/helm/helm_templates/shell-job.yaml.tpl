@@ -1,5 +1,6 @@
 {{- if gt (len .Values.jobs) 0 }}
   {{- $root := . }}
+  {{- $group := include "w7panel.appGroupName" .Release }}
   {{- range $job := .Values.jobs }}
 ---
 apiVersion: batch/v1
@@ -8,18 +9,20 @@ metadata:
   name: {{ include "common.fullname" $root }}-job-{{ $job.name }}
   labels:
     {{- include "common.labels" $root | nindent 4 }}
-    group: {{ $root.Release.Name }}
-    w7panel.com/group-name: {{ $root.Release.Name }}
-    w7.cc/group-name: {{ $root.Release.Name }}
-    w7.cc/job-source: appgroup
+    group: {{ $group | quote }}
+    w7panel.com/group-name: {{ $group | quote }}
+    w7.cc/group-name: {{ $group | quote }}
+    w7panel.com/job-source: appgroup
   annotations:
     w7panel.com/title: {{ $job.title | default $job.name | quote }}
   {{- if ne $job.type "custom" }}
+    w7panel.com/skip-appgroup-scheduling: "true"
     helm.sh/hook: {{ $job.type }}
     helm.sh/hook-weight: "{{ $job.weight }}"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
   {{- else }}
-    w7panel.com/custom-hook: 'true'
+    w7panel.com/group-name: {{ $group | quote }}
+    addon.w7panel.com/custom-hook: 'true'
     {{- end }}
 spec:
   suspend: {{ eq $job.type "custom" }}
@@ -28,14 +31,20 @@ spec:
   template:
     metadata:
       labels:
-        group: {{ $root.Release.Name }}
-        w7panel.com/group-name: {{ $root.Release.Name }}
-        w7.cc/group-name: {{ $root.Release.Name }}
-        w7.cc/job-source: appgroup
-      {{- $podAnnotations := include "w7panel.jobPodAnnotations" $root }}
+        group: {{ $group | quote }}
+        w7panel.com/group-name: {{ $group | quote }}
+        w7.cc/group-name: {{ $group | quote }}
+        w7panel.com/job-source: appgroup
+      {{- $podAnnotations := include "w7panel.jobPodAnnotations" $root | fromYaml | default dict }}
+      {{- $_ := unset $podAnnotations "w7panel.com/group-name" }}
+      {{- if ne $job.type "custom" }}
+        {{- $_ := set $podAnnotations "w7panel.com/skip-appgroup-scheduling" "true" }}
+      {{- else }}
+        {{- $_ := unset $podAnnotations "w7panel.com/skip-appgroup-scheduling" }}
+      {{- end }}
       {{- if $podAnnotations }}
       annotations:
-        {{- $podAnnotations | nindent 8 }}
+        {{- toYaml $podAnnotations | nindent 8 }}
       {{- end }}
     spec:
       {{- $jobSidecarVolumes := include "w7panel.sidecars.jobVolumes" $root }}

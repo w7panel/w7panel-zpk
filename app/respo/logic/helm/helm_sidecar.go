@@ -74,9 +74,6 @@ func (hc *HelmPack) prepareRemoteHelmSidecars(chartsDir string) error {
 		if err := copy2.Copy(sourceDir, targetDir); err != nil {
 			return fmt.Errorf("复制远程 Helm Chart %s 失败: %w", chartName, err)
 		}
-		if err := migrateSidecarChart(targetDir); err != nil {
-			return err
-		}
 		hc.Sidecars = append(hc.Sidecars, HelmSidecar{Chart: chartName})
 	}
 	return nil
@@ -187,17 +184,11 @@ func (hc *HelmPack) configureHelmSidecarHost(chartDir string) error {
 		if annotations == nil {
 			annotations = make(map[string]interface{})
 		}
-		annotations["w7.cc/inject-root-ca"] = "true"
-		annotations["w7panel.com/inject-root-ca"] = "true"
+		annotations["app.w7panel.com/inject-root-ca"] = "true"
 		values["podAnnotations"] = annotations
-		// The shared helper merges application annotations after podAnnotations.
-		// Keep a chart's existing copy consistent with the site setting.
-		if applicationAnnotations, ok := values["annotations"].(map[string]interface{}); ok {
-			_, legacy := applicationAnnotations["w7.cc/inject-root-ca"]
-			_, current := applicationAnnotations["w7panel.com/inject-root-ca"]
-			if legacy || current {
-				applicationAnnotations["w7.cc/inject-root-ca"] = "true"
-				applicationAnnotations["w7panel.com/inject-root-ca"] = "true"
+		if application, ok := values["annotations"].(map[string]interface{}); ok {
+			if _, exists := application["app.w7panel.com/inject-root-ca"]; exists {
+				application["app.w7panel.com/inject-root-ca"] = "true"
 			}
 		}
 	}

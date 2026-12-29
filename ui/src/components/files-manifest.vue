@@ -10,7 +10,7 @@
                         <div class="fc">
                             <div class="c-00-6 df ai-c">基础配置</div>
                             <a-form-item class="mt-16 manifest-start-params-readonly" label="名称"
-                                :field="option?.pureManifest ? 'name' : ''"
+                                :field="option?.pureManifest || option?.creating ? 'name' : ''"
                                 :inert="Boolean(option?.startParamsOnly)">
                                 <a-input v-model="form.name" size="large" style="width:500px;" @change="changeForm"
                                     placeholder="请输入"></a-input>
@@ -41,19 +41,27 @@
                             <span class="">代码配置</span>
                         </div>
                         <div class="mt-16">
-                            <a-form-item label="类型">
+                            <a-form-item label="应用类型">
+                                <a-radio-group v-if="canSelectType" :model-value="developmentType.type" @change="changeFormtype">
+                                    <a-radio v-for="type in manifestTypeOptions" :key="type.type" :value="type.type">{{ type.label }}</a-radio>
+                                </a-radio-group>
+                                <span v-else>{{ developmentType.label || form.type }}</span>
+                            </a-form-item>
+                            <a-form-item v-if="configurationModes.length > 1" label="配置方式">
+                                <a-radio-group :model-value="form.type" :disabled="option?.startParamsOnly" @change="changeFormtype">
+                                    <a-radio v-for="mode in configurationModes" :key="mode.type" :value="mode.type">
+                                        {{ mode.modeLabel || mode.label }}
+                                    </a-radio>
+                                </a-radio-group>
+                            </a-form-item>
+                            <a-form-item v-if="manifestType.capabilities.helmInput" label="K8sYaml">
                                 <div class="df df-c fc">
-
-                                    <a-radio-group v-model="form.type" @change="changeFormtype">
-                                        <a-radio v-for="type in manifestTypeOptions" :key="type.type" :value="type.type">{{ type.label }}</a-radio>
-                                    </a-radio-group>
-
-                                    <a-form-item v-if="manifestType.capabilities.helmInput" class="mt-20" style="margin-bottom:10px;"
+                                    <a-form-item class="mt-20" style="margin-bottom:10px;"
                                         label="启用 Helm 配置">
                                         <a-switch v-model="form.helm.useHelm" @change="changeForm"></a-switch>
                                     </a-form-item>
 
-                                    <div v-if="manifestType.capabilities.helmInput && form.helm.useHelm" class="greybox"
+                                    <div v-if="form.helm.useHelm" class="greybox"
                                         style="margin-bottom:20px;">
                                         <div class="greybox-title">Helm配置</div>
 
@@ -64,7 +72,7 @@
                                             </a-radio-group>
                                         </a-form-item>
 
-                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '1'"
+                                        <a-form-item v-if="form.helm.helmtype == '1'"
                                             label="helm仓库地址" field="repository" style="margin-bottom:18px;">
                                             <a-input v-model="form.helm.repository" size="large"
                                                 @change="getChartInfo(); changeForm();" style="width:500px;"
@@ -72,7 +80,7 @@
                                             <icon-loading v-if="getChartInfoLoading" class="is-loading fs-24 ml-10" />
                                         </a-form-item>
 
-                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '1'"
+                                        <a-form-item v-if="form.helm.helmtype == '1'"
                                             label="chart名称" field="chartName" style="margin-bottom:18px;">
                                             <a-auto-complete ref="formhelmchartname" v-model="form.helm.chartName"
                                                 :data="helmChartOptions" placeholder="请输入内容" :filter-option="false"
@@ -89,7 +97,7 @@
                                                 style="width:240px;margin-left:20px;"></a-auto-complete>
                                         </a-form-item>
 
-                                        <a-form-item v-if="manifestType.capabilities.helmInput && form.helm.helmtype == '2'"
+                                        <a-form-item v-if="form.helm.helmtype == '2'"
                                             label="Chart包地址" field="chartName2" style="margin-bottom:18px;">
                                             <a-input v-model="form.helm.chartName2" size="large" style="width:500px;"
                                                 @change="changeForm" placeholder="请输入" />
@@ -99,7 +107,7 @@
                                             </files-upload>
                                         </a-form-item>
 
-                                        <a-form-item v-if="manifestType.capabilities.helmInput" label="安装配置">
+                                        <a-form-item label="安装配置">
                                             <manifest-config-table :rows="form.helm.kv" add-text="添加配置"
                                                 @add="form.helm.kv.push({ name: '', value: '' }); changeForm();">
                                                 <template #columns>
@@ -128,7 +136,7 @@
                                         </a-form-item>
 
                                     </div>
-                                    <div v-if="manifestType.capabilities.helmInput" class="greybox">
+                                    <div class="greybox">
                                         <div class="greybox-title">YAML配置</div>
                                         <div>
                                             <div v-for="(item, index) in form.helm.depend_yamls" :key="index"
@@ -246,17 +254,17 @@
 
                             <a-alert v-if="form.type == 'tradition'" type="info" show-icon
                                 class="zpk-primary-alert mt-16 mb-20" title="说明" :closable="false">
-                                <div class="registry-alert-item">1. 运行方式：传统应用会作为独立应用安装。</div>
+                                <div class="registry-alert-item">1. 运行方式：建站应用会作为独立应用安装。</div>
                                 <div class="registry-alert-item mt-6">2. 代码包：代码包为可选配置。请进入项目根目录后打包，压缩包根目录应直接包含安装内容，不要包含外层目录。例如：<code>cd 项目目录 &amp;&amp; zip -r app.zip .</code>。安装后代码位于 <code>/www/wwwroot</code>，该目录可通过 <code>pwd</code> 获取。</div>
-                                <div class="registry-alert-item mt-6">3. 镜像版本：安装时通过“传统应用版本”启动参数替换运行容器镜像中的 {version}。</div>
-                                <div class="registry-alert-item mt-6">4. 启动命令：传统应用容器的启动命令可在页面下方“应用配置”中配置。</div>
+                                <div class="registry-alert-item mt-6">3. 镜像版本：安装时通过“建站应用版本”启动参数替换运行容器镜像中的 {version}。</div>
+                                <div class="registry-alert-item mt-6">4. 启动命令：建站应用容器的启动命令可在页面下方“应用配置”中配置。</div>
                                 <div class="registry-alert-item mt-6">5. 生命周期脚本：页面下方“脚本配置”中的安装、升级脚本只在安装或升级此制品时执行。</div>
                             </a-alert>
 
                             <a-alert v-if="form.type == 'app-plugin'" type="info" show-icon
                                 class="zpk-primary-alert mt-16 mb-20" title="说明" :closable="false">
-                                <div class="registry-alert-item">1. 代码包：请在应用插件的外层目录打包，并保留插件安装所需的完整目录结构。例如微擎插件需要将 <code>addons</code> 目录一起打包，使压缩包根目录直接包含 <code>addons</code> 目录。安装时会写入所选传统应用的站点目录，插件代码位于 <code>/www/wwwroot</code>。</div>
-                                <div class="registry-alert-item mt-6">2. 文件恢复：如果所选传统应用已为该插件设置文件优先级，系统会在卸载时自动恢复被覆盖的文件；未设置时仍按原方式直接安装。</div>
+                                <div class="registry-alert-item">1. 代码包：请在建站插件的外层目录打包，并保留插件安装所需的完整目录结构。例如微擎插件需要将 <code>addons</code> 目录一起打包，使压缩包根目录直接包含 <code>addons</code> 目录。安装时会写入所选建站应用的站点目录，插件代码位于 <code>/www/wwwroot</code>。</div>
+                                <div class="registry-alert-item mt-6">2. 文件恢复：如果所选建站应用已为该插件设置文件优先级，系统会在卸载时自动恢复被覆盖的文件；未设置时仍按原方式直接安装。</div>
                                 <div class="registry-alert-item mt-6">3. 卸载脚本：自定义“卸载后执行”脚本会先运行，系统文件恢复会在最后运行。未设置文件优先级的插件仍需自行清理代码。</div>
                                 <div class="registry-alert-item mt-6">4. 手动清理：当前站点目录可通过 <code>pwd</code> 获取。未设置文件优先级时可使用下面的写法：</div>
                                 <div class="mt-6"><code v-pre>set -eu</code></div>
@@ -266,7 +274,7 @@
                                 <div class="registry-alert-item mt-6">5. 安全提示：请将 <code>addons/your-plugin</code> 替换为插件真实目录。不要直接删除 <code>$site_dir</code>，否则会清空整个站点。</div>
                             </a-alert>
 
-                            <a-form-item v-if="form.type == 'tradition'" label="传统应用配置"
+                            <a-form-item v-if="form.type == 'tradition'" label="建站应用配置"
                                 class="tradition-config-item">
                                 <a-spin :loading="formulaSettingLoading" class="tradition-config-spin">
                                     <div class="greybox" style="margin-bottom:0;">
@@ -286,10 +294,10 @@
                                                 <a-input v-model="form.traditionImageTemplate" size="large"
                                                     style="width:500px;" placeholder="例如 php:{version}-fpm-alpine"
                                                     @change="syncTraditionRuntimeConfig" />
-                                                <span class="c-99 mt-6">使用 {version} 作为传统应用版本占位符。</span>
+                                                <span class="c-99 mt-6">使用 {version} 作为建站应用版本占位符。</span>
                                             </div>
                                         </a-form-item>
-                                        <a-form-item label="传统应用版本" field="traditionImageVersion" required
+                                        <a-form-item label="建站应用版本" field="traditionImageVersion" required
                                             style="margin-bottom:18px;">
                                             <div class="df df-c">
                                                 <a-input-tag v-model="form.traditionImageVersion" size="large"
@@ -298,7 +306,7 @@
                                                 <span class="c-99 mt-6">每次输入一个语言版本并按回车，可添加多个版本，例如 7.4、8.1。</span>
                                             </div>
                                         </a-form-item>
-                                        <a-form-item label="应用插件" style="margin-bottom:18px;">
+                                        <a-form-item label="建站插件" style="margin-bottom:18px;">
                                             <div class="tradition-plugin-policy">
                                                 <a-select :model-value="traditionPluginSelectValues" multiple
                                                     allow-search allow-clear :loading="traditionPluginListLoading"
@@ -362,14 +370,14 @@
                                                         查看完整示例
                                                     </a-button>
                                                 </div>
-                                                <span class="c-99 mt-6">用于生成此传统应用的 NGINX 访问配置。</span>
+                                                <span class="c-99 mt-6">用于生成此建站应用的 NGINX 访问配置。</span>
                                             </div>
                                         </a-form-item>
                                     </div>
                                 </a-spin>
                             </a-form-item>
 
-                            <a-form-item v-if="form.type == 'app-plugin'" label="依赖传统应用">
+                            <a-form-item v-if="form.type == 'app-plugin'" label="依赖建站应用">
                                 <div class="df df-ww env-sel">
                                     <div v-for="item in traditionList" :key="item.identifie"
                                         :class="{ 'active': form.traditionName == item.identifie }"
@@ -813,13 +821,13 @@
             <a-alert type="info" show-icon class="zpk-primary-alert mb-20" title="提示" :closable="false">
                 <div class="registry-alert-item">脚本会以独立任务运行，执行容器决定任务使用的镜像、容器 env 和目录挂载。</div>
                 <div class="registry-alert-item mt-6">启动参数会同时注入任务的 env 环境，可在脚本中通过环境变量读取。</div>
-                <div class="registry-alert-item mt-6">应用插件固定使用所选传统应用的应用容器。</div>
+                <div class="registry-alert-item mt-6">建站插件固定使用所选建站应用的应用容器。</div>
             </a-alert>
             <a-form v-if="shellConfig.item" :model="shellConfig.item" label-align="left"
                 class="manifest-dialog-form shell-config-form"
                 :label-col-props="{ flex: '0 0 90px' }" :wrapper-col-props="{ flex: '1' }">
                 <a-form-item label="执行容器">
-                    <span v-if="form.type == 'app-plugin'" class="c-99">使用所选传统应用容器</span>
+                    <span v-if="form.type == 'app-plugin'" class="c-99">使用所选建站应用容器</span>
                     <a-select v-else v-model="shellConfig.item.container" class="shell-config-control"
                         :placeholder="hasShellContainerOptions ? '请选择执行容器' : '请先在应用配置中添加容器'"
                         :disabled="!hasShellContainerOptions" allow-clear style="width:100%;" @change="changeForm">
@@ -997,7 +1005,13 @@ export default {
     computed: {
         ...manifestTypes.collect('computed'),
         manifestType() { return getManifestType(this.form.type); },
-        manifestTypeOptions() { return manifestTypes.list().filter(type => !type.hidden); },
+        developmentType() { return manifestTypes.developmentType(this.form.type); },
+        canSelectType() { return this.option?.pureManifest && !this.option?.mainapp && !this.option?.startParamsOnly; },
+        manifestTypeOptions() { return manifestTypes.developmentTypes(); },
+        configurationModes() {
+            const type = this.developmentType.type;
+            return type ? manifestTypes.list().filter(entry => entry.type === type || entry.modeOf === type) : [];
+        },
         manifestEditor() { return this; },
         ...shellManifestComputed,
     },
@@ -1140,7 +1154,7 @@ export default {
             this.$refs.formref.validate(async (errors) => {
                 if (errors) {
                     messageWarning(this.form.type == 'tradition'
-                        ? '请检查传统应用配置中的错误项'
+                        ? '请检查建站应用配置中的错误项'
                         : '必填项不能为空');
                     fail();
                     return;
@@ -1173,17 +1187,25 @@ export default {
         },
         changeFormtype(nextType) {
             const previousType = this.currentApplicationType || this.initialApplicationType;
-            if (!nextType || nextType == previousType) { return }
-            this.form.type = previousType;
+            if (!this.canChangeType(previousType, nextType)) return;
+            const sameType = manifestTypes.developmentType(nextType).type === this.developmentType.type;
+            const next = getManifestType(nextType);
+            const label = sameType ? next.modeLabel || next.label : next.label;
             confirm({
-                title: '切换应用类型',
-                content: `切换为“${getManifestType(nextType).label || nextType}”后，当前类型的专属配置将被清理，且无法通过再次切换恢复。是否继续？`,
+                title: sameType ? '切换配置方式' : '切换子应用类型',
+                content: `切换为“${label}”后，当前专属配置将被清理，且无法通过再次切换恢复。是否继续？`,
                 confirmButtonText: '继续切换',
                 cancelButtonText: '取消',
                 onOk: () => this.applyFormTypeChange(previousType, nextType),
             });
         },
+        canChangeType(previousType, nextType) {
+            if (this.option?.startParamsOnly || previousType !== this.currentApplicationType
+                || previousType === nextType || !getManifestType(nextType).type) return false;
+            return this.canSelectType || this.configurationModes.some(mode => mode.type === nextType);
+        },
         applyFormTypeChange(previousType, nextType) {
+            if (!this.canChangeType(previousType, nextType)) return;
             this.form.type = nextType;
             this.cleanupTypeSpecificManifest(previousType, nextType);
             this.syncApplicationBuiltInStartParams();

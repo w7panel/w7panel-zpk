@@ -38,6 +38,11 @@ export function createManifestTypeRegistry(definitions = []) {
         },
         get(type) { return entries.get(type) || unknown; },
         list() { return [...entries.values()]; },
+        developmentTypes() { return registry.list().filter(entry => !entry.hidden && !entry.modeOf); },
+        developmentType(type) {
+            const entry = registry.get(type);
+            return entry.modeOf ? registry.get(entry.modeOf) : entry;
+        },
         invoke(type, hook, component, ...args) {
             return registry.get(type).hooks[hook]?.(component, ...args);
         },

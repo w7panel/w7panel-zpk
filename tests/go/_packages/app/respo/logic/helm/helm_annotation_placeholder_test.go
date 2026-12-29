@@ -1,6 +1,7 @@
 package helm
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -11,8 +12,8 @@ import (
 
 func TestRenderHelmValuesPlaceholdersInAnnotations(t *testing.T) {
 	annotations := map[string]interface{}{
-		"sysbox/rootfs-rw-layer": `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
-		"enabled":                true,
+		"sysbox/rootfs-rw-layer":  `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+		"app.w7panel.com/enabled": true,
 	}
 
 	rendered := renderHelmValuesPlaceholdersInAnnotations(annotations)
@@ -20,8 +21,8 @@ func TestRenderHelmValuesPlaceholdersInAnnotations(t *testing.T) {
 	if rendered["sysbox/rootfs-rw-layer"] != want {
 		t.Fatalf("rendered annotation = %q, want %q", rendered["sysbox/rootfs-rw-layer"], want)
 	}
-	if rendered["enabled"] != true {
-		t.Fatalf("non-string annotation changed: %#v", rendered["enabled"])
+	if rendered["app.w7panel.com/enabled"] != true {
+		t.Fatalf("non-string annotation changed: %#v", rendered["app.w7panel.com/enabled"])
 	}
 	if annotations["sysbox/rootfs-rw-layer"] == rendered["sysbox/rootfs-rw-layer"] {
 		t.Fatal("source manifest annotation was mutated")
@@ -39,9 +40,14 @@ func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
 			Type:      commonlogic.Docker_App,
 			Annotation: map[string]interface{}{
 				"w7panel.com/core-app": "true", "w7panel.com/deny-delete": "true", "w7panel.com/official-app": "true",
-				"w7.cc/official-app":        "true",
-				"w7panel.com/app-attribute": `["core-app","deny-delete"]`,
-				"sysbox/rootfs-rw-layer":    `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+				"w7.cc/official-app":      "true",
+				"addon.w7panel.com/extra": "group-only", "app.w7panel.com/runtime": "pod-only",
+				"w7panel.com/skip-appgroup-scheduling": "true", "w7panel.com/ticket": "private-ticket", "example.org/private": "private-other",
+				"addon.w7panel.com/ticket":            "private-addon-ticket",
+				"addon.w7panel.com/panel-install-url": "private-url",
+				"addon.w7panel.com/notify-installed":  "private-receipt",
+				"w7panel.com/app-attribute":           `["core-app","deny-delete"]`,
+				"sysbox/rootfs-rw-layer":              `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
 			},
 		},
 		Platform: commonlogic.Platform{
@@ -59,11 +65,24 @@ func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
 	rendered, err := exec.Command(
 		"helm", "template", "demo", filepath.Join(outputDir, "demo"),
 		"--set-string", "IMAGE_VERSION=7.4",
+		"--set-string", `podAnnotations.addon\.w7panel\.com/extra=group-only`,
+		"--set-string", `annotations.w7panel\.com/skip-appgroup-scheduling=true`,
+		"--set-string", `annotations.w7panel\.com/core-app=true`,
+		"--set-string", `podAnnotations.w7panel\.com/deny-delete=true`,
+
+		"--set-string", `podAnnotations.example\.org/native=kept`,
 	).CombinedOutput()
 	if err != nil {
 		t.Fatalf("helm template failed: %v\n%s", err, rendered)
 	}
 	content := string(rendered)
+	if !strings.Contains(content, "example.org/native: kept") || !strings.Contains(content, "app.w7panel.com/runtime: pod-only") || strings.Contains(content, "group-only") || strings.Contains(content, "private-") || strings.Contains(content, "w7panel.com/skip-appgroup-scheduling") {
+		t.Fatal("incorrect Pod annotation routing")
+	}
+	chart, err := os.ReadFile(filepath.Join(outputDir, "demo", "Chart.yaml"))
+	if err != nil || strings.Contains(string(chart), "addon.w7panel.com/") || strings.Contains(string(chart), "pod-only") {
+		t.Fatal(string(chart), err)
+	}
 	if strings.Contains(content, "w7panel.com/core-app") || strings.Contains(content, "w7panel.com/deny-delete") || strings.Contains(content, "w7panel.com/official-app") || strings.Contains(content, "w7panel.com/app-attribute") || strings.Contains(content, "w7.cc/deny-delete:") || strings.Contains(content, "w7.cc/core-app:") || strings.Contains(content, "w7.cc/official-app:") {
 		t.Fatal("AppGroup attributes leaked into the rendered workload")
 	}

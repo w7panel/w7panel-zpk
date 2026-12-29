@@ -44,7 +44,7 @@ func homepageExample() *formula.Formula {
 func TestBuildDocumentHomepage(t *testing.T) {
 	item := homepageExample()
 	content := buildDocumentHomepage(item)
-	for _, want := range []string{"# 工单服务", "| 文档对应版本 | 1.2.0 |", "| 应用类型 | 容器应用 |", "工单提交", "包含前端包", "启动参数", "数据库密码", "8080/TCP", "访问入口", "/app/data", "子应用：数据库", "应用类型：Helm 应用"} {
+	for _, want := range []string{"# 工单服务", "| 文档对应版本 | 1.2.0 |", "| 应用类型 | 云原生应用 |", "工单提交", "包含前端包", "启动参数", "数据库密码", "8080/TCP", "访问入口", "/app/data", "子应用：数据库", "应用类型：云原生应用（K8sYaml）"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -66,8 +66,11 @@ func TestBuildDocumentHomepage(t *testing.T) {
 
 func TestDocumentHomepageApplicationTypes(t *testing.T) {
 	for _, tc := range []struct{ kind, label string }{
-		{commonlogic.Docker_App, "容器应用"}, {commonlogic.HelmApp, "Helm 应用"}, {commonlogic.PluginApp, "应用插件"},
-		{commonlogic.TraditionApp, "传统应用"}, {commonlogic.SystemImageApp, "系统镜像"}, {commonlogic.GatewayPluginApp, "网关插件"}, {commonlogic.MetricsPluginApp, "监控插件"}, {"", ""},
+		{commonlogic.Docker_App, "云原生应用"}, {commonlogic.HelmApp, "云原生应用（K8sYaml）"},
+		{commonlogic.PluginApp, "建站插件"}, {commonlogic.TraditionApp, "建站应用"},
+		{commonlogic.SystemImageApp, "轻虚拟机"}, {commonlogic.CloudDesktopApp, "轻云桌面"},
+		{commonlogic.GatewayPluginApp, "网关插件"}, {commonlogic.MetricsPluginApp, "监控插件"},
+		{"front", "云原生应用"}, {"environment", "建站应用"}, {"", ""},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			manifest := &commonlogic.Manifest{Application: commonlogic.Application{Type: tc.kind}}
@@ -79,13 +82,30 @@ func TestDocumentHomepageApplicationTypes(t *testing.T) {
 	}
 	manifest := &commonlogic.Manifest{Application: commonlogic.Application{Type: commonlogic.Docker_App}, Platform: commonlogic.Platform{Helm: commonlogic.Helm{ChartName: "chart"}}}
 	label := documentApplicationType(manifest)
-	if label != "Helm 应用" {
+	if label != "云原生应用（K8sYaml）" {
 		t.Fatal("Helm input must take precedence over Docker type")
+	}
+	manifest.Application.Type = commonlogic.MetricsPluginApp
+	if documentApplicationType(manifest) != "监控插件" {
+		t.Fatal("metrics plugins must keep their type with Helm input")
 	}
 	manifest.Application.Type = commonlogic.GatewayPluginApp
 	label = documentApplicationType(manifest)
 	if label != "网关插件" {
 		t.Fatal("gateway plugin must take precedence over Helm input")
+	}
+}
+
+func TestDocumentHomepagePluginUsage(t *testing.T) {
+	item := homepageExample()
+	item.Manifest.Application.Type = commonlogic.PluginApp
+	content := buildDocumentHomepage(item)
+	if !strings.Contains(content, "| 应用类型 | 建站插件 |") || !strings.Contains(content, "选择要安装此插件的建站应用") || strings.Contains(content, "传统应用") {
+		t.Fatal("missing or outdated site plugin instructions")
+	}
+	item.Manifest.Application.Type = commonlogic.GatewayPluginApp
+	if !strings.Contains(buildDocumentHomepage(item), "选择全局配置或规则配置") {
+		t.Fatal("missing gateway plugin instructions")
 	}
 }
 

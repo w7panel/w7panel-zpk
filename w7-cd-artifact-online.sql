@@ -33,6 +33,7 @@ CREATE TABLE `ims_formula` (
                                `remote_uid` int NOT NULL DEFAULT '0',
                                `name` varchar(64) NOT NULL,
                                `title` varchar(255) NOT NULL,
+                               `readme` longtext,
                                `remote_formula_info_url` varchar(255) DEFAULT NULL,
                                `version_latest_id` int NOT NULL DEFAULT '0',
                                `install_total` int NOT NULL DEFAULT '0',
@@ -79,6 +80,7 @@ CREATE TABLE `ims_registry_repository` (
                                            `id` int NOT NULL,
                                            `user_id` int DEFAULT '0',
                                            `name` varchar(255) NOT NULL,
+                                           `resource_type` varchar(64) NOT NULL DEFAULT 'repository',
                                            `registry` varchar(255) NOT NULL,
                                            `namespace` varchar(128) NOT NULL,
                                            `visible_type` tinyint NOT NULL DEFAULT '1',
@@ -237,7 +239,7 @@ CREATE TABLE `ims_version` (
                                `id` int NOT NULL,
                                `formula_id` int NOT NULL DEFAULT '0',
                                `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-                               `description` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+                               `description` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
                                `publish_status` tinyint DEFAULT '0',
                                `publish_fail_reason` varchar(500) DEFAULT '',
                                `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -295,6 +297,7 @@ ALTER TABLE `ims_registry_namespace`
 --
 ALTER TABLE `ims_registry_repository`
     ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_ims_registry_repository_resource_type` (`resource_type`),
   ADD UNIQUE KEY `name` (`name`,`namespace`,`deleted_at`);
 
 --

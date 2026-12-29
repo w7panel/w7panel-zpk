@@ -27,7 +27,7 @@ type RegistryRepositoryDeployRule struct {
 	K8sControllerType      string     `gorm:"column:k8s_controller_type;not null" json:"k8s_controller_type"`
 	K8sAppName             string     `gorm:"column:k8s_app_name;not null" json:"k8s_app_name"`
 	K8sContainerName       string     `gorm:"column:k8s_container_name;not null" json:"k8s_container_name"`
-	CreatedAt              time.Time  `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	CreatedAt              time.Time  `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP;precision:0" json:"created_at"`
 	LatestTriggerAt        *time.Time `gorm:"column:latest_trigger_at" json:"latest_trigger_at"`
 	WorkflowTaskKey        string     `gorm:"column:workflow_task_key;size:40" json:"task_key"`           // 工作流任务稳定标识，供镜像来源和执行记录引用
 	ExecutionOrder         int32      `gorm:"column:execution_order;default:1" json:"stage"`              // 执行分组顺序，数字小的先执行，同值并行

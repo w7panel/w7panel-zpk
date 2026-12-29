@@ -16,7 +16,7 @@ type RegistryRepositoryDeployRuleMatchLog struct {
 	RuleID                  int32     `gorm:"column:rule_id;not null" json:"rule_id"`
 	ImageName               string    `gorm:"column:image_name;not null" json:"image_name"`
 	K8sLog                  string    `gorm:"column:k8s_log" json:"k8s_log"`
-	CreatedAt               time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	CreatedAt               time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP;precision:0" json:"created_at"`
 	BuildOutputTag          string    `gorm:"column:build_output_tag;size:128;index" json:"output_tag"`                                            // 构建任务实际推送的镜像 tag
 	BuildOutputDigest       string    `gorm:"column:build_output_digest;size:80" json:"output_digest"`                                             // 构建任务推送产物的 sha256 digest
 	WorkflowRunID           string    `gorm:"column:workflow_run_id;size:40;uniqueIndex:workflow_run_task,priority:1;default:null" json:"run_id"`  // 本轮流程唯一标识，关联汇总记录及全部任务记录，旧日志为 NULL

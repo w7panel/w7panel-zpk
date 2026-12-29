@@ -15,7 +15,7 @@ type Formula struct {
 	ID                         int32                                `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
 	UserID                     int32                                `gorm:"column:user_id" json:"user_id"`
 	RemoteUID                  int32                                `gorm:"column:remote_uid" json:"remote_uid"`
-	Name                       string                               `gorm:"column:name;not null" json:"name"`
+	Name                       string                               `gorm:"column:name;not null;uniqueIndex:name;size:64" json:"name"`
 	Title                      string                               `gorm:"column:title;not null" json:"title"`
 	Readme                     *string                              `gorm:"column:readme;type:longtext" json:"readme"`
 	RemoteFormulaInfoURL       string                               `gorm:"column:remote_formula_info_url" json:"remote_formula_info_url"`

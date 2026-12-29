@@ -19,7 +19,7 @@ type RegistryUserPermission struct {
 	ResourceValue string                           `gorm:"column:resource_value;not null" json:"resource_value"`
 	ResourceType  string                           `gorm:"column:resource_type;not null" json:"resource_type"`
 	Action        *accessor.PermissionActionOption `gorm:"column:action;not null" json:"action"`
-	CreatedAt     time.Time                        `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	CreatedAt     time.Time                        `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP;precision:0" json:"created_at"`
 }
 
 // TableName RegistryUserPermission's table name

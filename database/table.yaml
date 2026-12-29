@@ -1,6 +1,11 @@
 relation:
   - table: formula
     column:
+      name:
+        tag:
+          gorm:
+            size: "64"
+            uniqueIndex: name
       readme:
         type: '*string'
         tag:
@@ -31,6 +36,12 @@ relation:
         references: id
         type: many_many
   - table: version
+    column:
+      # MySQL 的 CURRENT_TIMESTAMP 默认值与原表 DATETIME 都采用秒级精度。
+      created_at: &timestamp_seconds
+        tag:
+          gorm:
+            precision: "0"
   - table: tag
     relate:
       - table: tag_formula
@@ -48,6 +59,11 @@ relation:
         type: has_one
   - table: registry_namespace
     column:
+      created_at: *timestamp_seconds
+      name:
+        tag:
+          gorm:
+            size: "255"
       id:
         tag:
           gorm:
@@ -56,15 +72,31 @@ relation:
         type: gorm.DeletedAt
   - table: registry_user
     column:
+      created_at: *timestamp_seconds
+      username:
+        tag:
+          gorm:
+            size: "255"
+            uniqueIndex: username
       setting:
         type: SettingOption
         serializer: json
   - table: registry_user_permission
     column:
+      created_at: *timestamp_seconds
       action:
         type: PermissionActionOption
   - table: registry_repository
     column:
+      created_at: *timestamp_seconds
+      name:
+        tag:
+          gorm:
+            size: "255"
+      namespace:
+        tag:
+          gorm:
+            size: "128"
       resource_type:
         type: string
         tag:
@@ -75,6 +107,18 @@ relation:
             index: ""
   # Workflow owns rule/log behavior; persisted models and DAO remain in common.
   - table: registry_repository_deploy_rule
+    column:
+      created_at: *timestamp_seconds
   - table: registry_repository_tag
+    column:
+      creared_at: *timestamp_seconds
   - table: registry_repository_deploy_rule_match_log
+    column:
+      created_at: *timestamp_seconds
   - table: w7panel_user
+    column:
+      w7panel_username:
+        tag:
+          gorm:
+            size: "255"
+            uniqueIndex: w7panel_username

@@ -18,7 +18,7 @@ type Version struct {
 	Description       string    `gorm:"column:description;not null" json:"description"`
 	PublishStatus     int32     `gorm:"column:publish_status" json:"publish_status"`
 	PublishFailReason string    `gorm:"column:publish_fail_reason" json:"publish_fail_reason"`
-	CreatedAt         time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	CreatedAt         time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP;precision:0" json:"created_at"`
 }
 
 // TableName Version's table name

@@ -16,9 +16,9 @@ const TableNameRegistryNamespace = "ims_registry_namespace"
 type RegistryNamespace struct {
 	ID          int32          `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
 	UserID      int32          `gorm:"column:user_id" json:"user_id"`
-	Name        string         `gorm:"column:name;not null" json:"name"`
+	Name        string         `gorm:"column:name;not null;size:255" json:"name"`
 	VisibleType int32          `gorm:"column:visible_type;not null;default:1" json:"visible_type"`
-	CreatedAt   time.Time      `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	CreatedAt   time.Time      `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP;precision:0" json:"created_at"`
 	UpdatedAt   time.Time      `gorm:"column:updated_at" json:"updated_at"`
 	DeletedAt   gorm.DeletedAt `gorm:"column:deleted_at" json:"deleted_at"`
 }

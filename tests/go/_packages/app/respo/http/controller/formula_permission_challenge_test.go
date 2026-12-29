@@ -73,22 +73,23 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 		name          string
 		user          *entity.RegistryUser
 		token         string
-		localAllowed  bool
+		public        bool
 		allowed       bool
 		localCalls    int
 		registryCalls int
 	}{
 		{"anonymous public", nil, "", true, true, 1, 0},
 		{"anonymous private", nil, "", false, false, 1, 1},
-		{"local reader", &entity.RegistryUser{ID: 7}, "", true, true, 1, 0},
+		{"local reader", &entity.RegistryUser{ID: 7}, "", false, true, 1, 0},
 		{"local denied", &entity.RegistryUser{ID: 8}, "", false, false, 1, 1},
 		{"administrator", &entity.RegistryUser{ID: 9, Role: commonlogic.UserRoleFounder}, "", false, true, 0, 0},
-		{"public with legacy panel bearer", nil, "legacy-cd-token", true, false, 0, 1},
-		{"private with legacy panel bearer", nil, "legacy-cd-token", false, false, 0, 1},
-		{"local reader with invalid bearer", &entity.RegistryUser{ID: 7}, "invalid-token", true, false, 0, 1},
-		{"local denied with valid bearer", &entity.RegistryUser{ID: 8}, "valid-token", false, true, 0, 1},
-		{"external valid token", nil, "valid-token", false, true, 0, 1},
-		{"external invalid token", nil, "invalid-token", false, false, 0, 1},
+		{"public with legacy panel bearer", nil, "legacy-cd-token", true, true, 1, 0},
+		{"public with signed-in legacy panel", &entity.RegistryUser{ID: 8}, "legacy-cd-token", true, true, 1, 0},
+		{"private with legacy panel bearer", nil, "legacy-cd-token", false, false, 1, 1},
+		{"local reader with invalid bearer", &entity.RegistryUser{ID: 7}, "invalid-token", false, false, 1, 1},
+		{"local denied with valid bearer", &entity.RegistryUser{ID: 8}, "valid-token", false, true, 1, 1},
+		{"external valid token", nil, "valid-token", false, true, 1, 1},
+		{"external invalid token", nil, "invalid-token", false, false, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			localCalls, registryCalls := 0, 0
@@ -108,17 +109,19 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 					t.Error(err)
 				}
 				userID := int32(0)
-				if tc.user != nil {
+				if tc.token == "" && tc.user != nil {
 					userID = tc.user.ID
 				}
-				if params.UserID != userID || params.Token != "" {
+				if params.UserID != userID || params.Token != "" || r.Header.Get("Authorization") != "" {
 					t.Error("local identity mixed with registry token")
 				}
 				if r.URL.Path != "/zpk/v2/openapi/resource/check" || params.Resource.Type != "repository" || params.Resource.Value != "app/demo_app" || params.Action != "pull" {
 					t.Errorf("unexpected permission request: path=%s params=%+v", r.URL.Path, params)
 				}
 				w.Header().Set("Content-Type", "application/json")
-				json.NewEncoder(w).Encode(map[string]any{"code": 200, "data": map[string]bool{"allowed": tc.localAllowed}})
+				// 用户 7 有私有仓库的本地读权限，匿名请求只能读取公有仓库。
+				allowed := tc.public || params.UserID == 7
+				json.NewEncoder(w).Encode(map[string]any{"code": 200, "data": map[string]bool{"allowed": allowed}})
 			}))
 			defer permission.Close()
 			w7.PermissionSdk = permissionsdk.New(permission.URL, "fixture", "fixture")
@@ -154,6 +157,9 @@ func TestFormulaPullLocalAndRegistryIdentities(t *testing.T) {
 			if got := checkFormulaPullPermission(ctx, "demo-app", tc.user); got != tc.allowed {
 				t.Fatalf("allowed=%v want=%v status=%d", got, tc.allowed, recorder.Code)
 			}
+			if tc.allowed && (ctx.IsAborted() || recorder.Header().Get("WWW-Authenticate") != "") {
+				t.Fatalf("allowed request received a challenge or was aborted: status=%d", recorder.Code)
+			}
 			if !tc.allowed && (recorder.Code != http.StatusUnauthorized || recorder.Header().Get("WWW-Authenticate") == "") {
 				t.Fatalf("missing registry challenge: status=%d", recorder.Code)
 			}
@@ -176,7 +182,12 @@ func TestFormulaAnonymousPullPermissionFailure(t *testing.T) {
 	registryCalls := 0
 	registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		registryCalls++
-		w.WriteHeader(http.StatusOK)
+		if r.Header.Get("Authorization") == "Bearer valid-token" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer realm="https://public.example.com/auth",service="docker-registry",scope="repository:app/demo_app:pull"`)
+		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(registry.Close)
 	facade.Config = viper.New()
@@ -194,6 +205,14 @@ func TestFormulaAnonymousPullPermissionFailure(t *testing.T) {
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/zpk/respo/info/demo-app", nil)
 	ctx.Request.Header.Set("Authorization", "Bearer valid-token")
 	if !checkFormulaPullPermission(ctx, "demo-app", nil) || registryCalls != 1 {
-		t.Fatalf("bearer must go directly to Registry: status=%d registry calls=%d", recorder.Code, registryCalls)
+		t.Fatalf("Registry must still verify valid bearer: status=%d registry calls=%d", recorder.Code, registryCalls)
+	}
+
+	recorder = httptest.NewRecorder()
+	ctx, _ = gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/zpk/respo/info/demo-app", nil)
+	ctx.Request.Header.Set("Authorization", "Bearer legacy-cd-token")
+	if checkFormulaPullPermission(ctx, "demo-app", nil) || recorder.Code != http.StatusUnauthorized || registryCalls != 2 || recorder.Header().Get("WWW-Authenticate") == "" {
+		t.Fatalf("permission failure must not grant public access: status=%d registry calls=%d", recorder.Code, registryCalls)
 	}
 }

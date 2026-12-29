@@ -23,23 +23,21 @@ func checkFormulaPullPermission(ctx *gin.Context, name string, user *entity.Regi
 	if raw := ctx.GetHeader("Authorization"); strings.HasPrefix(raw, "Bearer ") {
 		token = strings.TrimPrefix(raw, "Bearer ")
 	}
-	// 仅在没有 Bearer token 时检查源站用户授权，用户 ID 0 表示匿名访问。
-	if token == "" {
-		userID := int32(0)
-		if user != nil {
-			userID = user.ID
-		}
-		allowed, err := w7.PermissionSdk.Check(ctx.Request.Context(), userID, permissionsdk.Resource{Type: "repository", Value: repository}, "pull", "")
-		if err != nil {
-			ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": 503, "error": err.Error()})
-			return false
-		}
-		if allowed {
-			return true
-		}
+	// 旧面板会把控制台凭据作为 Bearer 发送。此时只查匿名 pull，避免借用源站用户的私有权限。
+	var userID int32
+	if token == "" && user != nil {
+		userID = user.ID
+	}
+	allowed, err := w7.PermissionSdk.Check(ctx.Request.Context(), userID, permissionsdk.Resource{Type: "repository", Value: repository}, "pull", "")
+	if err == nil && allowed {
+		return true
+	}
+	if err != nil && token == "" {
+		ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": 503, "error": err.Error()})
+		return false
 	}
 
-	// 非空 token 直接交给 Registry 校验。无 token 且权限不足时向 Registry 获取认证挑战。
+	// 未确认公开时仍由 Registry 独立校验 Bearer。无 token 且权限不足时获取认证挑战。
 	allowed, challenge, err := registry.CheckPull(ctx.Request.Context(), facade.GetConfig().GetString("registry_cli.default.url"), repository, token)
 	if err != nil {
 		ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": 503, "error": err.Error()})

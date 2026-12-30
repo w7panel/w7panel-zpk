@@ -530,16 +530,6 @@
                     </div>
 
 
-                    <div v-if="manifestType.capabilities.resources" class="bg-white">
-                        <a-form-item class="mt-16" label="资源配置">
-                            <div v-if="resourceStartParams().length">
-                                {{ resourceStartParams().map(item => `${item.title}：${item.values_text ? item.values_text + (item.unit || '') : '不限制'}`).join('，') }}
-                            </div>
-                            <div v-else>无</div>
-                            <span class="cursor c-blue ml-10" @click="openResourceSettings">编辑</span>
-                        </a-form-item>
-                    </div>
-
                     <div class="bg-white com-line mt-20 manifest-start-params-section">
                         <a-form-item v-if="manifestType.capabilities.startParams" class="mt-16 manifest-start-param-editor" label="启动参数" field="startParams">
                             <div class="manifest-field-stack">
@@ -729,16 +719,6 @@
             </div>
         </a-modal>
 
-        <a-modal v-model:visible="resourceSettings.show" title="资源配置" :width="620" :footer="false">
-            <a-alert class="mb-16">填写即开启，留空的类型不在安装界面显示。安装时默认不限制资源，关闭“不限制资源”后才应用填写的值。</a-alert>
-            <div v-for="row in resourceSettings.rows" :key="row.type" class="df ai-c mt-16">
-                <span style="width:120px;flex-shrink:0">{{ row.title }}</span>
-                <a-input v-model="row.value" placeholder="填写默认值，留空则不显示">
-                    <template #append>{{ row.unit }}</template>
-                </a-input>
-            </div>
-            <div class="df jc-e mt-20"><a-button @click="resourceSettings.show = false">取消</a-button><a-button class="ml-10" type="primary" @click="saveResourceSettings">确定</a-button></div>
-        </a-modal>
         <a-modal v-model:visible="storageSettings.show" title="存储设置" :width="620" @ok="saveStorageSettings">
             <div class="storage-settings-intro">为应用已有的持久化挂载选择存储方式。</div>
             <a-radio-group v-model="storageSettings.mode" direction="vertical" class="storage-mode-options">
@@ -865,7 +845,6 @@
 
 <script>
 import jsyaml from "js-yaml";
-import { resourceManifestState, resourceManifestMethods } from '@/components/manifest/resource-manifest';
 import filesUpload from './files-upload.vue';
 import formIngress from '@/components/form-ingress.vue';
 import w7Identifie from "@/components/w7-identifie.vue";
@@ -975,7 +954,6 @@ export default {
             ...manifestSourceState(),
             ...manifestYamlState(),
             ...startParamsManifestState(),
-            ...resourceManifestState(),
             ...dependencyManifestState(),
             ...shellManifestState(),
             ...applicationConfigManifestState(),
@@ -1041,7 +1019,6 @@ export default {
             return manifestTypes.invoke(this.form.type, hook, this, ...args);
         },
         ...startParamsManifestMethods,
-        ...resourceManifestMethods,
         ...dependencyManifestMethods,
         ...shellManifestMethods,
         ...applicationConfigManifestMethods,

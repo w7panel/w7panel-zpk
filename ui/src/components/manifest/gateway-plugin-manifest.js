@@ -143,7 +143,7 @@ export const gatewayPluginManifestType = {
     rules: gatewayPluginValidationRules, methods: gatewayPluginManifestMethods,
     runtimeKey: 'gatewayPlugin',
     capabilities: { source: false, domain: false, applicationConfig: false, startParams: false,
-        resources: false, shells: false, settings: true, registerSite: false },
+        shells: false, settings: true, registerSite: false },
     hooks: {
         init: (c, m) => c.initGatewayPluginManifest(m.platform),
         apply: c => c.applyGatewayPluginManifest(),

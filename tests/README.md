@@ -65,8 +65,8 @@ Helm 测试 Hook 不再包含在正式服务 Chart 的模板目录中；Go 测�
 
 生成型制品权限回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestRuntime|TestArtifact|TestDynamicPackageLegacyAppAttributes' -count=1`，需安装 Helm。覆盖共享账号、受限角色、普通制品及自带 Chart。TestRuntimePolicyBinding 核对根 Chart 的原生策略、账号绑定及未开启特权时不生成策略。
 
-应用分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestDynamicPackage|TestInstallResource|TestGeneratedWorkloadKindsAndStorageContract' -count=1`。检查主子应用的归组注解、容器资源分配、动态下载转换，以及手动 Job 和安装 Hook 的区别。
+应用分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestDynamicPackage|TestInstallResource|TestGeneratedWorkloadKindsAndStorageContract' -count=1`。检查主子应用的归组注解、制品保留容器资源配置、生成型 Workload 不下发该配置、未配置时无默认限制、动态下载归组转换，以及手动 Job 和安装 Hook 的区别。
 
 制品分组回归使用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallBuildJobStaysOutsideScheduling|TestInstallResourceJobMembership|TestDynamicPackageGeneratedTemplateAnnotations|TestShellJobsShareApplicationGroup|TestSiblingAffinityRendersAllTargets|TestPluginMicroAppRendersTraditionModuleValues|TestGeneratedApplicationResourceGroups|TestWithMicroAppSubchartAddsIndependentChart|TestPackGatewayPluginToHelm' -count=1`。本地 Helm 渲染检查新包、旧版生成模板下载转换和重复转换。安装构建 Job 和 Hook 在任务与 Pod 模板上都有跳过调度的标记，清除继承的分组注解。手动业务 Job 按根应用的完整 AppGroup 名归组。验证默认和非默认空间、主子应用、建站插件与宿主亲和性，确保普通 Job 不含 CronJob 的并发策略字段。检查普通服务和负载均衡服务、Ingress、微应用及前端参数、网关插件和站点目标共用完整组名，保留原始发布名和服务选择器。
 
-用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallResource' -count=1` 运行 Kubernetes 1.34 模板回归。覆盖 CPU、内存、带宽按副本均分与取整、零副本、DaemonSet 每节点整份、初始化容器和普通容器共享 Pod 限额、GPU 保留容器配置、业务 Job 保留执行容器资源、旧下载模板转换和重复转换。
+用 `LOCAL_MOCK=true python3 tests/run.py go --module root -- ./app/respo/logic/helm -run 'TestInstallResource' -count=1` 运行 Kubernetes 1.34 模板回归。检查 Deployment（含零副本）、StatefulSet 和 DaemonSet 的普通容器和初始化容器均不携带制品中的 CPU、内存或 GPU 声明，Pod 不附加默认限额或带宽注解。业务 Job 保留执行容器资源，下载副本的 Job 归组转换可重复执行。

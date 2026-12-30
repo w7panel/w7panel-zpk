@@ -1,6 +1,5 @@
 {{- $group := include "w7panel.appGroupName" .Release -}}
 {{- $runtimeConfig := include "common.runtimeConfig" . | fromJson -}}
-{{- $resourceLimits := include "common.installResourceLimits" . | fromJson -}}
 {{- $rootCtx := dict "Values" (deepCopy .Values) "Chart" .Chart "Release" .Release "Capabilities" .Capabilities "Template" .Template "Files" .Files "Subcharts" .Subcharts -}}
 
 {{/* 传统应用、系统镜像和轻云桌面的镜像版本切换处理：升级时保留运行中的 IMAGE_VERSION，
@@ -59,10 +58,6 @@ spec:
         {{- end }}
         {{- $_ := merge $podAnnotations (dict "sysbox/rootfs-rw-layer" (mustToJson .)) }}
       {{- end }}
-      {{- if $resourceLimits.bandwidth }}
-        {{- $_ := set $podAnnotations "kubernetes.io/ingress-bandwidth" $resourceLimits.bandwidth }}
-        {{- $_ := set $podAnnotations "kubernetes.io/egress-bandwidth" $resourceLimits.bandwidth }}
-      {{- end }}
       {{- if $podAnnotations }}
       annotations: {{- toYaml $podAnnotations | nindent 8 }}
       {{- end }}
@@ -73,10 +68,6 @@ spec:
         w7panel.com/group-name: {{ $group | quote }}
         w7.cc/group-name: {{ $group | quote }}
     spec:
-      {{- with $resourceLimits.podLimits }}
-      resources:
-        limits: {{- toYaml . | nindent 10 }}
-      {{- end }}
       {{- $root := $rootCtx }}
       {{- if ne .Values.hostUsers nil }}
       hostUsers: {{ .Values.hostUsers }}
@@ -159,7 +150,7 @@ spec:
               value: {{ tpl $qvalue $rootCtx | quote }}
             {{- end }}
             {{- end }}
-          {{- with (get $resourceLimits.containers .name) }}
+          {{- with .resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .volumeMounts }}
@@ -218,7 +209,7 @@ spec:
               value: {{ tpl $qvalue $rootCtx | quote }}
           {{- end }}
           {{- end }}
-          {{- with (get $resourceLimits.containers .name) }}
+          {{- with .resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .volumeMounts }}

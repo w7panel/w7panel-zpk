@@ -490,11 +490,6 @@ func (hc *HelmPack) generateHelpersTpl(rootDir string, identify string) error {
 	helpersTemplate = renderHelmTemplatePlaceholders(helpersTemplate, map[string]string{
 		"__IDENTIFY__": identify,
 	})
-	resourceTemplate, err := loadHelmTemplate("_resource-params.tpl")
-	if err != nil {
-		return err
-	}
-	helpersTemplate += "\n" + resourceTemplate
 	return writeFile(filepath.Join(rootDir, "_helpers.tpl"), helpersTemplate)
 }
 
@@ -585,13 +580,8 @@ func (hc *HelmPack) generateValuesYaml(rootDir string, options helmValuesOptions
 		helmContainers = append(helmContainers, hc.generateContainerV2Values(container, hc.Manifest.Application))
 	}
 	values["containers"] = helmContainers
-	values["resourceConfig"] = installResourceConfig(hc.Manifest.Platform)
 
 	for _, item := range hc.Manifest.Platform.StartParams {
-		if strings.HasPrefix(item.Type, "resource-") {
-			values[item.Name] = ""
-			continue
-		}
 		if len(strings.Split(item.Name, ".")) > 1 {
 			continue
 		}
@@ -786,7 +776,7 @@ func (hc *HelmPack) generateContainerV2Values(container logic2.ContainerV2, appl
 		"args":       container.Args,
 		"ports":      ports,
 		"env":        container.Env,
-		// 制品中配置的资源限制暂不写入 Helm，由安装/调度侧统一设置。
+		// 制品保留容器资源配置，生成的 Workload 不下发这些限制。
 		"resources":       v1.ResourceRequirements{},
 		"volumeMounts":    container.VolumeMounts,
 		"livenessProbe":   container.LivenessProbe,
@@ -1469,9 +1459,6 @@ func (hc *HelmPack) getRuntimeClassValues(platform logic2.Platform) map[string]i
 func (hc *HelmPack) getStartParamsEnvValues(platform logic2.Platform) map[string]interface{} {
 	values := make(map[string]interface{})
 	for _, item := range platform.StartParams {
-		if strings.HasPrefix(item.Type, "resource-") {
-			continue
-		}
 		values[item.Name] = "{{ " + ".Values." + item.Name + " }}"
 	}
 

@@ -6,21 +6,15 @@
 
 新增 `cloud-desktop` 通用类型，复用系统镜像打包分支及其版本替换、Sysbox 系统层持久化和运行配置保留。镜像、环境、端口、卷、认证、域名和菜单由界面配置并保存，通用加载 / 打包链路不补写默认配置，不改写 Binding，也不增加专属 Helm/YAML 输入限制。编辑、打包、存储和面板配套边界见 [轻云桌面](CLOUD_DESKTOP.md)。
 
-## 资源启动参数（2026-12-17）
+## Workload 资源与应用组配额
 
-普通安装只使用各应用启用的资源参数。Seller 交付的组总额由 `Install.spec.appGroupResources` 传入根 AppGroup。生成型 Deployment、StatefulSet、DaemonSet 和手动执行的 custom Job 在 `metadata.annotations["w7panel.com/group-name"]` 写入根应用的完整 AppGroup 名。默认空间使用发布名，其他空间使用 `<namespace>.<release>`。标签继续用于收集和亲和性。面板对未显式归组的工作负载和业务任务使用 `meta.helm.sh/release-name` 匹配同空间的组。安装与升级等生命周期 Hook、安装时的源码构建 Job 保留归属标签，在 Job 和 Pod 模板注解上写入 `w7panel.com/skip-appgroup-scheduling: "true"`，并移除显式分组注解，避免安装任务占用业务额度。动态下载时为旧版生成型模板补齐标记。自带 Chart 需自行标记要排除的任务。
+普通安装没有默认资源配额。制品中可以保存容器资源配置。生成 Deployment、StatefulSet 和 DaemonSet 时，普通容器和初始化容器的 `container-v2.resources` 在 Workload values 中置空，CPU、内存和 GPU 的 requests、limits 均不随制品生效。编辑器和打包器不再生成资源启动参数，安装或升级时也不按副本拆分资源。已发布的旧资源模板和参数不做迁移，需要按新规则重新打包。
 
-启动参数的独立“资源配置”使用现有 `platform.startParams`，以 `type` 区分 `resource-cpu`、`resource-memory`、`resource-gpu`、`resource-bandwidth`，单位分别为核、MiB、个、Mbps。GPU 对应应用配置中的物理卡数量；算力百分比与显存 MB 为应用配置中的其他字段。资源配置中填写正数即生成对应参数，GPU 必须为正整数；留空不生成参数，也不在安装界面显示。原生应用确认“应用配置”时，按普通容器 limits 合计自动开启 CPU、内存、GPU 对应资源类型并填充默认值；初始化容器不计入，带宽不从容器推导。已有参数与修改前普通容器 limits 合计相同时同步更新，已手工修改为不同值的默认值保留。单独在资源配置中清空类型后，普通保存和重新加载不会自动开启；再次确认含有限制的应用配置时会重新开启。自动开启遇到同名普通启动参数时提示冲突并保留原参数，不创建重名参数。
+Seller 将生效总额写入 `Install.spec.scheduling.resourceLimits.resources`，面板将总额合并到根 AppGroup。调度器不自动补写 Pod 限制。组内启用 CPU、内存或带宽配额时，启动和扩容前须在工作负载模板中声明对应限制。CPU 和内存可在 Pod 级设置，或由普通容器和初始化容器分别声明。带宽按方向设置 Pod 模板注解。GPU 仍由容器按需声明。
 
-安装表单统一“不限制资源”开关首次开启，即使存在默认值也不应用限制。默认值保留用于展示和关闭开关后的填写；开启时传空字符串，单项空字符串同样表示不限制。资源参数沿用现有启动参数传递链路，不新增 panel-server 接口或资源字段。
+生成型 Deployment、StatefulSet、DaemonSet 和手动执行的 custom Job 在 `metadata.annotations["w7panel.com/group-name"]` 写入根应用的完整 AppGroup 名。默认空间使用发布名，其他空间使用 `<namespace>.<release>`。标签继续用于收集和亲和性。面板对未显式归组的工作负载和业务任务使用 `meta.helm.sh/release-name` 匹配同空间的组。安装与升级等生命周期 Hook、安装时的源码构建 Job 保留归属标签，在 Job 和 Pod 模板注解上写入 `w7panel.com/skip-appgroup-scheduling: "true"`，并移除显式分组注解，避免安装任务占用业务额度。动态下载时为旧版生成型模板补齐标记。自带 Chart 需自行标记要排除的任务。
 
-对于声明了资源启动参数的 CPU、内存或 GPU，Workload 渲染先清除普通容器 values 中该类型原有的 limits/requests，再应用显式输入；空值不会回退到原有限制。初始化容器只清除已在 Pod 上设置的 CPU 或内存的 requests 与 limits，保留其他资源配置。新生成 Chart 仍沿用不直接写入 manifest 容器资源的既有规则；上述清理也适用于安装覆盖 values 中已有容器资源的情况。
-
-生成 Chart 的资源参数默认值为空，不注入普通环境变量。目标集群需要 Kubernetes 1.34 及以上版本并启用 `PodLevelResources`。每个应用按自身 Helm values 中的 `replicas` 均分 CPU、内存和带宽。CPU 按毫核、内存按字节、带宽按 bit/s 向下取整，无法分配正数时渲染失败。零副本保留单份模板，DaemonSet 每个节点一份。扩缩容不重算模板，重新安装或 Helm 升级时按当次参数计算。
-
-CPU 和内存写入 `spec.template.spec.resources.limits`，由整个 Pod 共享。带宽写入 Pod 的 ingress/egress-bandwidth 注解，实际限速依赖网络插件。每个副本的 GPU 数量保持整数，按普通容器原权重分配，余数归首个参与容器，未配置权重时给首个普通容器。自定义 Helm 模板仍由应用自行消费启动参数。
-
-脚本 `type: custom` 的任务使用所选执行容器自己的 `resources`，缺省取第一个普通容器。子应用的安装额度不覆盖任务配置。暂停的业务 Job 可以先随制品安装。执行时必须声明组限制的 CPU、内存和带宽。已有 Job 模板不可修改时，需要使用补齐声明的模板新建任务。安装脚本和源码构建任务按跳过标记放行。
+脚本 `type: custom` 的任务使用所选执行容器自己的 `resources`，缺省取第一个普通容器。暂停的业务 Job 可以先随制品安装。执行时必须声明组限制的 CPU、内存和带宽。已有 Job 模板不可修改时，需要使用补齐声明的模板新建任务。安装脚本和源码构建任务按跳过标记放行。
 
 > 本文基于仓库当前工作树实现整理，覆盖原生应用、应用插件、传统应用、Helm/K8sYaml 应用和系统镜像。文中“当前实现”指当前 Go/Vue 文件表达的运行路径，不把 `DEPENDENCY_EXPORTS_DESIGN.md` 中尚未落地的建议当成现有能力。
 >
@@ -275,7 +269,7 @@ application:
 当前实现有几个需要知道的固定行为：
 
 - `replicas` 固定默认为 1。
-- 工作负载容器的 `resources` 在打包时主动清空，由安装/调度侧统一设置；Shell Job 的容器资源会保留。
+- 制品保留容器 `resources`，打包时生成的 Workload 不下发这部分配置。Shell Job 沿用所选执行容器的资源声明。
 - 容器镜像未填写时，默认构建目标是 `registry.local.w7.cc/default/<identify>:<version>`。
 - 容器端口生成 ClusterIP Service；声明了 `hostPort` 的端口另生成 LoadBalancer Service，但 Pod 自身的 `hostPort` 会在生成 values 时清零。
 - 生成型 Chart 的普通容器、初始化容器和生命周期 Job 中，直接配置的 `env[].value` 支持 Helm 模板，例如 `value: "{{ .Values.global.panel.panelUrl }}"`（`Values` 首字母大写）；在安装/升级渲染时求值。普通字符串及 `valueFrom` 保持原行为，变量名称不参与模板求值。启动参数的取值方式不变，不递归解析参数值内的模板。此能力需重新打包制品后生效，外部 Chart 仍由其自身模板决定。
@@ -937,7 +931,7 @@ Registry 自己使用另一块 PVC，默认文件系统根为 `/var/lib/registry
 
 1. **应用 PVC 大多是外部前置条件**：传统应用和系统镜像文案容易让人误以为 Chart 会创建 PVC，实际必须传 `PVC_NAME`。
 2. **依赖记录不是打包输入的唯一事实来源**：普通子 Chart 依赖真实子 manifest 文件，需保证导入/删除操作同时维护文件和根 `depends`。
-3. **资源限制不随生成型 Workload 下发**：`container-v2.resources` 在 Workload values 中被清空。
+3. **制品容器资源不随生成型 Workload 下发**。运行限制由面板按应用组配额和手动配置管理。
 4. **用户 Helm Chart 的 helper 契约是隐式的**：MicroApp bindings 依赖 `common.fullname`，sidecar 依赖 `w7panel.*` include；打包器不做完整静态校验。
 5. **不会自动补齐用户 Helm dependency**：没有执行 `helm dependency update`，离线安装前应确保依赖已 vendor 到 tgz 或能在安装环境解析。
 6. **共享 PVC 亲和性依赖声明和 Chart 接入**：不查询实际 PVC accessModes；共享引用保守使用 required，用户 Helm 包须消费顶层 affinity 并提供目标应用 Pod 标签。

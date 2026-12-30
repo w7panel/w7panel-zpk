@@ -25,7 +25,7 @@ function loadEditor(globals) {
         messageError: error => { throw new Error(error); }, messageWarning() {}, messageSuccess() {},
     };
     for (const name of ['start-params-manifest', 'shell-manifest', 'dependency-manifest',
-        'application-config-manifest', 'manifest-metadata', 'manifest-source', 'manifest-yaml', 'resource-manifest']) {
+        'application-config-manifest', 'manifest-metadata', 'manifest-source', 'manifest-yaml']) {
         const source = fs.readFileSync(path.join(__dirname, '../src/components/manifest', `${name}.js`), 'utf8');
         vm.runInNewContext(source.replace(/^import[\s\S]*?;\n/gm, '').replace(/export /g, ''), context);
     }

@@ -62,7 +62,7 @@ func WithResourceMetadataMigration(root logic.Manifest, manifests []*logic.Manif
 		cacheValue := struct {
 			Kind    string
 			Targets map[string]annotationTarget
-		}{"resource-metadata-v19", targets}
+		}{"resource-metadata-v20", targets}
 		return options.addTransform(cacheValue, func(chartDir string) error {
 			for path, target := range targets {
 				values := filepath.Join(chartDir, path)
@@ -281,27 +281,6 @@ func migrateResourceTemplate(dir, file, id string) error {
 	}
 	if strings.HasSuffix(file, "-ingress.yaml") && !strings.HasPrefix(text, "{{- $config := .Values.ingress.") {
 		return nil
-	}
-
-	// generateHelpersTpl 将安装资源函数追加到文件末尾。旧包只更新这段及对应的模板插入点。
-	if file == "_helpers.tpl" && !strings.Contains(text, `"podLimits"`) {
-		const start = "{{/* Resource startup values are optional application inputs, never env entries. */}}"
-		if prefix, _, ok := strings.Cut(text, start); ok {
-			helper, err := loadHelmTemplate("_resource-params.tpl")
-			if err != nil {
-				return err
-			}
-			text = prefix + helper
-		}
-	}
-	if file == "workload.yaml" && strings.Contains(text, `include "common.installResourceLimits"`) && !strings.Contains(text, "$resourceLimits.podLimits") {
-		const podSpec = "\n    spec:\n"
-		text = strings.Replace(text, podSpec, podSpec+`      {{- with $resourceLimits.podLimits }}
-      resources:
-        limits: {{- toYaml . | nindent 10 }}
-      {{- end }}
-`, 1)
-		text = strings.Replace(text, "{{- with .resources }}", "{{- with (get $resourceLimits.containers .name) }}", 1)
 	}
 
 	// 已发布的生成型 Chart 在下载副本中补齐安装任务标记。自定义 Chart 不走这里。

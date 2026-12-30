@@ -85,7 +85,7 @@ export const exampleManifestType = {
 
 ## 能力开关
 
-默认启用 `source`、`frontend`、`domain`、`codePackage`、`applicationConfig`、`startParams`、`resources`、`shells`、`builtinServices`、`registerSite`；`storage` 默认关闭。
+默认启用 `source`、`frontend`、`domain`、`codePackage`、`applicationConfig`、`startParams`、`shells`、`builtinServices`、`registerSite`；`storage` 默认关闭。
 
 类型可声明额外能力：`helmInput` 显示 Helm 输入、`commandEditor` 显示命令编辑、`settings` 加载制品设置、`sysbox` 声明 Sysbox 依赖、`systemLayer` 保留系统层运行配置、`resetRuntimeOnExit` 离开时清理卷与域名状态、`resetAttachments` 切换时清理源码和前端附件缓存。应按类型实际需要选择；Sysbox 运行资源仍由类型自己的 apply/configure 钩子生成。
 

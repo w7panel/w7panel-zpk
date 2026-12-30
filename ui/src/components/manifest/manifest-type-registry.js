@@ -3,7 +3,7 @@ export function createManifestTypeRegistry(definitions = []) {
     const entries = new Map();
     const defaults = {
         source: true, frontend: true, domain: true, storage: false, codePackage: true,
-        applicationConfig: true, startParams: true, resources: true,
+        applicationConfig: true, startParams: true,
         shells: true, builtinServices: true, registerSite: true,
     };
     const unknown = { capabilities: defaults, hooks: {}, methods: {} };

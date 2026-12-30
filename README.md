@@ -34,7 +34,7 @@ openssl req -new -x509 -key registry-key.pem -out registry-cert.pem -days 365 -s
 
 ## 生成型制品的 Pod 资源
 
-CPU 和内存使用 Kubernetes 1.34 的 PodLevelResources。Deployment、StatefulSet 在安装或升级时按每个应用的副本数均分 CPU、内存和带宽，DaemonSet 每个节点一份。自定义脚本使用所选容器资源。带有旧资源参数模板的生成型 Chart 在下载副本中更新，原归档不变。部署顺序及分组约定见[制品打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
+制品允许保存容器和初始化容器的资源配置。生成的 Workload 不下发这些配置，未启用应用组配额时默认不限额。开启 CPU、内存或带宽配额后，面板会校验工作负载模板中的对应限制，缺少必填项时无法启动或扩容。部署顺序及分组约定见[制品打包](docs/artifacts/APPLICATION_HELM_PACKAGING.md)。
 
 生成型 Chart 的主子应用使用同一个 AppGroup。默认空间使用发布名，其他空间使用 `<namespace>.<release>`。工作负载、脚本与构建 Job、Service、Ingress、MicroApp、WasmPlugin 和 Site 使用同一分组规则。微应用的前端参数和站点引用也使用完整组名。Helm 操作继续使用发布名。
 

@@ -12,19 +12,19 @@ import (
 
 func TestRenderHelmValuesPlaceholdersInAnnotations(t *testing.T) {
 	annotations := map[string]interface{}{
-		"sysbox/rootfs-rw-layer":  `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
-		"app.w7panel.com/enabled": true,
+		"sysrunc.io/rootfs-rw-layer": `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+		"app.w7panel.com/enabled":    true,
 	}
 
 	rendered := renderHelmValuesPlaceholdersInAnnotations(annotations)
 	want := `[{"name":"demo-{{ .Values.IMAGE_VERSION }}","path":"www/server/{{ .Release.Name }}/demo-{{ .Values.IMAGE_VERSION }}/system"}]`
-	if rendered["sysbox/rootfs-rw-layer"] != want {
-		t.Fatalf("rendered annotation = %q, want %q", rendered["sysbox/rootfs-rw-layer"], want)
+	if rendered["sysrunc.io/rootfs-rw-layer"] != want {
+		t.Fatalf("rendered annotation = %q, want %q", rendered["sysrunc.io/rootfs-rw-layer"], want)
 	}
 	if rendered["app.w7panel.com/enabled"] != true {
 		t.Fatalf("non-string annotation changed: %#v", rendered["app.w7panel.com/enabled"])
 	}
-	if annotations["sysbox/rootfs-rw-layer"] == rendered["sysbox/rootfs-rw-layer"] {
+	if annotations["sysrunc.io/rootfs-rw-layer"] == rendered["sysrunc.io/rootfs-rw-layer"] {
 		t.Fatal("source manifest annotation was mutated")
 	}
 }
@@ -47,7 +47,7 @@ func TestAnnotationPlatformPlaceholderRendersSelectedValue(t *testing.T) {
 				"addon.w7panel.com/panel-install-url": "private-url",
 				"addon.w7panel.com/notify-installed":  "private-receipt",
 				"w7panel.com/app-attribute":           `["core-app","deny-delete"]`,
-				"sysbox/rootfs-rw-layer":              `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
+				"sysrunc.io/rootfs-rw-layer":          `[{"name":"demo-${IMAGE_VERSION}","path":"www/server/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system"}]`,
 			},
 		},
 		Platform: commonlogic.Platform{

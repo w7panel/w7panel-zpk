@@ -10,13 +10,13 @@ import (
 	"github.com/w7panel/w7panel-zpk/common/logic"
 )
 
-const sysboxRootFSKey = "sysbox/rootfs-rw-layer"
+const rootFSKey = "sysrunc.io/rootfs-rw-layer"
 
 // Only keys owned by the editor are reserved. In particular, an arbitrary
 // plugin-* or image_* key supplied by the user is not a built-in setting.
 func typeAnnotation(key string) bool {
 	switch key {
-	case sysboxRootFSKey, "w7.cc/system-reboot-restore", AppPrefix + "system-reboot-restore", AppPrefix + "tradition-tool-restart-revision",
+	case rootFSKey, "w7.cc/system-reboot-restore", AppPrefix + "system-reboot-restore", AppPrefix + "tradition-tool-restart-revision",
 		"w7panel.com/image_language", "w7panel.com/image_template", "w7panel.com/image_version", "w7panel.com/system_image_category",
 		"w7panel.com/nginx_vhost_template", "w7panel.com/nginx-gateway",
 		"w7.cc/plugin-enabled", "w7.cc/plugin-support-global", "w7.cc/plugin-support-rule", "w7.cc/plugin-microapp":
@@ -100,9 +100,9 @@ func loadManifest(m logic.Manifest, root *Formula) (*logic.Manifest, error) {
 		}
 	}
 	var rootfs []logic.SysboxRootFS
-	if raw, ok := legacy[sysboxRootFSKey]; ok {
+	if raw, ok := legacy[rootFSKey]; ok {
 		if err := json.Unmarshal([]byte(fmt.Sprint(raw)), &rootfs); err != nil {
-			return nil, fmt.Errorf("解析旧版 %s 配置失败: %w", sysboxRootFSKey, err)
+			return nil, fmt.Errorf("解析旧版 %s 配置失败: %w", rootFSKey, err)
 		}
 	}
 	if image := strings.TrimSpace(read("image_template")); image != "" {

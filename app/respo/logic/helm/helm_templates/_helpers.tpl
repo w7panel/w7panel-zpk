@@ -56,7 +56,7 @@ application workload and must not be attached to short-lived Job pods.
 */}}
 {{- define "w7panel.jobPodAnnotations" -}}
 {{- $annotations := include "w7panel.podAnnotations" . | fromYaml | default dict -}}
-{{- $_ := unset $annotations "sysbox/rootfs-rw-layer" -}}
+{{- $_ := unset $annotations "sysrunc.io/rootfs-rw-layer" -}}
 {{- if $annotations -}}
 {{- toYaml $annotations -}}
 {{- end -}}

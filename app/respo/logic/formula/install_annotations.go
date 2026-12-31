@@ -24,7 +24,7 @@ var PodSettings = []string{"inject-root-ca", "root-ca-bundle-image", "lxcfs", "c
 // IsPodAnnotation checks an already normalized application annotation.
 func IsPodAnnotation(key string) bool {
 	switch key {
-	case "sysbox/rootfs-rw-layer", "kubernetes.io/ingress-bandwidth", "kubernetes.io/egress-bandwidth":
+	case rootFSKey, "kubernetes.io/ingress-bandwidth", "kubernetes.io/egress-bandwidth":
 		return true
 	}
 	return strings.HasPrefix(key, AppPrefix)

@@ -25,7 +25,7 @@ func TestPlatformRuntimeChart(t *testing.T) {
     w7.cc/image_version: stale
     w7panel.com/nginx_vhost_template: stale
     w7panel.com/nginx-gateway: 'true'
-    sysbox/rootfs-rw-layer: stale
+    sysrunc.io/rootfs-rw-layer: stale
     app.w7panel.com/custom: keep
 platform:
   baseInfo: {name: Demo, identifie: demo-runtime}
@@ -38,9 +38,8 @@ platform:
     imageVersions: ['01', '02']
     rootfs:
       - name: main
-        volumeName: data
+        volumeName: 'data-${RELEASE_NAME}'
         path: 'root/${RELEASE_NAME}/${IMAGE_VERSION}'
-        persistentSpecialMounts: true
 `
 			if kind == logic.TraditionApp {
 				raw += "    imageLanguage: php\n    nginxGateway: false\n"
@@ -76,17 +75,17 @@ platform:
 			if err := yaml.Unmarshal(values, &config); err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(string(values), "sysbox/rootfs-rw-layer") || len(config.Annotations) != 1 || config.Annotations["app.w7panel.com/custom"] != "keep" {
+			if strings.Contains(string(values), "sysrunc.io/rootfs-rw-layer") || len(config.Annotations) != 1 || config.Annotations["app.w7panel.com/custom"] != "keep" {
 				t.Fatalf("unexpected chart annotations: %s", values)
 			}
-			want := logic.SysboxRootFS{Name: "main", VolumeName: "data", Path: "root/{{ .Release.Name }}/{{ .Values.IMAGE_VERSION }}", PersistentSpecialMounts: true}
+			want := logic.SysboxRootFS{Name: "main", VolumeName: "data-{{ .Release.Name }}", Path: "root/{{ .Release.Name }}/{{ .Values.IMAGE_VERSION }}"}
 			if len(config.Workload.RootFS) != 1 || config.Workload.RootFS[0] != want {
 				t.Fatalf("unexpected workload.rootfs: %#v", config.Workload.RootFS)
 			}
 			if kind == logic.TraditionApp && (strings.Contains(string(values), traditionNginxVhostJobTitle) || strings.Contains(string(values), traditionNginxVhostUninstallJobTitle)) {
 				t.Fatal("obsolete NGINX annotations created jobs for a disabled gateway")
 			}
-			if m.Application.Annotation["sysbox/rootfs-rw-layer"] != "stale" {
+			if m.Application.Annotation["sysrunc.io/rootfs-rw-layer"] != "stale" {
 				t.Fatal("source annotation changed")
 			}
 			if _, err := exec.LookPath("helm"); err != nil {
@@ -96,7 +95,10 @@ platform:
 			if err != nil {
 				t.Fatalf("%v: %s", err, out)
 			}
-			for _, part := range []string{"registry.example.org/demo:02", "sysbox/rootfs-rw-layer", "root/runtime/02", "app.w7panel.com/custom: keep"} {
+			for _, part := range []string{
+				"registry.example.org/demo:02", "sysrunc.io/rootfs-rw-layer", "root/runtime/02", "app.w7panel.com/custom: keep",
+				`sysrunc.io/rootfs-disk-volume: "data-runtime"`, `"volumeName":"data-runtime"`,
+			} {
 				if !strings.Contains(string(out), part) {
 					t.Fatalf("missing %q in %s", part, out)
 				}
@@ -117,7 +119,7 @@ func TestPlatformRuntimeLegacyAndNewChartsMatch(t *testing.T) {
     w7.cc/image_template: 'php:{version}'
     w7panel.com/nginx-gateway: 'true'
     w7.cc/nginx_vhost_template: 'server { root {ROOT_DIR}; }'
-    sysbox/rootfs-rw-layer: '[{"name":"main","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}","persistentSpecialMounts":true}]'
+    sysrunc.io/rootfs-rw-layer: '[{"name":"main","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}"}]'
 `
 	const platform = `platform:
   workload: {type: Deployment}
@@ -139,7 +141,6 @@ func TestPlatformRuntimeLegacyAndNewChartsMatch(t *testing.T) {
       - name: main
         volumeName: site-storage
         path: 'www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}'
-        persistentSpecialMounts: true
 `
 	build := func(raw string) string {
 		t.Helper()

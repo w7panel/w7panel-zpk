@@ -323,7 +323,7 @@ Shell Job 使用独立的 sidecar helper：
 - `sidecar-init-template` 的输出先加入 Job `initContainers`。
 - `sidecar-job-container-template` 的输出随后也加入 Job `initContainers`，不会加入普通 `containers`。
 - Job 主任务仍是 `containers` 中的标准容器。
-- Job Pod annotations 会使用 `w7panel.podAnnotations` 的合并结果，但移除 `sysbox/rootfs-rw-layer`。
+- Job Pod annotations 会使用 `w7panel.podAnnotations` 的合并结果，但移除 `sysrunc.io/rootfs-rw-layer`。
 
 Job sidecar 通常应使用 Kubernetes 原生 sidecar init container 语义：
 

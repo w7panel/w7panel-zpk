@@ -9,6 +9,15 @@
   {{- $_ := set $rootCtx.Values "IMAGE_VERSION" $runtimeImageVersion -}}
 {{- end -}}
 
+{{- $rootfs := $rootCtx.Values.workload.rootfs -}}
+{{- range $layer := $rootfs -}}
+  {{- range $key, $value := $layer -}}
+    {{- if kindIs "string" $value -}}
+      {{- $_ := set $layer $key (tpl $value $rootCtx) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 apiVersion: apps/v1
 kind: {{ .Values.workload.kind }}
 metadata:
@@ -20,6 +29,9 @@ metadata:
   annotations:
     w7panel.com/group-name: {{ $group | quote }}
     w7.cc/group-name: {{ $group | quote }}
+    {{- with and $rootfs (first $rootfs).volumeName }}
+    sysrunc.io/rootfs-disk-volume: {{ . | quote }}
+    {{- end }}
     {{- if $runtimeConfig.selection }}
     addon.w7panel.com/tradition-runtime-config: {{ toJson $runtimeConfig.selection | quote }}
     {{- end }}
@@ -48,15 +60,8 @@ spec:
       {{- if .Values.workload.traditionTool }}
         {{- $_ := set $podAnnotations "app.w7panel.com/tradition-tool-restart-revision" (toString .Release.Revision) }}
       {{- end }}
-      {{- with $rootCtx.Values.workload.rootfs }}
-        {{- range $layer := . }}
-          {{- range $key, $value := $layer }}
-            {{- if kindIs "string" $value }}
-              {{- $_ := set $layer $key (tpl $value $rootCtx) }}
-            {{- end }}
-          {{- end }}
-        {{- end }}
-        {{- $_ := merge $podAnnotations (dict "sysbox/rootfs-rw-layer" (mustToJson .)) }}
+      {{- with $rootfs }}
+        {{- $_ := merge $podAnnotations (dict "sysrunc.io/rootfs-rw-layer" (mustToJson .)) }}
       {{- end }}
       {{- if $podAnnotations }}
       annotations: {{- toYaml $podAnnotations | nindent 8 }}

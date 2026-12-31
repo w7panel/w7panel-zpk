@@ -133,7 +133,6 @@ export function traditionAppRootfs(
         name,
         volumeName: traditionStorageVolumeName,
         path: `www/${releaseName}/server/system/${version}`,
-        persistentSpecialMounts: true,
     }];
 }
 

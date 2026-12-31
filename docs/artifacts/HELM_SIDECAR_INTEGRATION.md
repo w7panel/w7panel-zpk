@@ -251,7 +251,7 @@ spec:
         w7panel.com/group-name: {{ .Release.Name | quote }}
         w7.cc/group-name: {{ .Release.Name | quote }}
       {{- $annotations := include "demo.podAnnotations" . | fromYaml | default dict }}
-      {{- $annotations = omit $annotations "sysbox/rootfs-rw-layer" }}
+      {{- $annotations = omit $annotations "sysrunc.io/rootfs-rw-layer" }}
       {{- if $annotations }}
       annotations:
         {{- toYaml $annotations | nindent 8 }}

@@ -49,8 +49,8 @@ func TestNormalizeTypeConfig(t *testing.T) {
 				"w7.cc/image_version": "stale", "w7panel.com/image_version": "01,02",
 				"w7.cc/image_template": "php:{version}", "w7.cc/image_language": "php",
 				"w7.cc/system_image_category": "enterprise-app", "w7.cc/nginx-gateway": "false",
-				"sysbox/rootfs-rw-layer": `[{"name":"main","volumeName":"data","path":"root","persistentSpecialMounts":true}]`,
-				"custom/key":             "keep",
+				"sysrunc.io/rootfs-rw-layer": `[{"name":"main","volumeName":"data","path":"root"}]`,
+				"custom/key":                 "keep",
 			}}, Platform: logic.Platform{ContainerV2s: []logic.ContainerV2{{IsInitContainer: true, Image: "prepare"}, {Name: "main", Image: "runtime:{version}"}}}}
 			if kind == logic.TraditionApp {
 				src.Platform.Tradition = &logic.Tradition{Plugins: []logic.TraditionPlugin{{Identifie: "demo-plugin"}}}
@@ -88,7 +88,7 @@ func TestNormalizeTypeConfig(t *testing.T) {
 				c := got.Platform.CloudDesktop
 				versions, root = c.ImageVersions, c.RootFS
 			}
-			if !reflect.DeepEqual(versions, []string{"01", "02"}) || len(root) != 1 || root[0].Name != "main" || !root[0].PersistentSpecialMounts {
+			if !reflect.DeepEqual(versions, []string{"01", "02"}) || len(root) != 1 || root[0] != (logic.SysboxRootFS{Name: "main", VolumeName: "data", Path: "root"}) {
 				t.Fatal(versions, root)
 			}
 		})
@@ -101,7 +101,7 @@ func TestNormalizeTypeConfigTraditionRestore(t *testing.T) {
 			annotations := map[string]any{
 				"w7.cc/image_language": "php", "w7panel.com/image_language": "java",
 				"w7.cc/nginx-gateway": "false", "custom/key": "keep",
-				sysboxRootFSKey: `[{"name":"runtime","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}","persistentSpecialMounts":true}]`,
+				rootFSKey: `[{"name":"runtime","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}"}]`,
 			}
 			if restore != nil {
 				annotations["w7.cc/system-reboot-restore"] = restore
@@ -121,7 +121,7 @@ func TestNormalizeTypeConfigTraditionRestore(t *testing.T) {
 				t.Fatalf("unexpected tradition settings: %#v", cfg)
 			}
 			root := cfg.RootFS[0]
-			if root.Name != "runtime" || root.VolumeName != "site-storage" || root.Path != "www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}" || !root.PersistentSpecialMounts {
+			if root.Name != "runtime" || root.VolumeName != "site-storage" || root.Path != "www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}" {
 				t.Fatalf("unexpected rootfs: %#v", root)
 			}
 		})

@@ -21,7 +21,7 @@ test('traditional Sysbox runtime returns structured rootfs without changing the 
     assert.equal(persistence.name, 'runtime');
     assert.equal(persistence.volumeName, 'site-storage');
     assert.equal(persistence.path, 'www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}');
-    assert.equal(persistence.persistentSpecialMounts, true);
+    assert.deepEqual(Object.keys(persistence).sort(), ['name', 'path', 'volumeName']);
     assert.equal(JSON.stringify(platform), snapshot);
 });
 

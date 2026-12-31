@@ -113,6 +113,9 @@ func TestGeneratedWorkloadKindsAndStorageContract(t *testing.T) {
 				t.Fatalf("%s count = %d", kind, len(workloads))
 			}
 			object := workloads[0]
+			if _, found := object.GetAnnotations()["sysrunc.io/rootfs-disk-volume"]; found {
+				t.Fatal("workload without rootfs must not infer a system disk from its PVCs")
+			}
 			if object.GetAnnotations()["w7panel.com/group-name"] != "isolated.contract" {
 				t.Fatalf("%s must join the root release group", kind)
 			}
@@ -254,7 +257,7 @@ func legacyJobTemplate(t *testing.T, chart, file string) {
 	}
 	raw = bytes.Replace(raw, []byte("    w7panel.com/skip-appgroup-scheduling: \"true\"\n"), nil, 1)
 	start := bytes.Index(raw, []byte("      {{- $jobPodAnnotations :="))
-	legacy := `      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysbox/rootfs-rw-layer" }}
+	legacy := `      {{- $jobPodAnnotations := omit ($root.Values.podAnnotations | default dict) "sysrunc.io/rootfs-rw-layer" }}
       {{- if $jobPodAnnotations }}
       annotations:
         {{- toYaml $jobPodAnnotations | nindent 8 }}
@@ -279,7 +282,7 @@ func legacyJobTemplate(t *testing.T, chart, file string) {
 func TestInstallBuildJobStaysOutsideScheduling(t *testing.T) {
 	path := packContractChart(t, contractManifest())
 	overrides := map[string]interface{}{
-		"podAnnotations": map[string]string{"w7panel.com/group-name": "inherited"},
+		"podAnnotations": map[string]string{"w7panel.com/group-name": "inherited", "sysrunc.io/rootfs-rw-layer": "[]"},
 		"containers": []interface{}{map[string]interface{}{
 			"name": "web", "image": map[string]interface{}{"repository": "example.invalid/web", "tag": "1.2.3"},
 			"buildImageJobs": []interface{}{map[string]interface{}{
@@ -302,6 +305,9 @@ func TestInstallBuildJobStaysOutsideScheduling(t *testing.T) {
 			t.Fatalf("expected one build Job, got %d", len(jobs))
 		}
 		job := jobs[0]
+		if _, found, err := unstructured.NestedString(job.Object, "spec", "template", "metadata", "annotations", "sysrunc.io/rootfs-rw-layer"); err != nil || found {
+			t.Fatalf("%s: unexpected build Pod rootfs annotation, err: %v", mode, err)
+		}
 		labels, _, err := unstructured.NestedStringMap(job.Object, "spec", "template", "metadata", "labels")
 		for _, key := range []string{"group", "w7.cc/group-name", "w7panel.com/group-name"} {
 			if labels[key] != "isolated.contract" || job.GetLabels()[key] != "isolated.contract" {

@@ -170,10 +170,9 @@ type Plugin struct {
 }
 
 type SysboxRootFS struct {
-	Name                    string `yaml:"name" json:"name"`
-	VolumeName              string `yaml:"volumeName" json:"volumeName"`
-	Path                    string `yaml:"path" json:"path"`
-	PersistentSpecialMounts bool   `yaml:"persistentSpecialMounts" json:"persistentSpecialMounts"`
+	Name       string `yaml:"name" json:"name"`
+	VolumeName string `yaml:"volumeName" json:"volumeName"`
+	Path       string `yaml:"path" json:"path"`
 }
 
 type SystemImage struct {

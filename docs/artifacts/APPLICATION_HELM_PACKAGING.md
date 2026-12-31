@@ -139,7 +139,7 @@ CLI 在本地生成完整 manifest，并按内容摘要复用仓库已有 blob�
 - `annotation`：保存通用属性和自定义注解。类型配置随版本保存在 `platform`，应用组专属属性不进入 Pod。
 - `w7panel.com/` 用于面板标准字段。AppGroup 的 `addon-type` 来自 `application.type`。制品通过 `application.annotation` 声明 `w7panel.com/core-app`（系统应用）和 `w7panel.com/deny-delete`（面板卸载保护），面板将启用的开关写到 AppGroup 的同名标签。两项独立生效。分组、标识、标题、菜单顺序、版本和调度控制保留面板前缀。Job 及其 Pod 使用 `w7panel.com/job-source`，来源名称和标题分别使用 `job-source-name` 和 `job-source-title`。
 - `addon.w7panel.com/` 用于制品扩展。`parent` 声明父应用，面板解析后写入 `w7panel.com/parent` 标签。ZPK 原样传递 `app-attribute` 数组和其他扩展。生成 Chart.yaml 时不复制应用扩展。
-- `app.w7panel.com/` 用于传入 Pod 模板的运行注解。ZPK 为 `inject-root-ca` 和 `tradition-tool-restart-revision` 转换历史 Pod 键。为兼容面板 Webhook，历史 `root-ca-bundle-image`、`lxcfs`、`create-pod` 也保留转换。显式声明的其他 `app.w7panel.com/` 注解仍按前缀传入 Pod。原生 `sysbox/rootfs-rw-layer`、`kubernetes.io/ingress-bandwidth` 和 `kubernetes.io/egress-bandwidth` 保持原名。其他第三方应用注解只留在 AppGroup。自带 Chart 可直接声明自己的 Pod 注解。
+- `app.w7panel.com/` 用于传入 Pod 模板的运行注解。ZPK 为 `inject-root-ca` 和 `tradition-tool-restart-revision` 转换历史 Pod 键。为兼容面板 Webhook，历史 `root-ca-bundle-image`、`lxcfs`、`create-pod` 也保留转换。显式声明的其他 `app.w7panel.com/` 注解仍按前缀传入 Pod。原生 `sysrunc.io/rootfs-rw-layer`、`kubernetes.io/ingress-bandwidth` 和 `kubernetes.io/egress-bandwidth` 保持原名。其他第三方应用注解只留在 AppGroup。自带 Chart 可直接声明自己的 Pod 注解。
 
 | 资源 | 使用 `addon.w7panel.com/` 的属性 |
 | --- | --- |
@@ -191,7 +191,9 @@ application:
 | `systemImage` | category、imageVersions 和 rootfs |
 | `cloudDesktop` | imageVersions 和 rootfs |
 
-传统应用、系统镜像和轻云桌面共用主容器的 `platform.container-v2[].image`，取第一个非初始化容器。镜像版本 `imageVersions` 使用字符串数组。编辑器同步生成 `IMAGE_VERSION` 启动参数。各类型的 `rootfs` 为对象数组，字段包括 `name`、`volumeName`、`path` 和 `persistentSpecialMounts`。生成的 Chart 将数组保存在 `values.yaml` 的 `workload.rootfs`，通用 `annotations` 不包含该字段。Workload 模板按运行时镜像版本和 Release 名解析占位符，再将数组序列化为 Pod 的 `sysbox/rootfs-rw-layer` 注解，Job 不继承该配置。
+传统应用、系统镜像和轻云桌面共用主容器的 `platform.container-v2[].image`，取第一个非初始化容器。镜像版本 `imageVersions` 使用字符串数组。编辑器同步生成 `IMAGE_VERSION` 启动参数。各类型的 `rootfs` 为对象数组，每项只包含 `name`、`volumeName` 和 `path`。生成的 Chart 将数组保存在 `values.yaml` 的 `workload.rootfs`，通用 `annotations` 不包含该字段。Workload 模板按运行时镜像版本和 Release 名解析占位符，再将数组序列化为 Pod 的 `sysrunc.io/rootfs-rw-layer` 注解，Job 不继承该配置。
+
+工作负载顶层 `metadata.annotations` 的 `sysrunc.io/rootfs-disk-volume` 取渲染后第一项 rootfs 的 `volumeName`。传统应用通常为 `site-storage`，系统镜像和轻云桌面通常为 `system-rootfs`。未配置 rootfs 或首项卷名为空时省略该注解。Pod 模板和 Job 均不生成该注解。
 
 后端只在 `app/respo/logic/formula/type_config.go` 的 `loadManifest` 转换旧注解。主应用、子应用、远程导入和 OCI 归档副本共用此入口。归档时只有根 manifest 合并制品级 BaseInfo，子应用沿用各自的配置和原始菜单序号。已有类型配置按版本生效，旧注解不覆盖新字段。仅含 `plugins` 的旧 `tradition` 保留插件顺序并转换旧配置。旧版优先读取制品级 BaseInfo 缓存的类型字段，缺失时使用版本文件中的值，主容器已有镜像优先。旧 Sysbox 配置无法解析时返回错误。编辑器、Helm 打包与市场发布直接读取新格式，表单提交后新格式随版本保存。应先更新 ZPK 后端再使用新编辑器，旧后端重新序列化时可能丢弃新增字段。市场仍接收原来的 `support_version`、`env_language` 和 `image`。
 
@@ -554,7 +556,7 @@ rm -rf -- "$plugin_install_path"
 
 传统应用统一启用 rootfs 持久化，不提供系统重启还原开关，也不按语言区分：
 
-- 编辑器自动使用 `runtimeClassName: sysbox-runc-lite`，不设置 `hostUsers`，写入 `platform.tradition.rootfs`。Helm 通过 `workload.rootfs` 在渲染 Pod 时生成 `sysbox/rootfs-rw-layer` 注解。
+- 编辑器自动使用 `runtimeClassName: sysbox-runc-lite`，不设置 `hostUsers`，写入 `platform.tradition.rootfs`。Helm 通过 `workload.rootfs` 在渲染 Pod 时生成 `sysrunc.io/rootfs-rw-layer` 注解。
 - 注解中的 `name` 与主容器名一致，复用 `site-storage` PVC，路径为 `www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}`，并自动增加外部 `w7panel-sysbox` 必选依赖。
 - 加载传统应用时清理 `w7.cc/system-reboot-restore` 和 `app.w7panel.com/system-reboot-restore`，不再将旧键迁移为 Pod 运行配置。
 
@@ -677,7 +679,7 @@ UI 会强制：
 - `hostUsers: false`；
 - volume `system-rootfs`；
 - 不默认将 rootfs PVC 挂载到主容器内，避免用户直接修改 upper 层文件；
-- `sysbox/rootfs-rw-layer` 注解中的 `name` 与主容器名一致，path 为 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system`；
+- `sysrunc.io/rootfs-rw-layer` 注解中的 `name` 与主容器名一致，path 为 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system`；
 - 增加外部必选依赖 `w7panel-sysbox`。
 
 ### 9.2 打包
@@ -690,7 +692,7 @@ UI 会强制：
 
 - `system-rootfs` 是 PVC volume，但 claimName 为空，最终取 `.Values.PVC_NAME`。
 - Chart 不生成 `kind: PersistentVolumeClaim`；安装方必须创建/选择 PVC。
-- Pod 保留 PVC volume，由 `sysbox/rootfs-rw-layer` annotation 指定持久化系统层；主容器不默认挂载 `/system-rootfs`。旧 manifest 在编辑器重新保存后会移除原默认挂载；已发布版本和运行中的应用不会自动更新。
+- Pod 保留 PVC volume，由 `sysrunc.io/rootfs-rw-layer` annotation 指定持久化系统层；主容器不默认挂载 `/system-rootfs`。旧 manifest 在编辑器重新保存后会移除原默认挂载；已发布版本和运行中的应用不会自动更新。
 - 系统版本、存储大小、存储类、读写模式被暴露为安装参数；由于本 Chart 不创建 PVC，实际 PVC 规格最终由安装端创建/选择逻辑决定。
 
 ## 10. 依赖模型统一说明
@@ -857,7 +859,7 @@ Shell Job 的处理需要特别注意：
 
 - 只有声明 `w7panel.com/sidecar-job-container-template` 的 sidecar，其 hostAliases、init template、job container template 和 volumes 才进入 Job 专用 helper。
 - 普通 init template 与 job container template 的结果都会放在 Job Pod 的 `initContainers`。其中 job container 通常应使用原生 sidecar init container 能力，例如 `restartPolicy: Always`；它不是追加到 Job 的普通 `containers` 数组。
-- Job Pod annotations 仍会合并 sidecar 的 Pod annotation 契约，并统一移除 `sysbox/rootfs-rw-layer`，避免短生命周期 Job 继承应用 Workload 的 Sysbox rootfs 持久层。
+- Job Pod annotations 仍会合并 sidecar 的 Pod annotation 契约，并统一移除 `sysrunc.io/rootfs-rw-layer`，避免短生命周期 Job 继承应用 Workload 的 Sysbox rootfs 持久层。
 
 各类型的接入情况：
 

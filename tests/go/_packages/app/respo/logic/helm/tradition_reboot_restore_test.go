@@ -20,7 +20,7 @@ func TestTraditionWorkloadIncludesSystemRebootRestoreAnnotation(t *testing.T) {
 			Name: "PHP", Identifie: "php-env", Type: commonlogic.TraditionApp,
 			Annotation: map[string]interface{}{
 				"app.w7panel.com/system-reboot-restore": "false",
-				"sysbox/rootfs-rw-layer":                `[{"name":"php-server","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/8.3","persistentSpecialMounts":true}]`,
+				"sysrunc.io/rootfs-rw-layer":            `[{"name":"php-server","volumeName":"site-storage","path":"www/${RELEASE_NAME}/server/system/8.3"}]`,
 			},
 		},
 		Platform: commonlogic.Platform{
@@ -51,7 +51,7 @@ func TestTraditionWorkloadIncludesSystemRebootRestoreAnnotation(t *testing.T) {
 		t.Fatalf("rendered environment is missing reboot restore annotation:\n%s", content)
 	}
 	if !strings.Contains(content, `www/php-env/server/system/8.3`) {
-		t.Fatalf("environment workload is missing the generated sysbox rootfs annotation:\n%s", content)
+		t.Fatalf("environment workload is missing the generated rootfs annotation:\n%s", content)
 	}
 }
 
@@ -72,7 +72,7 @@ func TestTraditionHelmValuesDoNotInferSysboxFromImageLanguage(t *testing.T) {
 	if gotPlatform.RuntimeClassName != "" {
 		t.Fatalf("runtimeClassName was inferred from image language: %q", gotPlatform.RuntimeClassName)
 	}
-	if _, exists := packer.Manifest.Application.Annotation["sysbox/rootfs-rw-layer"]; exists {
+	if _, exists := packer.Manifest.Application.Annotation["sysrunc.io/rootfs-rw-layer"]; exists {
 		t.Fatalf("rootfs annotation was inferred: %#v", packer.Manifest.Application.Annotation)
 	}
 }

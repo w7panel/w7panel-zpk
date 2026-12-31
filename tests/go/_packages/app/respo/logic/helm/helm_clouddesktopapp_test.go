@@ -26,7 +26,7 @@ func cloudDesktopFixture(mode string) commonlogic.Manifest {
 				ImageVersions: []string{"v1", "v2"},
 				RootFS: []commonlogic.SysboxRootFS{{
 					Name: "custom", VolumeName: "system-rootfs",
-					Path: "system-rootfs/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system", PersistentSpecialMounts: true,
+					Path: "system-rootfs/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system",
 				}},
 			},
 			Storage: &commonlogic.Storage{Mode: mode}, RuntimeClassName: "sysbox-runc", HostUsers: &hostUsers,
@@ -129,8 +129,17 @@ func TestPackCloudDesktopAuthoredConfiguration(t *testing.T) {
 					t.Fatal("vendor-specific environment injected")
 				}
 			}
-			if !strings.Contains(workload.Spec.Template.Annotations["sysbox/rootfs-rw-layer"], "system-rootfs/desktop/demo-v2/system") {
-				t.Fatal("configured persistence path was not rendered")
+			if got := workload.Annotations["sysrunc.io/rootfs-disk-volume"]; got != "system-rootfs" {
+				t.Fatalf("unexpected workload rootfs volume: %q", got)
+			}
+			if _, found := workload.Spec.Template.Annotations["sysrunc.io/rootfs-disk-volume"]; found {
+				t.Fatal("rootfs disk volume must only be set on the workload")
+			}
+			raw := workload.Spec.Template.Annotations["sysrunc.io/rootfs-rw-layer"]
+			var layers []map[string]string
+			wantLayers := []map[string]string{{"name": "custom", "volumeName": "system-rootfs", "path": "system-rootfs/desktop/demo-v2/system"}}
+			if err := json.Unmarshal([]byte(raw), &layers); err != nil || !reflect.DeepEqual(layers, wantLayers) {
+				t.Fatalf("unexpected rootfs annotation: %q, err: %v", raw, err)
 			}
 			if len(c.VolumeMounts) != 1 || c.VolumeMounts[0].Name != "my-shm" {
 				t.Fatal("configured volumes were replaced")

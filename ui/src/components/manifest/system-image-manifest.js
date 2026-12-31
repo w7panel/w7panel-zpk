@@ -37,7 +37,6 @@ export function systemImageRootfs(
         name,
         volumeName: systemImageRootfsVolumeName,
         path: `${systemImageRootfsVolumeName}/${releaseName}/${rootfsPathName}/system`,
-        persistentSpecialMounts: true,
     }];
 }
 

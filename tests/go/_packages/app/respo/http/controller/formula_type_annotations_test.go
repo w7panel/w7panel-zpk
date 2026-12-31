@@ -29,7 +29,7 @@ func TestFormulaInfoTypeAnnotations(t *testing.T) {
 				source["w7.cc/"+name] = "legacy"
 			}
 			if tc.kind != logic.GatewayPluginApp {
-				source["sysbox/rootfs-rw-layer"] = `[{"name":"main","volumeName":"data","path":"root"}]`
+				source["sysrunc.io/rootfs-rw-layer"] = `[{"name":"main","volumeName":"data","path":"root"}]`
 			}
 			manifest := logic.Manifest{Application: logic.Application{Type: tc.kind, Annotation: maps.Clone(source)}}
 			data, err := yaml.Marshal(manifest)

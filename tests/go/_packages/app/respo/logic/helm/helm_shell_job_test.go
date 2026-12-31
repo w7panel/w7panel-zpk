@@ -27,7 +27,7 @@ func TestShellJobsShareApplicationGroup(t *testing.T) {
 	for _, tc := range []struct{ namespace, group string }{{"default", "contract"}, {"isolated", "isolated.contract"}} {
 		t.Run(tc.namespace, func(t *testing.T) {
 			objects := renderContractChart(t, chart, map[string]any{
-				"worker": map[string]any{"podAnnotations": map[string]string{groupKey: "other", skipKey: "true"}},
+				"worker": map[string]any{"podAnnotations": map[string]string{groupKey: "other", skipKey: "true", "sysrunc.io/rootfs-rw-layer": "[]"}},
 			}, "--namespace", tc.namespace)
 			workloads := contractObjectsOfKind(objects, "Deployment")
 			jobs := contractObjectsOfKind(objects, "Job")
@@ -45,6 +45,9 @@ func TestShellJobsShareApplicationGroup(t *testing.T) {
 					t.Fatal(err)
 				}
 				pod := job.Spec.Template
+				if _, ok := pod.Annotations["sysrunc.io/rootfs-rw-layer"]; ok {
+					t.Errorf("shell Job inherited rootfs annotation: %v", pod.Annotations)
+				}
 				for _, labels := range []map[string]string{job.Labels, pod.Labels} {
 					if labels[groupKey] != tc.group || labels["w7.cc/group-name"] != tc.group {
 						t.Errorf("unexpected script group labels: %v", labels)

@@ -24,7 +24,7 @@ for (const legacy of [false, true]) {
         assert.equal(result.platform.volumes[0].persistentVolumeClaim.claimName, '');
         assert.equal(result.annotations, undefined);
         const persistence = result.rootfs[0];
-        assert.equal(persistence.persistentSpecialMounts, true);
+        assert.deepEqual(Object.keys(persistence).sort(), ['name', 'path', 'volumeName']);
         assert.equal(persistence.volumeName, 'system-rootfs');
         assert.equal(persistence.name, container.name);
         assert.equal(persistence.path, 'system-rootfs/${RELEASE_NAME}/demo-ubuntu-${IMAGE_VERSION}/system');

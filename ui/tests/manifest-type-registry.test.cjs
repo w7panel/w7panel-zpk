@@ -113,7 +113,7 @@ const fixtures = [
         verify: editor => assert.equal(editor.json.platform['container-v2'][0].ports[0].containerPort, 8080) },
     { type: 'system-image',
         platform: { systemImage: { imageVersions: ['24.04'] }, 'container-v2': [{ name: 'system', image: 'ubuntu:{version}', command: ['/sbin/init'] }] },
-        verify: editor => { assert.equal(editor.json.platform.runtimeClassName, 'sysbox-runc');
+        verify: editor => { assert.equal(editor.json.platform.runtimeClassName, undefined);
             assert.equal(editor.json.platform['container-v2'][0].command[0], '/sbin/init'); } },
     { type: 'cloud-desktop',
         platform: { cloudDesktop: { imageVersions: ['v1'] }, 'container-v2': [{ name: 'desktop', image: 'desktop:{version}', ports: [{ containerPort: 6901 }] }] },
@@ -122,7 +122,7 @@ const fixtures = [
     { type: 'tradition',
         platform: { tradition: { imageLanguage: 'php', imageVersions: ['8.3'] }, 'container-v2': [{ name: 'main', image: 'php:{version}' }] },
         verify: editor => { assert.equal(editor.form.traditionImageVersion[0], '8.3');
-            assert.equal(editor.json.platform.runtimeClassName, 'sysbox-runc-lite'); } },
+            assert.equal(editor.json.platform.runtimeClassName, undefined); } },
     { type: 'app-plugin', platform: { plugin: { traditionName: 'demo-php', traditionVersion: '8.3' } },
         verify: editor => assert.equal(editor.json.platform.plugin.traditionName, 'demo-php') },
     ...['helm', 'metrics-plugin'].map(type => ({ type, platform: { helm: { chartName: 'file:///chart.tgz', kv: [{ name: 'x', value: 'y' }] } },
@@ -172,6 +172,13 @@ for (const [type, key] of [['tradition', 'tradition'], ['system-image', 'systemI
         assert.deepEqual(saved.application.annotation, annotation);
         assert.deepEqual(saved.platform[key].imageVersions, ['01', '02']);
         assert.equal(saved.platform[key].rootfs[0].name, 'main');
+        assert.equal(saved.platform.runtimeClassName, undefined);
+        assert.equal(saved.platform.hostUsers, undefined);
+        const runtime = saved.platform.depends.filter(d => d.identifie === 'w7panel-sysrunc');
+        assert.equal(runtime.length, 1);
+        assert.equal(runtime[0].type, 'out');
+        assert.equal(runtime[0].required, true);
+        assert.equal(runtime[0].from, 'https://zpk.w7.cc');
         assert.equal(saved.platform[key].imageTemplate, undefined);
         assert.deepEqual(saved.platform['container-v2'].map(item => item.image), ['prepare:v1', 'runtime:{version}']);
         if (type === 'tradition') {

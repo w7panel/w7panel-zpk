@@ -55,8 +55,8 @@ test('cloud desktop retains user-defined containers, environment, ports, command
     });
     assert.deepEqual(plain(result.platform['container-v2'][0]), source['container-v2'][0]);
     assert.deepEqual(plain(result.platform.volumes.find(v => v.name === 'custom-shm')), source.volumes[0]);
-    assert.equal(result.platform.runtimeClassName, 'sysbox-runc');
-    assert.equal(result.platform.hostUsers, false);
+    assert.equal(result.platform.runtimeClassName, undefined);
+    assert.equal(result.platform.hostUsers, undefined);
     assert.equal(result.annotations, undefined);
     assert.equal(result.rootfs[0].name, 'desktop');
     assert.equal(JSON.stringify(source), snapshot);
@@ -179,7 +179,7 @@ test('leaving desktop cleans its runtime and entering desktop clears incompatibl
         assert.equal(state.json.platform.ingress, undefined);
         assert.deepEqual(plain(state.form.containers), []);
         state.applyCloudDesktopManifest();
-        assert.equal(state.json.platform.runtimeClassName, 'sysbox-runc');
+        assert.equal(state.json.platform.runtimeClassName, undefined);
     }
 });
 

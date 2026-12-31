@@ -87,7 +87,7 @@ export const exampleManifestType = {
 
 默认启用 `source`、`frontend`、`domain`、`codePackage`、`applicationConfig`、`startParams`、`shells`、`builtinServices`、`registerSite`；`storage` 默认关闭。
 
-类型可声明额外能力：`helmInput` 显示 Helm 输入、`commandEditor` 显示命令编辑、`settings` 加载制品设置、`sysbox` 声明 Sysbox 依赖、`systemLayer` 保留系统层运行配置、`resetRuntimeOnExit` 离开时清理卷与域名状态、`resetAttachments` 切换时清理源码和前端附件缓存。应按类型实际需要选择；Sysbox 运行资源仍由类型自己的 apply/configure 钩子生成。
+类型可声明额外能力：`helmInput` 显示 Helm 输入、`commandEditor` 显示命令编辑、`settings` 加载制品设置、`systemLayer` 在配置 rootfs 时自动添加 `w7panel-sysrunc` 必选依赖、`resetRuntimeOnExit` 离开时清理卷与域名状态、`resetAttachments` 切换时清理源码和前端附件缓存。应按类型实际需要选择；系统层运行资源仍由类型自己的 apply/configure 钩子生成。
 
 ## 生命周期
 
@@ -97,7 +97,7 @@ export const exampleManifestType = {
 4. 提交：表单规则 → `validate` → 依赖同步、设置及分类保存 → `changeForm` → `submit` → 合并类型配置 → 参数序列化 → complete 事件。validate 返回错误字符串，成功返回空字符串。validate/apply/configure/submit 等序列化钩子同步执行；ready/enter 可发起异步加载，必须防止过期响应写回。
 5. 卸载：调用注册类型的 `dispose`，释放该模块持有的定时器或请求状态，dispose 应可重复调用。
 
-其他钩子包括 `isBuiltInParam(c, name)`、`requiresSysbox(c)`、`validateContainer(c)`。未知类型沿用通用能力，不调用某个已注册类型的专属钩子。`startParamsOnly` 始终克隆原 manifest，仅替换参数；`pureManifest` 不保存制品级设置。
+其他钩子包括 `isBuiltInParam(c, name)`、`validateContainer(c)`。未知类型沿用通用能力，不调用某个已注册类型的专属钩子。`startParamsOnly` 始终克隆原 manifest，仅替换参数；`pureManifest` 不保存制品级设置。
 
 现有建站应用、建站插件、网关和 Helm 的复杂模板暂保留在编辑器内；新增类型使用上述声明或自定义组件，无须扩展这些模板分支。manifest 字段与后端打包优先级保持原契约。
 

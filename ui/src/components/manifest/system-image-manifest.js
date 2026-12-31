@@ -70,13 +70,13 @@ export function withSystemImageRuntime(
     } else {
         delete mainContainer.command;
     }
-    // Sysbox uses the Pod volume directly; do not expose its writable layer inside the container.
+    // Sysrunc uses the Pod volume directly; do not expose its writable layer inside the container.
     delete mainContainer.volumeMounts;
 
     nextPlatform['container-v2'] = containers;
     nextPlatform.workload = { ...(nextPlatform.workload || {}), type: 'Deployment' };
-    nextPlatform.runtimeClassName = 'sysbox-runc';
-    nextPlatform.hostUsers = false;
+    delete nextPlatform.runtimeClassName;
+    delete nextPlatform.hostUsers;
     nextPlatform.volumes = [{
         name: systemImageRootfsVolumeName,
         persistentVolumeClaim: { claimName: '' },
@@ -128,10 +128,6 @@ export const systemImageManifestMethods = {
         if (previousType == 'system-image' && nextType != 'system-image') {
             this.form.startParams = (this.form.startParams || [])
                 .filter(item => !isSystemImageBuiltInStartParamName(item?.name));
-            delete this.json.platform.hostUsers;
-            if (this.json.platform.runtimeClassName == 'sysbox-runc') {
-                delete this.json.platform.runtimeClassName;
-            }
             this.json.platform.volumes = (this.json.platform.volumes || [])
                 .filter(item => item?.name != systemImageRootfsVolumeName);
             if (!this.json.platform.volumes.length) delete this.json.platform.volumes;
@@ -218,7 +214,7 @@ export const systemImageManifestType = {
     formDefaults: systemImageFormDefaults, rules: systemImageValidationRules, methods: systemImageManifestMethods,
     runtimeKey: 'systemImage',
     capabilities: { source: false, frontend: false, domain: false, storage: true,
-        applicationConfig: false, commandEditor: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
+        applicationConfig: false, commandEditor: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true },
     configuration: {
         title: '轻虚拟机配置', noticeTitle: '轻虚拟机说明',
         notice: '轻虚拟机提供完整的操作系统环境。系统可写层持久保存，实例重启后已安装的软件、系统配置和用户数据不会丢失。',
@@ -246,7 +242,7 @@ export const systemImageManifestType = {
         initStartParams: c => { c.form.storage = false; c.ensureSystemImageContainer(); },
         submit: c => c.ensureSystemImageContainer(),
         isBuiltInParam: (c, name) => isSystemImageBuiltInStartParamName(name),
-        validate: c => c.validateSysboxContainerName(),
+        validate: c => c.validateRootfsContainerName(),
         validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '轻虚拟机主容器名称不能为空',
     },
 };

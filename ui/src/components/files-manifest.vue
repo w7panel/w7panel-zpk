@@ -1118,7 +1118,7 @@ export default {
                 this.initDependencies(j.platform);
             }
             this.syncTraditionDependency();
-            this.syncSysboxDependency();
+            this.syncSysruncDependency();
             this._initializing = false;
         },
         submit(otherData, callback, errorCallback) {
@@ -1142,7 +1142,7 @@ export default {
 
                 try {
                     this.syncTraditionDependency();
-                    this.syncSysboxDependency();
+                    this.syncSysruncDependency();
                     await this.saveFormulaTypeSetting();
                     await this.syncFormulaCategory(this.info?.tags || []);
                     this.changeForm();
@@ -1195,7 +1195,7 @@ export default {
             this.invokeManifestType('enter');
             this.invokeManifestType('configure');
             this.syncTraditionDependency();
-            this.syncSysboxDependency();
+            this.syncSysruncDependency();
 
             this.changeForm();
         },
@@ -1216,12 +1216,9 @@ export default {
             let j = this.json;
             this.applyApplicationMetadata(j.application);
             j.platform = j.platform || {};
-            if (!this.manifestType.capabilities.systemLayer && !this.manifestType.capabilities.sysbox) {
-                this.cleanupInactiveSysboxRuntime(j.platform);
-            }
             this.invokeManifestType('apply');
             manifestTypes.saveRuntime(this);
-            this.syncSysboxDependency();
+            this.syncSysruncDependency();
 
 
             if (j.platform && this.manifestType.capabilities.startParams) {

@@ -63,6 +63,10 @@ spec:
       {{- with $rootfs }}
         {{- $_ := merge $podAnnotations (dict "sysrunc.io/rootfs-rw-layer" (mustToJson .)) }}
       {{- end }}
+      {{- $rootfsLayer := index $podAnnotations "sysrunc.io/rootfs-rw-layer" }}
+      {{- if $rootfsLayer }}
+        {{- $_ := set $podAnnotations "sysrunc.io/fs" "true" }}
+      {{- end }}
       {{- if $podAnnotations }}
       annotations: {{- toYaml $podAnnotations | nindent 8 }}
       {{- end }}
@@ -74,7 +78,7 @@ spec:
         w7.cc/group-name: {{ $group | quote }}
     spec:
       {{- $root := $rootCtx }}
-      {{- if ne .Values.hostUsers nil }}
+      {{- if and (not $rootfsLayer) (ne .Values.hostUsers nil) }}
       hostUsers: {{ .Values.hostUsers }}
       {{- end }}
       {{- $sidecarHostAliases := include "w7panel.sidecars.hostAliases" . }}
@@ -82,11 +86,8 @@ spec:
       hostAliases:
         {{- $sidecarHostAliases | nindent 8 }}
       {{- end }}
-      {{- if .Values.runtimeClass.enable }}
+      {{- if and (not $rootfsLayer) .Values.runtimeClass.enable }}
       runtimeClassName: {{ .Values.runtimeClass.name }}
-      {{- if contains "sysbox-runc" .Values.runtimeClass.name }}
-      enableServiceLinks: false
-      {{- end }}
       {{- end }}
 
       {{- $podVolumes := .Values.volumes }}

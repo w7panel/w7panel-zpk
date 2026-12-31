@@ -9,7 +9,6 @@ export const traditionToolDependency = Object.freeze({
 
 export const traditionStorageVolumeName = 'site-storage';
 export const traditionToolIdentifie = traditionToolDependency.identifie;
-export const traditionSysboxRuntimeClassName = 'sysbox-runc-lite';
 
 const traditionGatewayStartParamName = 'gatewayEnabled';
 const traditionPluginPolicyStartParamName = 'TRADITION_PLUGIN_POLICY';
@@ -136,13 +135,13 @@ export function traditionAppRootfs(
     }];
 }
 
-export function withTraditionAppSysbox(
+export function withTraditionAppRootfs(
     platform = {},
     applicationIdentifie = '',
 ) {
     const nextPlatform = { ...(platform || {}) };
     delete nextPlatform.hostUsers;
-    nextPlatform.runtimeClassName = traditionSysboxRuntimeClassName;
+    delete nextPlatform.runtimeClassName;
     const containers = nextPlatform['container-v2'] || [];
     const container = containers.find(item => !item.isInitContainer);
     const rootfs = traditionAppRootfs(applicationIdentifie, container?.name);
@@ -436,7 +435,7 @@ export const traditionManifestMethods = {
         this.form.traditionImageVersion = this.normalizeApplicationVersions(this.form.traditionImageVersion);
         this.form.startParams = this.traditionStartParams();
         this.ensureTraditionContainerDefaults();
-        this.applyTraditionSysboxConfig();
+        this.applyTraditionRootfs();
         this.syncTraditionIngress();
         this.applyTraditionPlugins();
     },
@@ -452,7 +451,7 @@ export const traditionManifestMethods = {
         this.form.traditionNginxVhostTemplate = config.nginxVhostTemplate || '';
         this.ensureTraditionContainerDefaults();
         this.form.startParams = this.traditionStartParams();
-        this.applyTraditionSysboxConfig();
+        this.applyTraditionRootfs();
     },
     applyTraditionPlugins() {
         if (this.form.type != 'tradition') return;
@@ -684,13 +683,13 @@ export const traditionManifestMethods = {
     syncTraditionRuntimeConfig() {
         if (this.form.type != 'tradition') return;
         this.ensureTraditionContainerDefaults(true);
-        this.applyTraditionSysboxConfig();
-        this.syncSysboxDependency();
+        this.applyTraditionRootfs();
+        this.syncSysruncDependency();
         this.changeForm();
     },
-    applyTraditionSysboxConfig() {
+    applyTraditionRootfs() {
         if (this.form.type != 'tradition' || !this.json?.platform) return;
-        const result = withTraditionAppSysbox(
+        const result = withTraditionAppRootfs(
             this.json.platform,
             this.json.application?.identifie || this.form.identifie,
         );
@@ -767,8 +766,7 @@ export const traditionManifestType = {
         dispose: c => c.cleanupTraditionPluginSearch(),
         sourceChanged: c => { c.form.startParams = c.traditionStartParams(); c.ensureTraditionContainerDefaults(); c.json.platform.startParams = c.serializeStartParams(); },
         isBuiltInParam: (c, name) => isTraditionBuiltInStartParamName(name),
-        requiresSysbox: c => Boolean(c.json.platform?.tradition?.rootfs?.length),
-        validate: c => c.validateSysboxContainerName(),
+        validate: c => c.validateRootfsContainerName(),
         validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '建站应用主容器名称不能为空',
     },
 };

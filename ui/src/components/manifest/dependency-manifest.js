@@ -1,11 +1,8 @@
-import { manifestTypes, getManifestType } from './manifest-types';
+import { getManifestType } from './manifest-types';
 import jsyaml from 'js-yaml';
 import myAxios from '@/utils/index';
 import { messageWarning } from '@/utils/ui-feedback';
-import {
-    isTraditionAppDependency,
-    traditionSysboxRuntimeClassName,
-} from '@/components/manifest/tradition-manifest';
+import { isTraditionAppDependency } from '@/components/manifest/tradition-manifest';
 import {
     applyPluginTraditionDependencyStartParams,
 } from '@/components/manifest/plugin-app-manifest';
@@ -48,7 +45,7 @@ export function dependencyManifestState() {
             ],
             name: [{ required: true, message: '内容不能为空', trigger: 'blur' }],
         },
-        sysboxDependencyManaged: false,
+        sysruncDependencyManaged: false,
     };
 }
 
@@ -62,12 +59,6 @@ export const dependencyManifestWatch = {
 };
 
 export const dependencyManifestMethods = {
-    cleanupInactiveSysboxRuntime(platform = {}) {
-        delete platform.hostUsers;
-        if (platform.runtimeClassName == traditionSysboxRuntimeClassName) {
-            delete platform.runtimeClassName;
-        }
-    },
     applyManifestDependencies(platform = {}) {
         let dependencies = this.form.dependsIn.concat(this.form.depends);
         if (this.form.type == 'app-plugin') {
@@ -300,27 +291,27 @@ export const dependencyManifestMethods = {
     },
     isTraditionFixedDependency(record) {
         return (this.form.type == 'tradition' && isTraditionAppDependency(record))
-            || (this.requiresSysboxDependency() && record?.identifie == 'w7panel-sysbox')
+            || (this.requiresSysruncDependency() && record?.identifie == 'w7panel-sysrunc')
             || this.isPluginTraditionDependency(record);
     },
-    requiresSysboxDependency() {
-        return Boolean(getManifestType(this.form.type).capabilities.sysbox
-            || manifestTypes.invoke(this.form.type, 'requiresSysbox', this));
+    requiresSysruncDependency() {
+        const { capabilities, runtimeKey } = getManifestType(this.form.type);
+        return Boolean(capabilities.systemLayer && this.json.platform?.[runtimeKey]?.rootfs?.length);
     },
-    syncSysboxDependency() {
+    syncSysruncDependency() {
         const dependencies = Array.isArray(this.form.depends) ? this.form.depends : [];
-        if (!this.requiresSysboxDependency()) {
-            if (this.sysboxDependencyManaged) {
-                this.form.depends = dependencies.filter(item => item?.identifie != 'w7panel-sysbox');
-                this.sysboxDependencyManaged = false;
+        if (!this.requiresSysruncDependency()) {
+            if (this.sysruncDependencyManaged) {
+                this.form.depends = dependencies.filter(item => item?.identifie != 'w7panel-sysrunc');
+                this.sysruncDependencyManaged = false;
             }
             return;
         }
 
-        this.sysboxDependencyManaged = true;
+        this.sysruncDependencyManaged = true;
         const dependency = {
-            identifie: 'w7panel-sysbox',
-            name: '微擎sysbox',
+            identifie: 'w7panel-sysrunc',
+            name: 'w7panel-sysrunc',
             subidentifie: '',
             subname: '',
             required: true,
@@ -329,6 +320,7 @@ export const dependencyManifestMethods = {
         };
         let inserted = false;
         this.form.depends = dependencies.reduce((result, item) => {
+            if (item?.type === 'out' && item.identifie === 'w7panel-sysbox') return result;
             if (item?.identifie != dependency.identifie) {
                 result.push(item);
             } else if (!inserted) {

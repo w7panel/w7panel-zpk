@@ -130,7 +130,7 @@ test('page save submits advanced settings in the manifest file request', async (
  context.json={application:{identifie:'demo',type:'helm'},platform:{}};
  Object.assign(context,{
   option:{}, $refs:{formref:{validate:callback=>callback(null)}},
-  validateSysboxContainerName(){},syncTraditionDependency(){},syncSysboxDependency(){},
+  validateRootfsContainerName(){},syncTraditionDependency(){},syncSysruncDependency(){},
   async saveFormulaTypeSetting(){},async syncFormulaCategory(){},changeForm(){},
   invokeManifestType(){},manifestType:{capabilities:{startParams:true}},cleanupHelmPlatformForSubmit(){},
  });

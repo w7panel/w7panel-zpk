@@ -13,6 +13,6 @@ module.exports = function registryGlobals() {
         vm.runInNewContext(source.replace(/^import[\s\S]*?;\n/gm, '').replace(/export /g, ''), context);
     }
     return vm.runInNewContext(`({ manifestTypes, getManifestType, developmentList, createManifestTypeRegistry,
-        traditionSysboxRuntimeClassName, traditionToolDependency, isTraditionAppDependency,
+        traditionToolDependency, isTraditionAppDependency,
         applyPluginTraditionDependencyStartParams, withPluginTraditionStartParams })`, context);
 };

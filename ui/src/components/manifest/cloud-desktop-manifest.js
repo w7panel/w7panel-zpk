@@ -64,8 +64,6 @@ export const cloudDesktopManifestMethods = {
         if (previousType === 'cloud-desktop' && nextType !== previousType) {
             this.form.startParams = (this.form.startParams || [])
                 .filter(item => !isSystemImageBuiltInStartParamName(item?.name));
-            delete this.json.platform.hostUsers;
-            if (this.json.platform.runtimeClassName === 'sysbox-runc') delete this.json.platform.runtimeClassName;
             this.json.platform.volumes = (this.json.platform.volumes || [])
                 .filter(item => item.name !== systemImageRootfsVolumeName);
             if (!this.json.platform.volumes.length) delete this.json.platform.volumes;
@@ -102,7 +100,6 @@ export const cloudDesktopManifestMethods = {
         };
         this.form.containers = result.platform['container-v2'];
         this.containerPluginData.kind = 'Deployment';
-        this.containerPluginData.runtimeClassName = 'sysbox-runc';
         delete this.json.source;
         this.applyIngressPlatform();
         this.syncIngressDomainStartParams();
@@ -113,7 +110,7 @@ export const cloudDesktopManifestType = {
     type: 'cloud-desktop', label: '轻云桌面', category: '轻云桌面', fixedCategory: true, once: false,
     formDefaults: cloudDesktopFormDefaults, rules: cloudDesktopValidationRules, methods: cloudDesktopManifestMethods,
     runtimeKey: 'cloudDesktop',
-    capabilities: { source: false, storage: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true, sysbox: true },
+    capabilities: { source: false, storage: true, builtinServices: false, systemLayer: true, resetRuntimeOnExit: true, resetAttachments: true, settings: true },
     configuration: {
         title: '桌面镜像配置',
         fields: [
@@ -133,7 +130,7 @@ export const cloudDesktopManifestType = {
         submit: c => c.ensureCloudDesktopContainer(),
         containerConfigured: c => { c.initCloudDesktopManifest(c.json.platform); c.changeForm(); },
         isBuiltInParam: (c, name) => isSystemImageBuiltInStartParamName(name),
-        validate: c => c.validateSysboxContainerName(),
+        validate: c => c.validateRootfsContainerName(),
         validateContainer: c => String(c.json.platform?.['container-v2']?.find(item => !item.isInitContainer)?.name || '').trim() ? '' : '轻云桌面主容器名称不能为空',
     },
 };

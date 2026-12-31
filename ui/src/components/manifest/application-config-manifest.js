@@ -37,7 +37,8 @@ export const applicationConfigManifestWatch = {
 
 export const applicationConfigManifestMethods = {
     initApplicationConfig(platform = {}) {
-        if (getManifestType(this.form.type).capabilities.sysbox) {
+        const { commandEditor, systemLayer } = getManifestType(this.form.type).capabilities;
+        if (commandEditor) {
             const command = platform?.['container-v2']?.find(item => !item.isInitContainer)?.command;
             this.form.cmd = Array.isArray(command) && command.length
                 ? command.map(item => String(item))
@@ -49,7 +50,7 @@ export const applicationConfigManifestMethods = {
         this.form.containers = platform?.['container-v2'] || [];
         this.containerPluginData = {
             ...this.containerPluginData,
-            runtimeClassName: platform.runtimeClassName || '',
+            runtimeClassName: systemLayer ? '' : (platform.runtimeClassName || ''),
             kind: platform?.workload?.type || '',
         };
     },
@@ -126,9 +127,11 @@ export const applicationConfigManifestMethods = {
             this.fillDefaultShellContainer();
 
             this.form.storage = Boolean(data?.volumeClaimTemplates?.length);
-            this.json.platform.runtimeClassName = getManifestType(this.form.type).capabilities.sysbox
-                ? 'sysbox-runc'
-                : (data?.pluginData?.gpu ? 'nvidia' : '');
+            if (data?.pluginData?.gpu && !getManifestType(this.form.type).capabilities.systemLayer) {
+                this.json.platform.runtimeClassName = 'nvidia';
+            } else {
+                delete this.json.platform.runtimeClassName;
+            }
             this.json.platform.workload = this.json.platform.workload || {};
             this.json.platform.workload.type = data?.pluginData?.kind || 'deployments';
 
@@ -204,7 +207,7 @@ export const applicationConfigManifestMethods = {
             if (!this.app_ports[tool]?.length) this.app_ports[tool] = ['80'];
         }
     },
-    validateSysboxContainerName() {
+    validateRootfsContainerName() {
         return manifestTypes.invoke(this.form.type, 'validateContainer', this) || '';
     },
 };

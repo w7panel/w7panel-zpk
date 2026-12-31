@@ -10,7 +10,7 @@ vm.runInNewContext(source.replace(/^import .*;\n/gm, '').replace(/export /g, '')
 const { withSystemImageRuntime } = sandbox.module.exports;
 
 for (const legacy of [false, true]) {
-    test(`system image keeps Sysbox persistence without exposing rootfs (legacy=${legacy})`, () => {
+    test(`system image keeps Sysrunc persistence without exposing rootfs (legacy=${legacy})`, () => {
         const platform = legacy ? {
             'container-v2': [{ name: 'ubuntu', volumeMounts: [{ name: 'system-rootfs', mountPath: '/system-rootfs' }] }],
         } : {};
@@ -28,8 +28,8 @@ for (const legacy of [false, true]) {
         assert.equal(persistence.volumeName, 'system-rootfs');
         assert.equal(persistence.name, container.name);
         assert.equal(persistence.path, 'system-rootfs/${RELEASE_NAME}/demo-ubuntu-${IMAGE_VERSION}/system');
-        assert.equal(result.platform.runtimeClassName, 'sysbox-runc');
-        assert.equal(result.platform.hostUsers, false);
+        assert.equal(result.platform.runtimeClassName, undefined);
+        assert.equal(result.platform.hostUsers, undefined);
         assert.equal(JSON.stringify(platform), snapshot);
     });
 }

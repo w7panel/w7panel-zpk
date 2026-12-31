@@ -4,7 +4,7 @@
 
 前端类型生命周期通过统一注册表接入，扩展方式见 [Manifest 类型注册](../../ui/MANIFEST_TYPE_REGISTRY.md)。此注册机制不改变后端打包协议和分流优先级。
 
-新增 `cloud-desktop` 通用类型，复用系统镜像打包分支及其版本替换、Sysbox 系统层持久化和运行配置保留。镜像、环境、端口、卷、认证、域名和菜单由界面配置并保存，通用加载 / 打包链路不补写默认配置，不改写 Binding，也不增加专属 Helm/YAML 输入限制。编辑、打包、存储和面板配套边界见 [轻云桌面](CLOUD_DESKTOP.md)。
+新增 `cloud-desktop` 通用类型，复用系统镜像打包分支及其版本替换、Sysrunc 系统层持久化和运行配置保留。镜像、环境、端口、卷、认证、域名和菜单由界面配置并保存，通用加载 / 打包链路不补写默认配置，不改写 Binding，也不增加专属 Helm/YAML 输入限制。编辑、打包、存储和面板配套边界见 [轻云桌面](CLOUD_DESKTOP.md)。
 
 ## Workload 资源与应用组配额
 
@@ -31,7 +31,7 @@ Seller 将生效总额写入 `Install.spec.scheduling.resourceLimits.resources`�
 | 传统应用 | `tradition` | 通用工作负载生成器 + 传统应用增强 | Workload、Service、Ingress、代码/NGINX Job、可选 NGINX 子 Chart | 安装方传入的 `PVC_NAME`，主要挂载为 `site-storage` |
 | Helm/K8sYaml 应用 | `helm` | `helm_helmapp.go`：解包并改写用户 Chart，或把 YAML 写入 templates | 完全由用户 Chart/YAML 决定，ZPK 可追加子 Chart、MicroApp、Site、sidecar | 完全由用户 Chart/YAML 决定 |
 | 监控插件 | `metrics-plugin` | 复用 Helm/K8sYaml 打包，支持仅 YAML、Chart 或 Chart 加附加 YAML | 由用户 Chart 决定，不生成 Higress WasmPlugin | 由用户 Chart 决定 |
-| 系统镜像 | `system-image` | `helm_systemimageapp.go`，复用通用工作负载生成器 | Sysbox Deployment、Service、Job | 安装方传入的 `PVC_NAME`，仅供 Sysbox 持久化系统层 |
+| 系统镜像 | `system-image` | `helm_systemimageapp.go`，复用通用工作负载生成器 | Deployment、Service、Job | 安装方传入的 `PVC_NAME`，仅供 Sysrunc 持久化系统层 |
 
 最重要的边界：
 
@@ -183,7 +183,7 @@ application:
 | `startParams` | 安装参数定义，同时会映射成容器和 Job 环境变量 |
 | `depends` | 内嵌/外部依赖、版本、来源、是否必须、是否多实例、绑定 releaseName、依赖启动参数 |
 | `shells` | install/upgrade/uninstall/custom 等生命周期 Shell |
-| `runtimeClassName` / `hostUsers` | Sysbox、GPU 等运行时设置 |
+| `runtimeClassName` / `hostUsers` | 普通应用的显式运行时设置，例如 GPU。系统可写层无需这两项 |
 | `helm` | Helm/K8sYaml 应用的 Chart 来源、版本、values 覆盖和附加 YAML |
 | `plugin` | 应用插件选择的传统应用、版本、语言和镜像模板 |
 | `gatewayPlugin` | 网关插件分类、supports、defaultEnabled、defaultConfig、configSchema 和 runtime |
@@ -191,11 +191,11 @@ application:
 | `systemImage` | category、imageVersions 和 rootfs |
 | `cloudDesktop` | imageVersions 和 rootfs |
 
-传统应用、系统镜像和轻云桌面共用主容器的 `platform.container-v2[].image`，取第一个非初始化容器。镜像版本 `imageVersions` 使用字符串数组。编辑器同步生成 `IMAGE_VERSION` 启动参数。各类型的 `rootfs` 为对象数组，每项只包含 `name`、`volumeName` 和 `path`。生成的 Chart 将数组保存在 `values.yaml` 的 `workload.rootfs`，通用 `annotations` 不包含该字段。Workload 模板按运行时镜像版本和 Release 名解析占位符，再将数组序列化为 Pod 的 `sysrunc.io/rootfs-rw-layer` 注解，Job 不继承该配置。
+传统应用、系统镜像和轻云桌面共用主容器的 `platform.container-v2[].image`，取第一个非初始化容器。镜像版本 `imageVersions` 使用字符串数组。编辑器同步生成 `IMAGE_VERSION` 启动参数。各类型的 `rootfs` 为对象数组，每项只包含 `name`、`volumeName` 和 `path`。生成的 Chart 将数组保存在 `values.yaml` 的 `workload.rootfs`，通用 `annotations` 不包含该字段。Workload 模板按运行时镜像版本和 Release 名解析占位符，再将数组序列化为 Pod 的 `sysrunc.io/rootfs-rw-layer` 注解，同时在该 Pod 上设置 `sysrunc.io/fs: "true"`。不生成 `persistentSpecialMounts` 或对应的独立注解。Job 不继承系统层配置。
 
 工作负载顶层 `metadata.annotations` 的 `sysrunc.io/rootfs-disk-volume` 取渲染后第一项 rootfs 的 `volumeName`。传统应用通常为 `site-storage`，系统镜像和轻云桌面通常为 `system-rootfs`。未配置 rootfs 或首项卷名为空时省略该注解。Pod 模板和 Job 均不生成该注解。
 
-后端只在 `app/respo/logic/formula/type_config.go` 的 `loadManifest` 转换旧注解。主应用、子应用、远程导入和 OCI 归档副本共用此入口。归档时只有根 manifest 合并制品级 BaseInfo，子应用沿用各自的配置和原始菜单序号。已有类型配置按版本生效，旧注解不覆盖新字段。仅含 `plugins` 的旧 `tradition` 保留插件顺序并转换旧配置。旧版优先读取制品级 BaseInfo 缓存的类型字段，缺失时使用版本文件中的值，主容器已有镜像优先。旧 Sysbox 配置无法解析时返回错误。编辑器、Helm 打包与市场发布直接读取新格式，表单提交后新格式随版本保存。应先更新 ZPK 后端再使用新编辑器，旧后端重新序列化时可能丢弃新增字段。市场仍接收原来的 `support_version`、`env_language` 和 `image`。
+后端只在 `app/respo/logic/formula/type_config.go` 的 `loadManifest` 转换旧注解。主应用、子应用、远程导入和 OCI 归档副本共用此入口。归档时只有根 manifest 合并制品级 BaseInfo，子应用沿用各自的配置和原始菜单序号。已有类型配置按版本生效，旧注解不覆盖新字段。仅含 `plugins` 的旧 `tradition` 保留插件顺序并转换旧配置。旧版优先读取制品级 BaseInfo 缓存的类型字段，缺失时使用版本文件中的值，主容器已有镜像优先。旧 rootfs 配置无法解析时返回错误。编辑器、Helm 打包与市场发布直接读取新格式，表单提交后新格式随版本保存。应先更新 ZPK 后端再使用新编辑器，旧后端重新序列化时可能丢弃新增字段。市场仍接收原来的 `support_version`、`env_language` 和 `image`。
 
 网关插件沿用 `platform.gatewayPlugin.runtime.config.url`。WasmPlugin 的支持范围注解来自 `supports.global` 和 `supports.rule`，启用状态来自 `defaultEnabled`。应用插件没有独立的常驻主容器，脚本 Job 使用 `platform.plugin.traditionImageTemplate` 和 `traditionVersion` 解析宿主镜像。两类插件均不从资源输出注解反推配置。
 
@@ -552,15 +552,15 @@ rm -rf -- "$plugin_install_path"
 
 因此传统应用既可以只是一个语言/runtime 服务，也可以自带初始站点代码。
 
-### 7.3 rootfs 持久化与 Sysbox
+### 7.3 rootfs 持久化与 Sysrunc
 
 传统应用统一启用 rootfs 持久化，不提供系统重启还原开关，也不按语言区分：
 
-- 编辑器自动使用 `runtimeClassName: sysbox-runc-lite`，不设置 `hostUsers`，写入 `platform.tradition.rootfs`。Helm 通过 `workload.rootfs` 在渲染 Pod 时生成 `sysrunc.io/rootfs-rw-layer` 注解。
-- 注解中的 `name` 与主容器名一致，复用 `site-storage` PVC，路径为 `www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}`，并自动增加外部 `w7panel-sysbox` 必选依赖。
+- 编辑器写入 `platform.tradition.rootfs`。Helm 通过 `workload.rootfs` 在渲染 Pod 时生成 `sysrunc.io/rootfs-rw-layer` 注解。
+- 注解中的 `name` 与主容器名一致，复用 `site-storage` PVC，路径为 `www/${RELEASE_NAME}/server/system/${IMAGE_VERSION}`，并自动增加外部 `w7panel-sysrunc` 必选依赖。
 - 加载传统应用时清理 `w7.cc/system-reboot-restore` 和 `app.w7panel.com/system-reboot-restore`，不再将旧键迁移为 Pod 运行配置。
 
-打包器继续使用 manifest 中已保存的运行时与存储配置。已发布 Chart 和运行中的应用不会自动变化，需重新保存并发布；安装方仍需提供 PVC 和 Sysbox 运行环境。
+传统应用、系统镜像和轻云桌面统一通过 [w7panel-sysrunc](https://zpk.w7.cc/zpk/respo/info/w7panel-sysrunc) 外部依赖安装运行环境，无需设置 `runtimeClassName` 或 `hostUsers`。已有制品需重新保存并发布新版本，下载旧版 Helm 包时不做此项转换。
 
 ### 7.4 可选 NGINX 网关
 
@@ -675,18 +675,14 @@ UI 会强制：
 
 - 删除 `source`、`web`、Ingress、旧 container 和 volumeClaimTemplates；
 - Workload 为 Deployment；
-- `runtimeClassName: sysbox-runc`；
-- `hostUsers: false`；
 - volume `system-rootfs`；
 - 不默认将 rootfs PVC 挂载到主容器内，避免用户直接修改 upper 层文件；
 - `sysrunc.io/rootfs-rw-layer` 注解中的 `name` 与主容器名一致，path 为 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system`；
-- 增加外部必选依赖 `w7panel-sysbox`。
+- 增加外部必选依赖 `w7panel-sysrunc`。
 
 ### 9.2 打包
 
 系统镜像通过 `helm_systemimageapp.go` 的 `packSystemImageApp` 进入通用 Workload 生成器。独立文件负责类型专属 values（`preserveRuntimeConfig`），并通过 `withSystemImageAppImages` 克隆容器列表、把镜像中的 `{version}` 改为 `{{ .Values.IMAGE_VERSION }}`，供 Workload 和 Shell Job 共用，不修改原 manifest。其余 Workload、Service、Shell 和权限模板与原生应用一致。分流仍位于用户 Helm 包分支之后，保留既有优先级。
-
-`runtimeClassName` 包含 `sysbox-runc` 时，Pod 还会设置 `enableServiceLinks: false`。
 
 ### 9.3 存储
 
@@ -859,7 +855,7 @@ Shell Job 的处理需要特别注意：
 
 - 只有声明 `w7panel.com/sidecar-job-container-template` 的 sidecar，其 hostAliases、init template、job container template 和 volumes 才进入 Job 专用 helper。
 - 普通 init template 与 job container template 的结果都会放在 Job Pod 的 `initContainers`。其中 job container 通常应使用原生 sidecar init container 能力，例如 `restartPolicy: Always`；它不是追加到 Job 的普通 `containers` 数组。
-- Job Pod annotations 仍会合并 sidecar 的 Pod annotation 契约，并统一移除 `sysrunc.io/rootfs-rw-layer`，避免短生命周期 Job 继承应用 Workload 的 Sysbox rootfs 持久层。
+- Job Pod annotations 仍会合并 sidecar 的 Pod annotation 契约，并统一移除 `sysrunc.io/rootfs-rw-layer`，避免短生命周期 Job 继承应用 Workload 的 Sysrunc rootfs 持久层。
 
 各类型的接入情况：
 
@@ -906,7 +902,7 @@ sidecar 框架本身不创建、分配或回收固定存储，也没有独立的
 | 应用插件 | 传统应用/安装方 | 从传统应用依赖注入 `PVC_NAME` | 代码 `www/<release-name>/wwwroot`；状态 `www/<release-name>/server/tradition-plugin` | 只清目录，不删 PVC |
 | 传统应用 | 安装方 | `PVC_NAME` | 代码 `www/<release-name>/wwwroot`；插件状态 `www/<release-name>/server/tradition-plugin` | 卸载代码 Job 只清空当前应用目录 |
 | Helm 应用 | 用户 Chart | 用户 values | 用户定义 | 用户 Chart 定义 |
-| 系统镜像 | 安装方 | `PVC_NAME` | 仅由 Sysbox 使用 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system`，不默认挂载到容器内 | Chart 不创建 PVC |
+| 系统镜像 | 安装方 | `PVC_NAME` | 仅由 Sysrunc 使用 `system-rootfs/<release-name>/<应用标识>-${IMAGE_VERSION}/system`，不默认挂载到容器内 | Chart 不创建 PVC |
 
 ### 11.2 ZPK 服务自身存储
 
@@ -960,9 +956,9 @@ helm template <release> <generated-chart-dir> -f <install-values.yaml>
 | --- | --- |
 | 原生 | 直接镜像与源码构建、三种 Workload、Service/Ingress、外部 PVC、StatefulSet claim template、子应用共享 PVC |
 | 应用插件 | 传统应用缺失时报错、具体传统应用 release affinity、域名路径校验、安装/升级覆盖、卸载不删 PVC |
-| 传统应用 | `{version}` 替换、`PVC_NAME`、有/无代码包、Sysbox 两种模式、开启/关闭 NGINX、vhost 模板和子 Chart 端口 |
+| 传统应用 | `{version}` 替换、`PVC_NAME`、有/无代码包、Sysrunc 系统层、开启/关闭 NGINX、vhost 模板和子 Chart 端口 |
 | Helm | repository、HTTP tgz、本地 tgz、纯 YAML、kv 深层数组覆盖、原 dependency 合并、带 MicroApp/sidecar 的宿主 helper |
-| 系统镜像 | Sysbox/hostUsers、版本替换、rootfs annotation、外部 PVC、无 PVC 对象、无 Web/Ingress |
+| 系统镜像 | Sysrunc 依赖和 Pod 注解、版本替换、rootfs annotation、外部 PVC、无 PVC 对象、无 Web/Ingress |
 
 ## 14. 主要代码索引
 

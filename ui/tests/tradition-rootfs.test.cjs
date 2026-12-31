@@ -7,14 +7,14 @@ const { test } = require('node:test');
 const source = fs.readFileSync(path.join(__dirname, '../src/components/manifest/tradition-manifest.js'), 'utf8');
 const sandbox = { module: { exports: {} } };
 vm.runInNewContext(source.replace(/^import .*;\n/gm, '').replace(/export /g, '')
-    + '\nmodule.exports = { withTraditionAppSysbox, withTraditionAppStorage };', sandbox);
-const { withTraditionAppSysbox, withTraditionAppStorage } = sandbox.module.exports;
+    + '\nmodule.exports = { withTraditionAppRootfs, withTraditionAppStorage };', sandbox);
+const { withTraditionAppRootfs, withTraditionAppStorage } = sandbox.module.exports;
 
-test('traditional Sysbox runtime returns structured rootfs without changing the platform', () => {
+test('traditional runtime returns structured rootfs without changing the platform', () => {
     const platform = { hostUsers: false, 'container-v2': [{ name: 'prepare', isInitContainer: true }, { name: 'runtime' }] };
     const snapshot = JSON.stringify(platform);
-    const result = withTraditionAppSysbox(platform, 'demo');
-    assert.equal(result.platform.runtimeClassName, 'sysbox-runc-lite');
+    const result = withTraditionAppRootfs(platform, 'demo');
+    assert.equal(result.platform.runtimeClassName, undefined);
     assert.equal(result.platform.hostUsers, undefined);
     assert.equal(result.annotations, undefined);
     const persistence = result.rootfs[0];

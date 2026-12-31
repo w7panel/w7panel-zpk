@@ -16,7 +16,6 @@ func TestPackSystemImage(t *testing.T) {
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm is not installed")
 	}
-	hostUsers := false
 	manifest := commonlogic.Manifest{
 		Application: commonlogic.Application{
 			Name: "Ubuntu", Identifie: "demo-ubuntu", Type: commonlogic.SystemImageApp,
@@ -30,11 +29,9 @@ func TestPackSystemImage(t *testing.T) {
 					Path: "system-rootfs/${RELEASE_NAME}/demo-ubuntu-${IMAGE_VERSION}/system",
 				}},
 			},
-			BaseInfo:         commonlogic.BaseInfo{Name: "Ubuntu", Identifie: "demo-ubuntu"},
-			Workload:         commonlogic.Workload{Type: commonlogic.K8sWorkloadTypeDeployment},
-			RuntimeClassName: "sysbox-runc",
-			HostUsers:        &hostUsers,
-			Shells:           []commonlogic.Shell{{Title: "初始化", Type: "post-install", Shell: "true"}},
+			BaseInfo: commonlogic.BaseInfo{Name: "Ubuntu", Identifie: "demo-ubuntu"},
+			Workload: commonlogic.Workload{Type: commonlogic.K8sWorkloadTypeDeployment},
+			Shells:   []commonlogic.Shell{{Title: "初始化", Type: "post-install", Shell: "true"}},
 			ContainerV2s: []commonlogic.ContainerV2{{
 				Name: "ubuntu-runtime", Image: "registry.example.com:5000/ubuntu:{version}",
 				Command:      []string{"/sbin/init"},
@@ -77,7 +74,6 @@ func TestPackSystemImage(t *testing.T) {
 		"preserveRuntimeConfig: true",
 		"IMAGE_VERSION: 22.04|24.04",
 		"tag: '{{ .Values.IMAGE_VERSION }}'",
-		"name: sysbox-runc",
 		"rootfs:",
 		"volumeName",
 		".Release.Name",
@@ -102,10 +98,15 @@ func TestPackSystemImage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("helm template failed: %v\n%s", err, rendered)
 	}
+	for _, field := range []string{"runtimeClassName:", "hostUsers:", "persistentSpecialMounts"} {
+		if strings.Contains(string(rendered), field) {
+			t.Fatalf("unexpected %q in system image:\n%s", field, rendered)
+		}
+	}
+	if strings.Count(string(rendered), `sysrunc.io/fs: "true"`) != 1 {
+		t.Fatalf("only the workload Pod should enable Sysrunc FS:\n%s", rendered)
+	}
 	for _, expected := range []string{
-		"runtimeClassName: sysbox-runc",
-		"enableServiceLinks: false",
-		"hostUsers: false",
 		"image: \"registry.example.com:5000/ubuntu:22.04\"",
 		"command:",
 		"- /sbin/init",

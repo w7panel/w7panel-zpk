@@ -17,7 +17,7 @@ import (
 )
 
 func cloudDesktopFixture(mode string) commonlogic.Manifest {
-	hostUsers, required := false, true
+	required := true
 	shmSize := resource.MustParse("384Mi")
 	return commonlogic.Manifest{
 		Application: commonlogic.Application{Name: "自定义桌面", Identifie: "demo-desktop", Type: commonlogic.CloudDesktopApp},
@@ -29,7 +29,7 @@ func cloudDesktopFixture(mode string) commonlogic.Manifest {
 					Path: "system-rootfs/${RELEASE_NAME}/demo-${IMAGE_VERSION}/system",
 				}},
 			},
-			Storage: &commonlogic.Storage{Mode: mode}, RuntimeClassName: "sysbox-runc", HostUsers: &hostUsers,
+			Storage:  &commonlogic.Storage{Mode: mode},
 			Workload: commonlogic.Workload{Type: "Deployment", UpdateStrategy: map[string]interface{}{"type": "Recreate"}},
 			ContainerV2s: []commonlogic.ContainerV2{{Name: "custom", Image: "example.test/desktop:{version}", Command: []string{"/custom/start"}, Args: []string{"--serve"},
 				SecurityContext: &corev1.SecurityContext{AppArmorProfile: &corev1.AppArmorProfile{Type: corev1.AppArmorProfileTypeUnconfined}},
@@ -114,8 +114,8 @@ func TestPackCloudDesktopAuthoredConfiguration(t *testing.T) {
 				}
 			}
 			pod := workload.Spec.Template.Spec
-			if pod.RuntimeClassName == nil || *pod.RuntimeClassName != "sysbox-runc" || pod.HostUsers == nil || *pod.HostUsers {
-				t.Fatal("authored Sysbox configuration lost")
+			if pod.RuntimeClassName != nil || pod.HostUsers != nil || workload.Spec.Template.Annotations["sysrunc.io/fs"] != "true" {
+				t.Fatal("desktop should enable Sysrunc FS through its Pod annotation alone")
 			}
 			c := pod.Containers[0]
 			if c.SecurityContext == nil || c.SecurityContext.AppArmorProfile == nil || c.SecurityContext.AppArmorProfile.Type != corev1.AppArmorProfileTypeUnconfined {
